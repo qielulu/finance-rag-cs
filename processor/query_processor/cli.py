@@ -90,6 +90,8 @@ def _run_stream(question: str, history: list[dict] | None, filters: dict | None,
                 f"rewritten_query={json.dumps(event.get('rewritten_query'), ensure_ascii=False)}",
                 flush=True,
             )
+        elif kind == "stage":
+            print(f"[stage] {event.get('stage')} {event.get('message')}", flush=True)
         elif kind == "delta":
             sys.stdout.write(event.get("text") or "")
             sys.stdout.flush()

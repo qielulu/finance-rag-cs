@@ -12,6 +12,7 @@ from utils.logger import get_logger
 from utils.rerank_utils import rerank
 
 from ..compliance import no_evidence_fields
+from ..events import emit_stage
 from ..observability import Trace
 from ..state import QueryState
 
@@ -81,6 +82,13 @@ def run(state: QueryState) -> dict:
             "rerank_degraded": False,
             "warnings": warnings,
         }
+
+    # Progress hint (contract v1.4): best-effort, emitted before rerank starts
+    # (also emitted when rerank later degrades to RRF order).
+    try:
+        emit_stage("reranking")
+    except Exception:  # noqa: BLE001 - stage progress must never break the pipeline
+        pass
 
     top_n = max(1, min(int(settings.RERANK_TOP_N), len(candidates)))
     span = trace.span(

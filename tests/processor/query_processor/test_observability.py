@@ -322,3 +322,42 @@ def test_error_path_finishes_trace_with_error(env, monkeypatch):
     assert root.output["error"]["code"] == "EMBEDDING_UNAVAILABLE"
     assert "ERROR" in root.levels
     assert client.flush_count == 1
+
+
+def test_stage_failure_does_not_change_trace(env, monkeypatch):
+    """Best-effort stage events: failure must not alter spans, metadata or trace_id."""
+    from processor.query_processor.nodes import c_retrieve, d_rerank, f_generate
+
+    _enable_langfuse(monkeypatch)
+    client = FakeClient()
+    monkeypatch.setattr(observability, "_get_client", lambda: client)
+    baseline_events = list(stream_answer(QUESTION))
+    baseline_result = baseline_events[-1]["result"]
+    baseline_root = client.roots[0]
+    baseline_names = baseline_root.child_names()
+    baseline_meta = dict(baseline_root.metadata)
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("stage boom")
+
+    monkeypatch.setattr(c_retrieve, "emit_stage", boom)
+    monkeypatch.setattr(d_rerank, "emit_stage", boom)
+    monkeypatch.setattr(f_generate, "emit_stage", boom)
+
+    events = list(stream_answer(QUESTION))
+    result = events[-1]["result"]
+    assert all(e["type"] != "stage" for e in events)
+    assert result.trace_id == baseline_result.trace_id == "trace-abc123"
+    assert result.answer == baseline_result.answer
+    assert result.citations == baseline_result.citations
+    assert result.refused == baseline_result.refused is False
+
+    root = client.roots[1]
+    assert root.child_names() == baseline_names
+    for expected in ("intent", "rewrite", "embedding", "milvus_search", "fetch_chunks", "rerank", "evidence_judge", "generation"):
+        assert expected in root.child_names()
+    assert root.metadata["citations_count"] == baseline_meta["citations_count"] == 2
+    assert root.metadata["chunk_ids"] == baseline_meta["chunk_ids"]
+    assert root.metadata["rerank_scores"] == baseline_meta["rerank_scores"]
+    assert root.output == baseline_root.output
+    assert root.ended is True

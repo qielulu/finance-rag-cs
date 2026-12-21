@@ -21,6 +21,7 @@ from utils.mongo_utils import get_collection
 
 from ..compliance import PRODUCT_TYPES, RISK_LEVELS, no_evidence_fields
 from ..errors import EMBEDDING_UNAVAILABLE, INVALID_FILTER, MILVUS_UNAVAILABLE, RetrievalPipelineError
+from ..events import emit_stage
 from ..observability import Span, Trace
 from ..state import QueryState
 
@@ -251,6 +252,12 @@ def run(state: QueryState) -> dict:
     trace: Trace = state.get("trace") or Trace.disabled()
     warnings = list(state.get("warnings") or [])
     rewritten_query = state.get("rewritten_query") or state.get("question") or ""
+
+    # Progress hint (contract v1.4): best-effort, emitted before retrieval starts.
+    try:
+        emit_stage("retrieving")
+    except Exception:  # noqa: BLE001 - stage progress must never break the pipeline
+        pass
 
     page_filters = validate_filters(state.get("filters"))
     filter_expr = resolve_filter_expr(rewritten_query, page_filters)

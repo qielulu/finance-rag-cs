@@ -15,7 +15,7 @@ from utils.llm_utils import stream_chat
 from utils.logger import get_logger
 
 from ..errors import GENERATION_FAILED, RetrievalPipelineError
-from ..events import emit_delta
+from ..events import emit_delta, emit_stage
 from ..observability import Trace
 from ..prompts.answer_prompt import build_answer_messages
 from ..state import QueryState
@@ -30,6 +30,13 @@ def run(state: QueryState) -> dict:
     rewritten_query = state.get("rewritten_query") or state.get("question") or ""
     trace: Trace = state.get("trace") or Trace.disabled()
     warnings = list(state.get("warnings") or [])
+
+    # Progress hint (contract v1.4): best-effort, emitted before the stream call
+    # so it always precedes the first ``delta``.
+    try:
+        emit_stage("generating")
+    except Exception:  # noqa: BLE001 - stage progress must never break the pipeline
+        pass
 
     messages = build_answer_messages(rewritten_query, top_chunks)
     span = trace.span(

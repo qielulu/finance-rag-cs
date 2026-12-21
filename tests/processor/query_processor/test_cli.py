@@ -168,3 +168,28 @@ def test_real_invalid_filter_via_stream_mode(capsys):
     assert code == 1
     err = json.loads(capsys.readouterr().err)
     assert err["error"]["code"] == "INVALID_FILTER"
+
+
+def test_stream_mode_prints_stage_events(monkeypatch, capsys):
+    result = _sample_result()
+    events = [
+        {"type": "meta", "intent": "product_qa", "rewritten_query": "管理费是多少？", "refused": False},
+        {"type": "stage", "stage": "retrieving", "message": "正在检索知识库…"},
+        {"type": "stage", "stage": "reranking", "message": "正在重排相关资料…"},
+        {"type": "stage", "stage": "generating", "message": "大模型生成中…"},
+        {"type": "delta", "text": "管理费为0.30%[1]。"},
+        {"type": "done", "result": result},
+    ]
+    monkeypatch.setattr(cli, "stream_answer", lambda *a, **k: iter(events))
+    code = cli.main(["管理费是多少？", "--stream"])
+    assert code == 0
+    out = capsys.readouterr().out
+    lines = out.splitlines()
+    assert lines[0].startswith("[meta] ")
+    assert lines[1] == "[stage] retrieving 正在检索知识库…"
+    assert lines[2] == "[stage] reranking 正在重排相关资料…"
+    assert lines[3] == "[stage] generating 大模型生成中…"
+    assert "[done] refused=False" in out
+    # stage lines precede the first delta text
+    assert out.index("[stage] retrieving") < out.index("[stage] reranking") < out.index("[stage] generating")
+    assert out.index("[stage] generating") < out.index("管理费为0.30%[1]。")
