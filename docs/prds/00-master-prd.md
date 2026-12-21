@@ -631,7 +631,7 @@ def stream_answer(...same args...) -> Iterator[dict]:
 
 1. **（可选）接远端**：在 GitHub/Gitee 建空私有仓 `finance-rag-cs`，本机执行：
    ```bash
-   cd D:/liboratory/AiSoft/WorkBuddy/space/GitHub/finance-rag-cs
+   cd D:/2_study/ai全能开发/step4/finance-rag-cs
    git remote add origin <仓库地址>
    git push -u origin main
    ```

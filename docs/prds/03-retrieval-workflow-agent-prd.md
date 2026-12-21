@@ -1,7 +1,7 @@
 # 03 · Worker B 任务书：检索工作流（`processor/query_processor`）
 
 > 项目：`finance-rag-cs`（金融产品智能客服 RAG 系统）　｜　角色：**Worker B · 检索工作流开发智能体**
-> 文档版本：**v1.2**（2026-12-21）　｜　工作目录：`D:/liboratory/AiSoft/WorkBuddy/space/GitHub/finance-rag-cs`（你的工作树目录由 Orca 创建）
+> 文档版本：**v1.2**（2026-12-21）　｜　工作目录：`D:/2_study/ai全能开发/step4/finance-rag-cs`（你的工作树目录由 Orca 创建）
 > 你只拥有 `processor/query_processor/**`、`tests/processor/query_processor/**`、`docs/reports/query-processor.md`、`docs/change-requests/query-processor.md`。**不改其他任何路径**，不直接改 `contracts/`、`config/`、`utils/`、`pyproject.toml`、`.env`、`data/seed`、`docs/prds`。
 
 ---

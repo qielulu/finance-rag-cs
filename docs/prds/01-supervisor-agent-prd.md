@@ -1,7 +1,7 @@
 # 01 · Supervisor 智能体任务书（PRD）
 
 > 项目：`finance-rag-cs`（金融产品智能客服 RAG 系统）　｜　角色：**Supervisor / 技术负责人 / 发布验收人**
-> 文档版本：**v1.2**（2026-12-21）　｜　工作目录：`D:/liboratory/AiSoft/WorkBuddy/space/GitHub/finance-rag-cs`
+> 文档版本：**v1.2**（2026-12-21）　｜　工作目录：`D:/2_study/ai全能开发/step4/finance-rag-cs`
 > 你工作在 **`main` 分支**（Orca 主检出海）。你**不写四个业务子树里的业务逻辑**；你负责：Phase 0 预检、共享层（配置/工具/公共鉴权/契约/脚本/评测）、评审合并 4 个 worker 的分支、集成验收与交付。
 
 ---
