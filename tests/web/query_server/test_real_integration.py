@@ -191,4 +191,3 @@ def test_real_admin_trace_url(real_client: TestClient):
         if conversation_id:
             client.delete(f"/api/conversations/{conversation_id}")
         _logout(client)
-

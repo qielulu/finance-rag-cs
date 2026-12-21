@@ -29,4 +29,3 @@ def retrieval_page(user: CurrentUser | None = Depends(get_optional_user)):
 
 
 __all__ = ["router"]
-

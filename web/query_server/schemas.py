@@ -22,4 +22,3 @@ class FeedbackRequest(BaseModel):
 
 
 __all__ = ["ChatRequest", "FeedbackRequest"]
-

@@ -52,4 +52,3 @@ def test_admin_nav_is_built_from_shared_me_links(database, make_client):
     assert payload["role"] == "admin"
     assert set(payload["links"]) == {"import", "retrieval"}
     assert "知识库导入" in client.get("/static/app.js").text
-

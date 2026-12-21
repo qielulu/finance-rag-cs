@@ -275,4 +275,3 @@ def test_stream_unauthorized_is_json(database):
     assert response.status_code == 401
     assert response.json() == {"detail": "未登录或登录已过期"}
     client.close()
-

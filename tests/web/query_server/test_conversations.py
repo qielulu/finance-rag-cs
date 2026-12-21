@@ -167,4 +167,3 @@ def test_conversation_collection_contains_no_stale_fields_after_create(database,
         "created_at",
         "updated_at",
     }
-

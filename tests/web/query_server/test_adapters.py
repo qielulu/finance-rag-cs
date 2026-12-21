@@ -103,4 +103,3 @@ def test_real_adapter_converts_objects_without_type_dependencies(monkeypatch):
     assert [event["type"] for event in events] == ["meta", "delta", "done"]
     assert events[-1]["result"].answer == "answer"
     assert events[-1]["result"].citations[0].filename == "f.pdf"
-

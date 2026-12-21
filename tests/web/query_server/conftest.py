@@ -185,4 +185,3 @@ def collection_documents(database: FakeDatabase, name: str) -> list[dict[str, An
 def user_headers() -> dict[str, str]:
     # Authentication is injected with FastAPI dependency overrides in unit tests.
     return {}
-

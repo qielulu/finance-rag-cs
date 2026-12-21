@@ -155,4 +155,3 @@
 
   global.FinRagMarkdown = Object.freeze({ render: render });
 })(window);
-

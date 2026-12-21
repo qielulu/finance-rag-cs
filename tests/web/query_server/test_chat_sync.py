@@ -251,4 +251,3 @@ def test_title_exactly_24_characters_has_no_ellipsis(database, make_client, alic
         "/api/chat", json={"conversation_id": cid, "question": question}
     )
     assert response.json()["updated_title"] == question
-

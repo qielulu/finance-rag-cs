@@ -72,4 +72,3 @@ def test_feedback_requires_login(database):
     )
     assert response.status_code == 401
     client.close()
-
