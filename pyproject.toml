@@ -48,4 +48,4 @@ asyncio_mode = "auto"
 markers = [
     "integration: needs real infrastructure",
 ]
-addopts = "-ra"
+addopts = "-ra --import-mode=importlib"
