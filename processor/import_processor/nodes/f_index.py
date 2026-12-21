@@ -68,8 +68,21 @@ def _doc_filter(doc_id: str) -> str:
     return f'doc_id == "{milvus_utils.escape_milvus_string(doc_id)}"'
 
 
+def _milvus_flush_quiet(client: Any, collection: str, doc_id: str) -> None:
+    """Make recent writes/deletes visible immediately; failures are logged, never fatal."""
+    flush = getattr(client, "flush", None)
+    if not callable(flush):
+        return
+    try:
+        flush(collection)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Milvus flush 失败（数据将延迟可见）doc_id=%s: %s", doc_id, type(exc).__name__)
+
+
 def _milvus_delete_doc(client: Any, doc_id: str) -> None:
-    client.delete(collection_name=settings.CHUNKS_COLLECTION, filter=_doc_filter(doc_id))
+    collection = settings.CHUNKS_COLLECTION
+    client.delete(collection_name=collection, filter=_doc_filter(doc_id))
+    _milvus_flush_quiet(client, collection, doc_id)
 
 
 def delete_document(doc_id: str) -> None:
@@ -86,7 +99,7 @@ def delete_document(doc_id: str) -> None:
     client = milvus_utils.get_milvus_client()
     name = settings.CHUNKS_COLLECTION
     if client.has_collection(name):
-        client.delete(collection_name=name, filter=_doc_filter(doc_id))
+        _milvus_delete_doc(client, doc_id)
 
 
 def _cleanup_after_failure(doc_id: str, warnings: list[str]) -> None:
@@ -228,6 +241,9 @@ def index_node(state: ImportState, progress_cb: ProgressCb | None = None) -> dic
         raise ImportPipelineError(
             MILVUS_WRITE_FAILED, f"写入 Milvus 向量失败：{type(exc).__name__}: {str(exc)[:200]}"
         ) from None
+    # Make the new vectors immediately visible to searches/queries (Milvus default
+    # consistency is eventual). A flush failure is non-fatal: data still becomes visible.
+    _milvus_flush_quiet(client, collection, doc_id)
     _emit(progress_cb, 98, "正在写入分块存储与向量库")
 
     logger.info("索引完成 doc_id=%s: chunks=%d images=%d", doc_id, len(chunks), len(images))

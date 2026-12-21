@@ -328,6 +328,9 @@ def test_real_graph_progress_sequence_with_mocked_infra(monkeypatch, tmp_path):
         def insert(self, **k):
             return {}
 
+        def flush(self, collection_name=None):
+            return {}
+
     class Coll:
         def create_index(self, *a, **k):
             return "idx"

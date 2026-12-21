@@ -74,6 +74,10 @@ class FakeMilvus:
             raise RuntimeError("insert fail")
         return {"insert_count": len(data)}
 
+    def flush(self, collection_name):
+        self.events.append(("milvus.flush", collection_name))
+        return {}
+
 
 class Env:
     def __init__(self, events):
@@ -180,31 +184,34 @@ def test_index_success_order_and_payload(env):
         "mongo.create_index",
         "milvus.get_client",
         "milvus.delete",
+        "milvus.flush",
         "mongo.delete_many",
         "minio.delete_prefix",
         "minio.put_bytes",
         "minio.put_bytes",
         "mongo.insert_many",
         "milvus.insert",
+        "milvus.flush",
     ]
     # index spec
     idx_event = env.events[1]
     assert idx_event[1] == "idx_doc_chunk"
     assert [k[0] for k in idx_event[2]] == ["doc_id", "chunk_index"]
-    # milvus delete filter
+    # milvus delete filter (followed by a flush so the deletion is immediately visible)
     assert env.events[3] == ("milvus.delete", "fin_chunks_v1", 'doc_id == "doc-1"')
+    assert env.events[4] == ("milvus.flush", "fin_chunks_v1")
     # mongo delete old
-    assert env.events[4] == ("mongo.delete_many", {"doc_id": "doc-1"})
+    assert env.events[5] == ("mongo.delete_many", {"doc_id": "doc-1"})
     # old images prefix removed
-    assert env.events[5] == ("minio.delete_prefix", "finrag-kb", "markdown/doc-1/images/")
+    assert env.events[6] == ("minio.delete_prefix", "finrag-kb", "markdown/doc-1/images/")
     # images uploaded with content types
-    assert env.events[6] == ("minio.put_bytes", "finrag-kb", "markdown/doc-1/images/a.png", "image/png", 3)
-    assert env.events[7] == ("minio.put_bytes", "finrag-kb", "markdown/doc-1/images/sub/b.jpg", "image/jpeg", 3)
+    assert env.events[7] == ("minio.put_bytes", "finrag-kb", "markdown/doc-1/images/a.png", "image/png", 3)
+    assert env.events[8] == ("minio.put_bytes", "finrag-kb", "markdown/doc-1/images/sub/b.jpg", "image/jpeg", 3)
     # mongo insert payload
-    assert env.events[8] == ("mongo.insert_many", 2, True)
+    assert env.events[9] == ("mongo.insert_many", 2, True)
     assert env.collection.inserted == state["chunks"]
     # milvus rows
-    row_event = env.events[9]
+    row_event = env.events[10]
     assert row_event[1] == "fin_chunks_v1"
     rows = row_event[2]
     assert [r["chunk_id"] for r in rows] == ["doc-1:0000", "doc-1:0001"]
@@ -245,7 +252,6 @@ def test_index_milvus_insert_failure_cleans_up_and_warns(env):
         f_index.index_node(state)
     assert ei.value.code == MILVUS_WRITE_FAILED
     assert state["warnings"] == [f_index.CLEANUP_WARNING]
-    tail = env.events[env.events.index(("milvus.insert", "fin_chunks_v1", env.events[-1][2])) :] if False else env.events
     # cleanup: mongo delete, milvus delete, images prefix delete happen after the failed insert
     insert_idx = next(i for i, e in enumerate(env.events) if e[0] == "milvus.insert")
     after = env.events[insert_idx + 1 :]
