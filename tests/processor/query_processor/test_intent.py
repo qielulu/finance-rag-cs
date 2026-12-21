@@ -121,3 +121,15 @@ def test_run_product_qa_continues(monkeypatch):
     update = a_intent.run({"question": "天弘余额宝货币市场基金的管理费是多少？", "warnings": []})
     assert update == {"intent": "product_qa", "warnings": []}
     assert "answer" not in update and "refused" not in update
+
+
+def test_intent_prompt_locks_boundary_examples():
+    from processor.query_processor.prompts.intent_prompt import INTENT_SYSTEM_PROMPT
+
+    # Contract-word negative case, future-plan and personnel questions stay product_qa.
+    assert "预期收益率" in INTENT_SYSTEM_PROMPT
+    assert "分红计划" in INTENT_SYSTEM_PROMPT
+    assert "基金经理" in INTENT_SYSTEM_PROMPT
+    assert "out_of_scope 仅限" in INTENT_SYSTEM_PROMPT
+    for intent in ("product_qa", "investment_advice", "return_guarantee", "small_talk", "out_of_scope"):
+        assert intent in INTENT_SYSTEM_PROMPT
