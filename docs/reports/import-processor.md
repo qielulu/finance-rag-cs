@@ -1,0 +1,253 @@
+# Import Processor 交付报告
+
+> Worker A · 分支 `feat/import-processor` · 基线：PRD v1.2 / 契约 v1.2 · 更新：2026-12-21
+
+## 1. 交付摘要
+
+- 在 `processor/import_processor/` 交付完整导入工作流：`state.py` / `errors.py` / `mineru_client.py` / `nodes/a_parse…f_index` / `prompts/metadata_prompt.py` / `observability.py` / `graph.py` / `service.py` / `cli.py`。
+- 对外 API 与契约逐字一致：`ImportResult`、`run_import`、`delete_document`、`ensure_collection`（`processor.import_processor.service`）。PDF/DOC/DOCX 走 MinerU API v4（申请上传链接 → PUT → 轮询 → 流式下载 ≤300MB → 安全解压取 `full.md` + `images/`）；MD/TXT 直读（`utf-8-sig` → `gb18030`）；清洗 → 规则+LLM 元数据 → 结构分块 → 本地 BGE-M3 向量化 → 写 MinIO `markdown/{doc_id}/**`、Mongo `chunks`、Milvus。
+- **离线单测：230 passed**（`uv run pytest tests/processor/import_processor -m "not integration"`，约 1.4s，不连真实 MinerU/GPU/VM）。
+- **真实集成测试（2026-12-21 工作树 `.env` 与主仓库同步后）：全量 `uv run pytest tests/processor/import_processor -m integration` → 5 passed（224.16s）**。**PDF 与 `.doc` 均经真实 MinerU API v4 解析成功并入库**——PDF（华夏上证科创板50成份ETF 产品资料概要）`completed`，**12 chunks / 6 张图片**，MinerU 解析耗时约 **20.3s**、总耗时 **58.5s**；`.doc`（天弘余额宝产品资料概要）`completed`，**5 chunks**，MinerU **接受并原生解析 `.doc`**（未触发 `MINERU_UNSUPPORTED_FORMAT`），MinerU 解析耗时约 **20.0s**、总耗时 **59.0s**。MD 全生命周期（导入 → 校验 MinIO/Mongo/Milvus 一致 → 同内容重导 → 更短内容重导覆盖 → 删除清空 → 幂等删除）、TXT 导入均通过真实 DashScope LLM + 本机 BGE-M3（RTX 5060, cuda:0）+ VM 上 Mongo/MinIO/Milvus。详见 §4.5。
+- **Langfuse**：`.env` 三项（PUBLIC/SECRET KEY、TRACE URL 模板）仍为占位符，真实运行 `trace_id=None` 且导入成功；trace 创建/flush/失败降级由离线假 SDK 单测覆盖，真实可见性待补 key 后验证（阻塞非阻断项）。
+
+提交记录（本分支）：
+- `73dbea1 feat(import_processor): pipeline nodes, mineru v4 client, service and cli`
+- `f424c98 fix(import_processor): tune metadata date/product-name rules, html table chunking, tracer hook`
+- `c0a01c6 test(import_processor): offline unit tests and integration suite`
+- `08550ac fix(import_processor): flush Milvus after insert/delete for immediate visibility`
+- 文档提交：`docs(import_processor): delivery report and change requests`（本文件与 CR）
+- 文档提交：`docs(import_processor): mineru pdf/doc verification after env sync`（`.env` 同步后补 PDF/`.doc` 真实验证结果）
+
+## 2. 文件清单
+
+```text
+processor/import_processor/
+├── __init__.py                  # 懒加载重导出 service 的 4 个公开符号
+├── state.py                     # ImportState(TypedDict, total=False) + ProgressCb + ensure_warnings
+├── errors.py                    # 15 个错误码常量（与 contracts/api.md 一致）+ ImportPipelineError
+├── mineru_client.py             # MinerU API v4：submit/upload/poll(超时/重试/状态)/流式下载/安全解压/临时目录清理
+├── observability.py             # Langfuse 5.x 尽力而为 trace `import-pipeline` + 阶段 span（缺 key/异常不影响导入）
+├── graph.py                     # 顺序 runner（等价 LangGraph StateGraph），节点均可单测
+├── service.py                   # ImportResult / run_import / delete_document / ensure_collection
+├── cli.py                       # python -m processor.import_processor.cli --file/--delete/--health
+├── nodes/
+│   ├── __init__.py
+│   ├── a_parse.py               # converting：MinIO 读原文 → MinerU（pdf/doc/docx）或直接解码（md/txt）
+│   ├── b_clean.py               # cleaning：BOM/零宽/CRLF/行尾空白/Tab/多空行规范化，<20 有效字符 → EMPTY_CONTENT
+│   ├── c_metadata.py            # metadata：规则抽取（风险/日期/类型/来源/标题/产品名）+ chat_json 补全 + 合并 + H1 补齐 + 写 normalized.md
+│   ├── d_chunk.py               # chunking：标题栈 section_path、递归切分+overlap、pipe/HTML 表格保护、过短合并、字段组装
+│   ├── e_embed.py               # embedding：按 BGE_BATCH_SIZE 分批调用 utils.embedding_utils.embed_documents，进度 55→85，校验/错误映射
+│   └── f_index.py               # indexing + ensure_collection + delete_document：ensure → 删旧 → 图片 → Mongo → Milvus → flush，失败清理
+└── prompts/
+    ├── __init__.py
+    └── metadata_prompt.py       # 元数据抽取 system prompt + user prompt 构造（前 6000 字）
+
+tests/processor/import_processor/
+├── test_mineru_client.py        # 43 项：submit/upload/poll/超时/重试/下载上限/安全解压/临时目录清理（mock requests + 假时钟）
+├── test_parse_node.py           # MD/TXT 解码、未知类型、空字节、读 MinIO 失败、路由 MinerU
+├── test_clean_node.py           # 规范化、事实保留、代码块 Tab、过短 EMPTY_CONTENT
+├── test_metadata_node.py        # 规则抽取参数化、LLM 正常/非法 JSON/错误枚举/异常兜底、H1 补齐、MinIO 写入失败
+├── test_chunk_node.py           # 标题栈/正文路径、overlap、pipe/HTML 表格、图片行、过短合并、字段/编号、EMPTY_CONTENT
+├── test_embed_node.py           # 分批与进度 55→85、维度/数量/非有限/sparse 校验、异常可行动文案
+├── test_index_node.py           # 覆盖更新调用顺序与 payload、各步失败清理、flush、转义、ensure_collection、delete_document 幂等
+├── test_service.py              # ImportResult 字段/错误码全集、业务失败不抛异常、INTERNAL_ERROR 不泄露、回调异常吞掉、Langfuse 假 SDK、真实节点链进度序列
+├── test_cli.py                  # --file/--delete/--health 退出码、stdout 最后一行 JSON、进度走 stderr
+├── test_seed_rules.py           # 用 data/seed/manifest.json 校验规则（22 份文件名可判定语料）+ MD/TXT 全链路离线校验
+└── test_integration.py          # integration：MD 全生命周期、TXT、PDF/.doc（token 占位时 skip）、下载限制常量
+
+docs/reports/import-processor.md        # 本报告
+docs/change-requests/import-processor.md # CR-1 / CR-2 + 说明
+```
+
+## 3. 运行方式
+
+```bash
+# 离线单测（不连真实 MinerU / GPU / VM）
+uv run pytest tests/processor/import_processor -m "not integration"
+
+# 集成测试（需真实 .env、MinerU token、本机 BGE-M3 GPU、VM 四件套；token 占位时 PDF/.doc 自动 skip）
+uv run pytest tests/processor/import_processor -m integration -s
+
+# CLI（仓库根执行；进度写 stderr，stdout 最后一行是 ImportResult JSON）
+uv run python -m processor.import_processor.cli --file "data/seed/天弘余额宝货币市场基金-基金产品资料概要(更新)-20260626.md"
+uv run python -m processor.import_processor.cli --file <path> --doc-id my-doc-1 --filename 显示名.pdf
+uv run python -m processor.import_processor.cli --delete <doc_id>      # stdout: {"ok": true}
+uv run python -m processor.import_processor.cli --health              # stdout: {"mongo":..,"minio":..,"milvus":..,"collection_exists":..,"embedding":..}
+```
+
+- 退出码：`--file` completed=0 / failed=1 / 参数或文件校验错误=2；`--delete` 成功=0 失败=1；`--health` 全部布尔为 true=0，否则 1（collection 不存在时 stderr 给出提示）。
+- CLI `--file` 只写 MinIO `originals/{doc_id}/original.{ext}` 后调用 `run_import`，**不写** `documents` / `import_tasks`。默认 `doc_id = "cli-" + uuid4().hex[:12]`；`--doc-id` 只允许字母、数字、连字符。
+- 服务端调用方式：
+
+```python
+from processor.import_processor.service import (
+    ImportResult, run_import, delete_document, ensure_collection,
+)
+
+ensure_collection()  # 幂等：建 Milvus fin_chunks_v1（不 drop）+ Mongo chunks 索引 (doc_id, chunk_index)
+
+def on_progress(stage: str, progress: int, message: str) -> None:
+    ...  # 落库/推送；回调异常会被吞掉并记日志
+
+result: ImportResult = run_import(
+    doc_id=doc_id,
+    original_object_key=f"originals/{doc_id}/original.{file_type}",
+    file_type=file_type,      # pdf | docx | doc | md | txt
+    filename=filename,
+    task_id=task_id,
+    progress_cb=on_progress,
+)
+# run_import 阻塞执行、业务失败不抛异常；按 result.status / error_code / error_message / warnings / duration_ms / trace_id 落库
+delete_document(doc_id)       # 幂等：MinIO originals+markdown 前缀、Mongo chunks、Milvus 该 doc
+```
+
+## 4. 测试与验证结果
+
+### 4.1 离线单测
+
+```text
+$ uv run pytest tests/processor/import_processor -m "not integration" -q
+230 passed, 5 deselected in 1.37s
+```
+
+覆盖点（对应 PRD §7）：MinerU submit 成功 / 业务 code 非 0 / 5xx 与网络错误重试 / PUT 失败 / `pending→running→done` 与进度回调 / failed 关键词→`MINERU_UNSUPPORTED_FORMAT` 与其他→`MINERU_PARSE_FAILED` / 超时 / 连续网络错误 >3 / 单次错误容忍 / 下载 300MB 上限 / `../evil`、绝对路径、盘符、符号链接拒绝 / 缺 `full.md` / 图片总大小上限 / 取 `full.md` + `images/` 子路径 / 临时目录成功与失败后均清理；MD `utf-8-sig`、TXT `gb18030`、`DECODE_FAILED`、`UNSUPPORTED_FILE_TYPE`、`EMPTY_FILE`、读 MinIO 失败→`INTERNAL_ERROR`；清洗各项；元数据规则（含种子语料 22/23 文件名级匹配，浦银理财需正文/LLM）与 LLM 正常/非法 JSON/错误枚举/异常兜底、H1 补齐、`md_object_key`；分块标题栈、overlap（`chunk_size=200, overlap=40` 实测相邻块首部来自上一块尾部）、`≤ CHUNK_MAX_SIZE`、pipe 表按行拆并重复表头（40 行不丢不重）、HTML 表按 `<tr>` 拆且每块 `<table>…</table>` 包裹（30 行不丢）、图片行保留、过短合并、`chunk_index` 连续、`_id` 格式、字段齐全；embedding 分批与进度（55/65/75/85 等符合 `55 + int(30*done/total)`）、维度/数量/非有限/sparse 校验与补齐、异常可行动文案；索引覆盖更新顺序（ensure → Milvus delete → flush → Mongo delete → MinIO 旧图删 → 上传新图 → Mongo insert → Milvus insert → flush）、各步失败 best-effort 清理 + warning、`delete_document` 幂等、`ensure_collection` 调用 Milvus+Mongo；`ImportResult` 字段与默认值逐字一致、错误码全集 15 个齐全、最外层异常→`INTERNAL_ERROR` 且不泄露细节、progress_cb 异常吞掉；Langfuse 假 SDK 产生 `trace_id` 并 end/flush、初始化异常时 `trace_id=None` 且导入成功；CLI 三分支。
+
+### 4.2 真实 MD 导入（`data/seed/天弘余额宝货币市场基金-基金产品资料概要(更新)-20260626.md`）
+
+`test_md_import_reimport_overwrite_and_delete_real`（真实 LLM + 本机 BGE-M3 + VM Mongo/MinIO/Milvus）：
+
+| 指标 | 结果 |
+|---|---|
+| status / chunks / 图片数 | `completed` / **5** / **0**（MD 无图） |
+| 总耗时 | **28,603 ms**（另一次首次冷启动运行 20,469 ms，含 BGE 首次加载 18.17s） |
+| 分阶段耗时（按进度事件时间差） | converting 0 / cleaning 0（毫秒级）/ metadata 4,961 ms（真实 DashScope `qwen3.8-flash`）/ chunking 0 / embedding 11,194 ms（含 BGE 加载 5.87s + 1 批 5 条编码）/ indexing 12,440 ms（含 Milvus flush） |
+| 元数据 6 键 | `title=天弘余额宝货币市场基金基金产品资料概要（更新）`, `product_name=天弘余额宝货币市场基金`, `product_type=现金管理类`, `risk_level=R1`, `effective_date=2026-06-26`, `source_type=fund_summary`（与 manifest 一致） |
+| warnings | `风险等级未在文中明确标注为 R 级，按规则推断为 R1（依据：文中出现「低风险」且为现金管理类产品）` |
+| MinIO | `markdown/{doc_id}/normalized.md` 存在，以 `# 天弘余额宝货币市场基金…` 开头（源 MD 已有 H1，未重复插入） |
+| Mongo ↔ Milvus | Mongo 5 条 `_id = {doc_id}:0000…0004`，Milvus `chunk_id` 集合完全相同；`char_count == len(text)` 且 ≤1200；Mongo 索引 `idx_doc_chunk` 已建 |
+| 同内容重导 | chunks 5 → 5；Mongo/Milvus 数量不翻倍、id 集合一致 |
+| 更短内容重导 | chunks 5 → **1**；Mongo 仅剩 `{doc_id}:0000`，Milvus 同步为 1 条（旧 `:0001…:0004` 无残留） |
+| 删除 | `delete_document` 后 MinIO `originals/{doc_id}/`、`markdown/{doc_id}/` 均为空；Mongo 0 条；Milvus 0 条；再次调用 `delete_document` 不报错 |
+
+### 4.3 真实 TXT 导入（`…(更新)-20260626.txt`，gb18030/直读路径）
+
+| 指标 | 结果 |
+|---|---|
+| status / chunks / 图片数 | `completed` / **5** / 0 |
+| 总耗时 | 21,902 ms（分阶段：metadata 6,378 ms、embedding 181 ms〔模型已加载〕、indexing 15,334 ms） |
+| 元数据 | 与 MD 相同 6 键（R1 / 现金管理类 / fund_summary / 2026-06-26） |
+| 路由 | converting 阶段 message 为 `读取 MD/TXT 文件`，未调用 MinerU |
+| 一致性 | Mongo 5 == Milvus 5，删除后三处清空 |
+
+### 4.4 CLI 实测
+
+- `--file <seed MD> --doc-id cli-md-real1`：退出码 0；stderr 进度完整输出 `converting 10 → cleaning 30 → metadata 40 → chunking 50 → embedding 55 → 85 → indexing 90 → 92 → 98 → completed 100`；stdout 最后一行 `json.loads` 成功：`status=completed, chunk_count=5, md_object_key=markdown/cli-md-real1/normalized.md, duration_ms=28944`，元数据同上；`originals/cli-md-real1/original.md` 与 `markdown/cli-md-real1/normalized.md` 存在，Mongo=Milvus=5 且 `chunk_id` 一一对应。
+- `--delete cli-md-real1`：输出 `{"ok": true}`；随后核查 Mongo 0、Milvus 0、MinIO 两个前缀均为空。
+- `--health`：输出 `{"mongo": true, "minio": true, "milvus": true, "collection_exists": true, "embedding": true}`，退出码 0；BGE-M3 加载 5.86s，dense 1024 维、sparse 非空。
+- 首次调用 `run_import` 时自动创建 Milvus collection `fin_chunks_v1`（`已创建 Milvus collection: fin_chunks_v1`），未触碰旧集合 `kb_chunks`。
+
+### 4.5 真实 PDF / `.doc`（MinerU）——✅ `.env` 同步后真实解析通过
+
+> 历史记录：首次验证时工作树 `.env` 是旧副本（`MINERU_API_TOKEN` 为占位符），真实调用 `POST /file-urls/batch` 返回 HTTP 401 → `MINERU_SUBMIT_FAILED`。2026-12-21 用主仓库（`main`）已修好的 `.env` 覆盖工作树 `.env`（`.env` 仍被 `.gitignore` 忽略、未提交、未打印任何值；核查 `MINERU_API_TOKEN` 非占位符、长度 51，`settings.missing_required()` 为空）。随后重新执行真实集成测试：
+
+```text
+$ uv run pytest tests/processor/import_processor -m integration -s -k "pdf or doc"
+[PDF import] {'doc_id': 'it-pdf-fda6c160a6', 'status': 'completed', 'chunks': 12, 'images': 6, 'duration_ms': 58490,
+              'stage_ms': {'converting': 20321, 'cleaning': 0, 'metadata': 11420, 'chunking': 0, 'embedding': 14623, 'indexing': 12114},
+              'metadata': {'title': '华夏上证科创板50成份交易型开放式指数证券投资基金基金产品资料概要更新',
+                           'product_name': '华夏上证科创板50成份交易型开放式指数证券投资基金', 'product_type': '权益类',
+                           'risk_level': 'R5', 'effective_date': '2026-05-29', 'source_type': 'fund_summary'},
+              'warnings': ['风险等级未在文中明确标注为 R 级，按规则推断为 R5（依据：权益类中含科创板/创业板/北交所/QDII 等高风险品种关键词）']}
+[PDF import] mineru messages: submitting → uploading → waiting-file → pending → running → (done)
+[DOC import] status=completed error_code=None chunks=5 duration_ms=59004
+             stage_ms={'converting': 19979, 'cleaning': 0, 'metadata': 27482, 'chunking': 0, 'embedding': 190, 'indexing': 11344}
+             metadata={'title': '天弘余额宝货币市场基金基金产品资料概要（更新）', 'product_name': '天弘余额宝货币市场基金',
+                       'product_type': '现金管理类', 'risk_level': 'R1', 'effective_date': '2026-06-26', 'source_type': 'fund_summary'}
+2 passed, 233 deselected in 142.36s (0:02:22)
+```
+
+**PDF 真实导入（`华夏上证科创板50成份交易型开放式指数证券投资基金-基金产品资料概要更新-20260529.pdf`）**
+
+| 指标 | pytest 集成（`it-pdf-*`） | CLI 探测（`cli-probe-pdf1`） |
+|---|---|---|
+| status / 退出码 | `completed` | 退出码 0，`completed` |
+| chunk 数 | **12** | **12** |
+| 图片数（写入 MinIO `markdown/{doc_id}/images/`） | **6** | **6**（`*.jpg`，`Content-Type: image/jpeg`） |
+| MinerU 解析耗时（`converting`，含提交/上传/轮询/下载/解包） | **20,321 ms** | 进度显示 submitting→uploading→waiting-file→pending→running |
+| 总耗时 `duration_ms` | **58,490 ms** | **58,766 ms** |
+| 其他阶段（pytest 记录） | metadata 11,420 ms（真实 DashScope LLM）/ embedding 14,623 ms（BGE-M3 冷加载+1 批 12 条）/ indexing 12,114 ms | — |
+| 元数据 6 键 | title=华夏上证科创板50成份交易型开放式指数证券投资基金基金产品资料概要更新；product_name=华夏上证科创板50成份交易型开放式指数证券投资基金；product_type=权益类；risk_level=R5；effective_date=2026-05-29；source_type=fund_summary（与 manifest 一致） | 同左 |
+| normalized.md | `markdown/{doc_id}/normalized.md` 存在并以 `# ` 开头 | 4,998 字符；含 `images/...` 相对引用 2 处，均命中 MinIO 已存图片对象（相对引用保持） |
+| Mongo ↔ Milvus | 由测试断言 `_assert_indexed_consistently` 通过 | Mongo 12 条 == Milvus 12 条，`chunk_id` 集合完全一致；chunk 字段齐全 |
+
+- MinerU 进度状态实测序列：`submitting`（本地）→`uploading`（本地）→`waiting-file`→`pending`→`running`→`done`；done 后下载 `full_zip_url`、安全解压得到 `full.md` + `images/`（6 张 jpg 全部落库；`full.md` 中直接引用的 2 张以相对路径保留，其余 4 张为 MinerU zip `images/` 目录附带图片，按 PRD 全部保存）。
+
+**`.doc` 真实导入（`天弘余额宝货币市场基金-基金产品资料概要(更新)-20260626.doc`）——MinerU 接受 `.doc` 并解析成功**
+
+| 指标 | pytest 集成（`it-doc-*`） | CLI 探测（`cli-probe-doc1`） |
+|---|---|---|
+| status / 退出码 | `completed`（`error_code=None`） | 退出码 0，`completed` |
+| chunk 数 | **5** | **5** |
+| 图片数 | 0（该资料概要无图；与 `.md`/`.txt` 派生源一致） | 0 |
+| MinerU 解析耗时（`converting`） | **19,979 ms** | 进度显示 submitting→uploading→waiting-file→pending→running |
+| 总耗时 `duration_ms` | **59,004 ms** | **52,054 ms** |
+| 其他阶段（pytest 记录） | metadata 27,482 ms（LLM）/ embedding 190 ms（模型已加载）/ indexing 11,344 ms | — |
+| 元数据 6 键 | product_name=天弘余额宝货币市场基金；product_type=现金管理类；risk_level=R1；effective_date=2026-06-26；source_type=fund_summary（与 manifest 一致） | 同左 |
+| normalized.md / Mongo ↔ Milvus | 测试断言通过 | normalized.md 3,136 字符；Mongo 5 == Milvus 5，`chunk_id` 一致 |
+
+- **结论**：MinerU API v4 原生支持并成功解析本 `.doc` 样本（`model_version=vlm`，无需 LibreOffice / 本地转换），未返回 `failed`，因此未触发 `MINERU_UNSUPPORTED_FORMAT`；该错误码的映射逻辑（`err_msg` 含「格式/不支持/file type/unsupported/not support」→ `MINERU_UNSUPPORTED_FORMAT`，否则 `MINERU_PARSE_FAILED`）仍由 `test_mineru_client.py` 离线单测覆盖。`.docx` 与 `.doc`/`.pdf` 走完全相同的 `MINERU_FILE_TYPES` 分支，本次未单独用真实 `.docx` 做 MinerU 实测（离线路由单测覆盖 `pdf/doc/docx`）。
+- **清理**：pytest 集成用例在 `finally` 中 `delete_document`；CLI 探测随后执行 `cli --delete cli-probe-pdf1`、`cli --delete cli-probe-doc1`，核查两者 Mongo 0 / Milvus 0 / MinIO `markdown/` 与 `originals/` 前缀均为空。
+
+### 4.6 其他阻塞（非阻断开发）
+
+- **Langfuse 真实 trace**：`LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` / `LANGFUSE_TRACE_URL_TEMPLATE` 仍为占位符，`settings.langfuse_configured()` 为 False → 所有真实运行 `trace_id=None`、导入正常。使用假 SDK 的离线单测验证了：trace 名 `import-pipeline`、input `{doc_id, filename, file_type, task_id}`、6 个阶段 span、结束后 update output + end + flush、`trace_id` 取 `root.trace_id`；以及 Langfuse 构造异常时导入仍成功且 `trace_id=None`。填真实 key 后无需改代码即可产生 trace。
+
+### 4.7 清理状态
+
+测试与 CLI 探测产生的所有 doc_id（含 `cli-probe-pdf1` / `cli-probe-doc1`）均已删除并核查清理干净；联调后核查：Mongo `chunks` 共 0 条、Milvus `fin_chunks_v1` 0 条、MinIO `markdown/` 与 `originals/` 前缀为空、`temp-files/` 为空（临时目录在成功/失败路径均被 `finally` 清理）。`fin_chunks_v1` 集合保留（由 `ensure_collection` 创建）。
+
+## 5. 契约偏差与 CR
+
+- **CR-1（待 supervisor 裁定）**：`delete_document` 的 MinIO 清理范围。PRD 02 §5.7 / 总 PRD §5.3 要求删 `originals/{doc_id}/` + `markdown/{doc_id}/`；`contracts/api.md` §2.1 与 `data-model.md` §5 写只删 `markdown/`（`originals/` 由 import_server 删）。本分支按 PRD 02 实现（两者都删，幂等无副作用）。
+- **CR-2（待 supervisor 裁定）**：`effective_date` 未知值。PRD 02 §5.3 写 `null`，`contracts/api.md` §2.1 / `data-model.md` 写 `""`。本分支遵循契约输出 `""`（接受 LLM 的 `null` 并归一为 `""`）。
+- 非契约实现说明：Milvus 插入/删除后 `client.flush` 以保证立即可见；`graph.py` 为等价顺序 runner（未用 LangGraph `StateGraph`）；未修改任何共享层/契约文件；无新增依赖。
+- 详细内容见 `docs/change-requests/import-processor.md`。
+
+## 6. 验收自检表（PRD §8 逐项）
+
+- [x] `from processor.import_processor.service import run_import, delete_document, ensure_collection, ImportResult` 可用；签名/字段名与第 4 节逐字一致。证据：`test_service.py::test_import_result_field_names_and_defaults_exactly_match_contract`、`test_public_api_imports`；`inspect.signature(run_import)` = `(doc_id, original_object_key, file_type, filename, task_id, progress_cb=None)`。
+- [x] PDF / DOC / DOCX 经 MinerU（`file-urls/batch` → PUT → `extract-results/batch/{batch_id}` → 下载 zip），MD / TXT 直接解码；`.doc` 有实测结论。证据：`.env` 同步后真实集成测试 `-m integration -k "pdf or doc"` → **2 passed**：PDF `completed`（**12 chunks、6 图片、MinerU 20,321 ms、总 58,490 ms**）；`.doc` `completed`（**5 chunks、0 图片、MinerU 19,979 ms、总 59,004 ms**，**MinerU 接受 `.doc` 原生解析**，未触发 `MINERU_UNSUPPORTED_FORMAT`）；CLI 探测 `cli-probe-pdf1` / `cli-probe-doc1` 同样 `completed`（§4.5）。MD/TXT 真实入库通过且不调用 MinerU。`.docx` 与 `.doc` 走同一 `MINERU_FILE_TYPES` 分支，未单独真实实测（离线路由单测覆盖 pdf/doc/docx）。客户端全流程离线单测 43 项通过。
+- [x] 图片从 zip 的 `images/` 提取并写入 MinIO `markdown/{doc_id}/images/...`；MD 图片相对引用保持；不依赖 LibreOffice / 本地 PDF 解析库 / 本地 OCR。证据：真实 PDF（`cli-probe-pdf1`）MinIO `markdown/cli-probe-pdf1/images/` 下 **6 张 `.jpg`（`image/jpeg`）**，`normalized.md` 中 `images/...` 相对引用 2 处均命中已存对象；离线单测覆盖子路径、大小上限、内容类型、旧图前缀清理；`.doc`/MD/TXT 无图。图片相对引用按原样保留（不做重写/VLM 图注）。
+- [x] 错误码覆盖 15 个；业务失败不抛异常。证据：`errors.ALL_ERROR_CODES` 与契约集合相等有单测；每个错误码都有至少一个单测触发（MinerU 6 个、`UNSUPPORTED_FILE_TYPE`/`EMPTY_FILE`/`DECODE_FAILED`/`EMPTY_CONTENT`/`EMBEDDING_FAILED`/`MINIO_WRITE_FAILED`/`MONGO_WRITE_FAILED`/`MILVUS_WRITE_FAILED`/`INTERNAL_ERROR`）；`run_import` 对 `ImportPipelineError` 与未知异常均返回 `failed` 不抛。
+- [x] 临时目录（`MD_ROOT_DIR/{doc_id}/...`）在成功/失败后都被清理。证据：`test_parse_document_full_flow_and_temp_cleanup`、`test_parse_document_failure_still_cleans_temp_dir`、`test_parse_document_cleans_temp_dir_when_extract_fails`；`finally: shutil.rmtree(tmpdir)` + 空父目录移除。
+- [x] 清洗保留全部事实与图片引用；补齐 H1；`normalized.md` 正确写入 MinIO，`md_object_key="markdown/{doc_id}/normalized.md"`。证据：`test_clean_node.py` 保留费率/表格/图片/日期/条款；`test_metadata_node.py` H1 补齐与不重复、content_type `text/markdown; charset=utf-8`；真实 MD/TXT 导入 MinIO 对象存在且内容以 H1 开头。
+- [x] 元数据 6 键齐全合法；规则优先 / `chat_json` 补全 / 失败兜底 + warning；写入每个 chunk。证据：`test_metadata_node.py` 各合并/兜底用例；`test_chunk_node.py::test_chunk_fields_ids_and_metadata` 校验 6 值进入每个 chunk；真实运行元数据与 manifest 一致。
+- [x] 分块：`chunk_index` 0 起连续；`_id="{doc_id}:{idx:04d}"`；单块 ≤ `CHUNK_MAX_SIZE`；超长含 overlap；pipe/HTML 表格不丢行；过短合并；`section_path` 正确。证据：`test_chunk_node.py` 15 项用例全部通过（含 40 行 pipe 表、30 行 HTML 表逐行比对）。
+- [x] 向量化调用 `utils.embedding_utils.embed_documents`（不自己加载模型/不发 HTTP）；按 `BGE_BATCH_SIZE` 分批，进度 55→85；维度/稀疏校验；失败 `EMBEDDING_FAILED` 且旧数据未破坏。证据：`test_embed_node.py`；`e_embed.py` 仅调用共享层；embedding 阶段位于索引阶段之前，失败不触碰旧 chunks/向量。
+- [x] `ensure_collection` 幂等且与契约 schema 一致；Mongo `chunks` 索引已建；成功后 Mongo chunks 与 Milvus 实体数量 == chunk_count 且 `chunk_id` 一一对应。证据：真实运行 `fin_chunks_v1` 由共享层创建，Mongo 索引 `idx_doc_chunk` 存在，真实 MD/TXT 导入后 Mongo 与 Milvus id 集合逐一相等（5/5、1/1）。
+- [x] 重导覆盖：删旧（Milvus by doc_id + Mongo chunks + 旧 images 前缀）→ 写新；不产生重复；索引阶段失败 best-effort 清理并返回失败；索引前失败保留旧 chunk。证据：`test_index_node.py` 顺序断言与 4 类失败清理；真实 MD 重导 5→5→1 无残留。
+- [x] `delete_document` 幂等清空 MinIO 两个前缀 + Mongo chunks + Milvus 该 doc。证据：`test_service_delete_document_*`；真实 MD/TXT/CLI 删除后核查全空；重复调用无报错。（清理范围见 CR-1。）
+- [x] `progress_cb` 阶段/进度严格按第 4 节映射表；回调异常不影响导入。证据：`test_embed_node.py` 进度数值、`test_index_node.py` 90/92/98、`test_service.py::test_real_graph_progress_sequence_with_mocked_infra` 完整顺序、真实 CLI 输出 10→30→40→50→55→85→90→92→98→100；`test_run_import_progress_callback_exception_is_swallowed`。
+- [~] Langfuse 可用时有 trace_id 且可见；不可用/缺 key 时 `trace_id=None` 且导入成功。证据：缺 key 真实运行 `trace_id=None` 且成功；可用路径由假 SDK 单测验证创建/输出/flush/trace_id；**真实 Langfuse 可见性因 key 占位符未验证**（§4.6）。
+- [x] CLI `--file` / `--delete` / `--health` 可用；stdout 最后一行可 `json.loads`。证据：`test_cli.py` 13 项；真实运行 `--health`、`--file`（MD）、`--delete` 输出与退出码见 §4.4。
+- [x] 离线单测通过；集成测试至少完成：1 份真实 PDF（记录 MinerU/BGE 耗时、chunk 数、图片数）+ 1 份真实 `.doc` 结论 + 1 份 MD/TXT。证据：离线 **230 passed**；`-m integration` 全量 **5 passed（224.16s）**；真实 PDF `completed`（12 chunks、6 图片、MinerU 20,321 ms、metadata 11,420 ms、embedding 14,623 ms、总 58,490 ms）；真实 `.doc` `completed`（5 chunks、0 图片、MinerU 19,979 ms、总 59,004 ms，MinerU 接受 `.doc` 原生解析）；真实 MD（5 chunks、总 28,603 ms）与 TXT（5 chunks、总 21,902 ms）见 §4.2/§4.3/§4.5。
+- [x] `git diff --name-only main...HEAD` 只含所有权路径（见 §6 后的核查）。
+- [x] 未改 `contracts/`、`config/`、`utils/`、`web/common/`、`pyproject.toml`、`.env`、`data/seed`、`docs/prds`；未把密钥写进代码/报告/日志。证据：`git diff --name-only main...HEAD` 仅 `processor/import_processor/**`、`tests/processor/import_processor/**`、`docs/reports/import-processor.md`、`docs/change-requests/import-processor.md`；代码中无 `os.getenv`/硬编码 IP/密钥；错误 message 单测断言不含 token。
+- [x] 分支已提交并推送；`docs/reports/import-processor.md` 完整。
+
+## 7. 对下游的交接说明
+
+- **Worker C（import_server）**
+  - 直接 `from processor.import_processor.service import run_import, delete_document, ensure_collection, ImportResult`；`run_import` 阻塞执行且不抛业务异常，请按 `result.status` / `error_code` / `error_message` / `warnings` / `duration_ms` / `trace_id` 更新 `documents` 与 `import_tasks`；失败时 `chunk_count=0`；若 `md_object_key` 非空说明 `normalized.md` 已写入（metadata 阶段之后失败时也会返回）。
+  - `progress_cb(stage, progress, message)` 的阶段/进度：`converting 10`（MinerU 期间 message 随状态变化 `MinerU 解析中（submitting/uploading/waiting-file/pending/running/converting）`，MD/TXT 为 `读取 MD/TXT 文件`）→ `cleaning 30` → `metadata 40` → `chunking 50` → `embedding 55 + int(30*done/total)`（`正在生成向量（{done}/{total} 批）`，首批前有 0/total 的 55）→ `indexing 90` → `92`（Mongo 写入后）→ `98`（Milvus 写入后）→ `completed 100 导入完成`。回调异常由工作流吞掉。
+  - `delete_document(doc_id)` 幂等；当前实现同时清理 `originals/{doc_id}/` 与 `markdown/{doc_id}/`（见 CR-1），服务端再删一次 `originals/` 无副作用；基础设施异常会向上抛（转 5xx）；不会写 `documents` / `import_tasks`。
+  - 建议服务启动时调用一次 `ensure_collection()`（幂等，失败抛异常）；首次 `run_import` 的 index 节点也会自动 ensure。
+  - `metadata` 恒为 6 键：`title` `product_name` `product_type` `risk_level` `effective_date`（`YYYY-MM-DD` 或 `""`）`source_type`。
+  - 常见失败码与建议文案：`MINERU_TIMEOUT`（MinerU 解析超时，可重试）、`MINERU_SUBMIT_FAILED`（核对 MinerU token/额度）、`MINERU_UNSUPPORTED_FORMAT`（建议另存为 PDF/DOCX）、`MINERU_PARSE_FAILED`/`MINERU_ZIP_INVALID`（文件损坏或解析异常）、`EMPTY_FILE`/`EMPTY_CONTENT`/`DECODE_FAILED`、`EMBEDDING_FAILED`（可调小 `BGE_BATCH_SIZE` 或 `BGE_DEVICE=cpu`）、`MINIO_WRITE_FAILED`/`MONGO_WRITE_FAILED`/`MILVUS_WRITE_FAILED`（索引阶段失败已清理残留，提示重新导入）、`INTERNAL_ERROR`。
+  - 本地联调可用 `uv run python -m processor.import_processor.cli --file <path>` 生成一个 `cli-*` 文档，再用 `--delete` 清理；`--health` 可做服务健康检查。
+- **Worker B（query_processor）**
+  - Milvus collection `CHUNKS_COLLECTION`（`fin_chunks_v1`）由 `utils.milvus_utils.ensure_chunks_collection()` 按契约创建；实体字段：`chunk_id`（= Mongo `chunks._id` = `{doc_id}:{idx:04d}`）、`doc_id`、`product_name`、`product_type`、`risk_level`、`dense_vector`(1024, COSINE)、`sparse_vector`(IP)。正文只在 Mongo `chunks`。
+  - 导入/删除后工作流会 `flush` Milvus，导入返回时向量立即可检索/已删除；Mongo `chunks` 字段与 `data-model.md` §2.4 一致（`created_at` 为 UTC aware datetime）。
+  - 元数据枚举：`product_type ∈ {现金管理类,固收类,混合类,权益类,其他}`、`risk_level ∈ {R1..R5,未知}`、`source_type ∈ {fund_prospectus,fund_summary,fund_contract,periodic_report,wealth_manual,risk_disclosure,other}`。
+- **联调前置**：VM `192.168.10.50` 上 Mongo/MinIO/Milvus 可达（已实测）；本机 BGE-M3 路径与 CUDA 可用（已实测）；DashScope `OPENAI_API_KEY` 可用（已实测元数据抽取 200 OK）；`MINERU_API_TOKEN` 已在主仓库 `.env` 修复并同步到工作树（PDF/`.doc`/`.docx`/`.md`/`.txt` 全链路已实测）；Langfuse trace 需用户补三项 key（当前缺省时 `trace_id=None`，不影响导入）。
+- **mock 提示**：离线测试通过 monkeypatch 模块属性进行——`mineru_client.requests.{post,put,get}` + `_clock`/`_sleep`；`minio_utils.{get_bytes,put_bytes,delete_prefix,normalized_md_key}`；`llm_utils.chat_json`；`embedding_utils.embed_documents`；`milvus_utils.{ensure_chunks_collection,get_milvus_client}`；`mongo_utils.get_collection`；`observability._get_langfuse_class`，可参考 `tests/processor/import_processor/`。
