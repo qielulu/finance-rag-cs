@@ -1,7 +1,7 @@
 # 02 · Worker A 任务书：导入工作流（`processor/import_processor`）
 
 > 项目：`finance-rag-cs`（金融产品智能客服 RAG 系统）　｜　角色：**Worker A · 导入工作流开发智能体**
-> 文档版本：**v1.1**（2026-12-21）　｜　工作目录：`D:/liboratory/AiSoft/WorkBuddy/space/GitHub/finance-rag-cs`（你的工作树目录由 Orca 创建）
+> 文档版本：**v1.2**（2026-12-21）　｜　工作目录：`D:/liboratory/AiSoft/WorkBuddy/space/GitHub/finance-rag-cs`（你的工作树目录由 Orca 创建）
 > 你只拥有 `processor/import_processor/**`、`tests/processor/import_processor/**`、`docs/reports/import-processor.md`、`docs/change-requests/import-processor.md`。**不改其他任何路径**，不直接改 `contracts/`、`config/`、`utils/`、`pyproject.toml`、`.env`、`data/seed`、`docs/prds`。
 
 ---
@@ -9,7 +9,7 @@
 ## 0. 开工前必读
 
 1. 本文件。
-2. 仓库 `main` 上的 `contracts/data-model.md`、`contracts/api.md`、`contracts/ui-spec.md`（supervisor 已冻结 v1.1；字段/错误码/枚举以契约为准，冲突时在 `docs/change-requests/import-processor.md` 提单，不自行改契约）。
+2. 仓库 `main` 上的 `contracts/data-model.md`、`contracts/api.md`、`contracts/ui-spec.md`（supervisor 已冻结 v1.2；字段/错误码/枚举以契约为准，冲突时在 `docs/change-requests/import-processor.md` 提单，不自行改契约）。
 3. 共享层源码：`config/settings.py`、`utils/minio_utils.py`、`utils/mongo_utils.py`、`utils/milvus_utils.py`、`utils/embedding_utils.py`、`utils/llm_utils.py`、`utils/logger.py`、`.env.example`。
 4. `docs/prds/00-master-prd.md` 第 4–6 章。
 5. `docs/reports/supervisor.md` 的 Phase 0 记录（确认 BGE-M3 本机 smoke 通过、MinerU token 可用、依赖已 `uv sync`）。
@@ -192,7 +192,12 @@ def ensure_collection() -> None: ...
 ### 5.3 元数据节点 `c_metadata.py`（阶段 `metadata`）
 
 1. **规则抽取**（可独立单测）：
-   - `risk_level`：正则匹配 `风险等级` / `风险评级` 附近的 `R[1-5]`（大小写归一为大写）；找不到 → `未知`。
+   - `risk_level`：优先正则匹配 `风险等级` / `风险评级` / `产品风险等级` 附近的 `R[1-5]`（大小写归一为大写；注意银行理财说明书常见 `□R1 低风险 ■R2 较低风险` 勾选式，取被 `■`/`☑`/`√` 标记或明确写出的那一个；若只是列出 R1–R5 选项表则不算命中）。**公告正文没有明确 R 级时（公募基金常见），按保守口径从文本推断**：
+     - 明确出现「低风险」→ R1/R2（货币/现金管理→R1，纯债→R2）；
+     - 出现「中低风险」→ R2；「中等风险」/「中风险」→ R3；「中高风险」→ R4；「高风险」→ R5；
+     - 按产品类型兜底：`货币市场基金`/现金管理 → **R1**；纯债/短债/中长期纯债债券基金 → **R2**；混合一级债/二级债/可转债增强债券基金 → **R3**；偏股混合/灵活配置混合/股票指数基金 → **R4**；科创板/创业板/北交所/杠杆/商品/QDII 等高风险品种或文本明确「高风险」→ **R5**；
+     - 仍无法判断 → `未知`。推断依据写进 `warnings`（可选）并在报告里说明；不要凭空给 R5 以外的极端值。
+     - 参考种子语料：天弘余额宝 R1、易方达纯债 R2、易方达增强回报 R3、易方达蓝筹/兴全合润/招商白酒 R4、华夏科创50ETF R5、建信/浦银理财 R2。
    - `effective_date`：在「生效」「生效日期」「更新日期」「公告日期」等附近匹配 `YYYY年M月D日` / `YYYY-MM-DD` / `YYYY/MM/DD`，归一 `YYYY-MM-DD`；无法确定 → `null`。
    - `product_type`：优先看标题/文件名/前 6000 字中的「基金类型/产品类型/投资类型」字段，按关键词映射：`货币`/`现金管理` → `现金管理类`；`债券`/`固收`/`纯债`/`短债`/`利率债`/`信用债` → `固收类`；`混合` → `混合类`；`股票`/`权益`/`指数`/`ETF`/`联接` → `权益类`；其余 → `其他`。规则拿不准时用 LLM 结果并校验枚举。
    - `source_type`：标题/文件名/正文关键词：招募说明书 → `fund_prospectus`；产品资料概要/产品概要 → `fund_summary`；基金合同 → `fund_contract`；季度报告/中期报告/年度报告/定期报告 → `periodic_report`；理财产品说明书/产品说明书 → `wealth_manual`；风险揭示书/风险揭示 → `risk_disclosure`；其余 → `other`。
@@ -202,7 +207,7 @@ def ensure_collection() -> None: ...
    ```json
    {"title":"...","product_name":"...","product_type":"现金管理类|固收类|混合类|权益类|其他","risk_level":"R1|R2|R3|R4|R5|未知","effective_date":"YYYY-MM-DD 或 null","source_type":"fund_prospectus|fund_summary|fund_contract|periodic_report|wealth_manual|risk_disclosure|other"}
    ```
-   明确「只从文本/文件名提取，不确定用未知/其他/null，禁止编造」。
+   明确「只从文本/文件名提取，不确定用未知/其他/null，禁止编造」；`risk_level` 例外：文中未直接出现 R 级时，可按 5.3 的保守口径依据产品类型/风险收益特征推断（不得给出与文本矛盾的高风险等级）。
    - 合并策略：规则高置信优先：`risk_level`、`effective_date`、`source_type` 规则命中则用规则；`product_type` 规则非「其他」用规则否则用 LLM；`title`/`product_name` LLM 有效非空则用 LLM 否则规则。枚举外/类型不符视为无效；`effective_date` 校验为合法日期否则 `null`。
    - LLM 调用/解析失败 → 全量规则兜底 + `warnings.append("元数据 LLM 抽取失败，已使用规则兜底: ...")`，**不失败**。
 3. **补标题并写 MD**：若清洗后 MD 不以一级标题开头（`^#\s+`，允许前导空行），开头插入 `# {title}\n\n`；写入 MinIO `MINIO_BUCKET_NAME` 的 `markdown/{doc_id}/normalized.md`（用 `utils.minio_utils.put_bytes(..., content_type="text/markdown; charset=utf-8")`）；写失败 → `MINIO_WRITE_FAILED`。`md_object_key = f"markdown/{doc_id}/normalized.md"`。
@@ -302,7 +307,7 @@ def ensure_collection() -> None: ...
   - `d_chunk`：标题栈 `section_path`；超长切分含 overlap 且每块 ≤ `CHUNK_MAX_SIZE`；pipe 表格与 HTML 表格保护/按行拆且不丢行；过短合并；chunk_index 连续；无标题 `section_path="正文"`。
   - `e_embed`：mock `embed_documents` 测分批与进度 55→85；返回维度不符/异常 → `EMBEDDING_FAILED`。
   - `f_index` / `service`：mock Milvus/Mongo/MinIO 客户端，验证覆盖更新调用顺序（删旧→写 Mongo→写 Milvus）、失败清理、`delete_document` 幂等、`ImportResult` 字段完整、最外层异常转 `INTERNAL_ERROR`。
-- 集成测试（`-m integration`，需真实 `.env` + MinerU token + 本机 GPU + 阿里云/可用 Milvus；按需运行并把结果写进报告）：
+- 集成测试（`-m integration`，需真实 `.env` + MinerU token + 本机 GPU + 本机 VM Milvus `192.168.10.50`；按需运行并把结果写进报告）：
   - 用 `data/seed/` 中 1 份小 PDF 走完整 `run_import`（真实 MinerU + 真实 BGE-M3）：验证 normalized.md、chunks、Milvus 可按 doc_id 查出、图片对象存在（若有）；记录 MinerU 耗时、BGE 耗时、chunk 数；结束 `delete_document` 清理。
   - 1 份真实 `.doc`（可由 seed 或你从 docx 经已有工具生成/下载公开 .doc）验证 MinerU 能解析（若失败，记录 MinerU 返回并确认 `MINERU_UNSUPPORTED_FORMAT` 映射正确）。
   - 1 份 `.md`/`.txt` 不调用 MinerU 直接入库。

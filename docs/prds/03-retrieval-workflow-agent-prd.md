@@ -1,7 +1,7 @@
 # 03 · Worker B 任务书：检索工作流（`processor/query_processor`）
 
 > 项目：`finance-rag-cs`（金融产品智能客服 RAG 系统）　｜　角色：**Worker B · 检索工作流开发智能体**
-> 文档版本：**v1.1**（2026-12-21）　｜　工作目录：`D:/liboratory/AiSoft/WorkBuddy/space/GitHub/finance-rag-cs`（你的工作树目录由 Orca 创建）
+> 文档版本：**v1.2**（2026-12-21）　｜　工作目录：`D:/liboratory/AiSoft/WorkBuddy/space/GitHub/finance-rag-cs`（你的工作树目录由 Orca 创建）
 > 你只拥有 `processor/query_processor/**`、`tests/processor/query_processor/**`、`docs/reports/query-processor.md`、`docs/change-requests/query-processor.md`。**不改其他任何路径**，不直接改 `contracts/`、`config/`、`utils/`、`pyproject.toml`、`.env`、`data/seed`、`docs/prds`。
 
 ---
@@ -9,7 +9,7 @@
 ## 0. 开工前必读
 
 1. 本文件。
-2. 仓库 `main` 上的 `contracts/data-model.md`、`contracts/api.md`、`contracts/ui-spec.md`（supervisor 已冻结 v1.1；冲突走 CR，不自行改契约）。
+2. 仓库 `main` 上的 `contracts/data-model.md`、`contracts/api.md`、`contracts/ui-spec.md`（supervisor 已冻结 v1.2；冲突走 CR，不自行改契约）。
 3. 共享层源码：`config/settings.py`、`utils/embedding_utils.py`、`utils/llm_utils.py`、`utils/rerank_utils.py`、`utils/milvus_utils.py`、`utils/mongo_utils.py`、`utils/logger.py`、`.env.example`。
 4. `docs/prds/00-master-prd.md` 第 4–6 章、第 8 章（Langfuse 与前端关系）。
 5. `docs/reports/supervisor.md` 的 Phase 0 记录（BGE-M3 本机 smoke、DashScope LLM/Rerank、Milvus 连通已通过）。

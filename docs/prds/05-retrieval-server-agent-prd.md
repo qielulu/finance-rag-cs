@@ -1,7 +1,7 @@
 # 05 · Worker D 任务书：检索服务端（`web/query_server`）
 
 > 项目：`finance-rag-cs`（金融产品智能客服 RAG 系统）　｜　角色：**Worker D · 检索服务端开发智能体**
-> 文档版本：**v1.1**（2026-12-21）　｜　工作目录：`D:/liboratory/AiSoft/WorkBuddy/space/GitHub/finance-rag-cs`（你的工作树目录由 Orca 创建）
+> 文档版本：**v1.2**（2026-12-21）　｜　工作目录：`D:/liboratory/AiSoft/WorkBuddy/space/GitHub/finance-rag-cs`（你的工作树目录由 Orca 创建）
 > 你只拥有 `web/query_server/**`、`tests/web/query_server/**`、`docs/reports/query-server.md`、`docs/change-requests/query-server.md`。**不改其他任何路径**，不直接改 `contracts/`、`config/`、`utils/`、`web/common/`、`pyproject.toml`、`.env`、`data/seed`、`docs/prds`。
 
 ---
