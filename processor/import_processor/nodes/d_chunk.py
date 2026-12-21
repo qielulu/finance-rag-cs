@@ -213,31 +213,31 @@ def _split_html_table(text: str, seg_max: int) -> list[str]:
 
     pieces = []
     cur_rows: list[str] = []
-    base_len = len(open_tag) + len(close_tag)
+    # open tag + newline + rows + newline + close tag
+    base_len = len(open_tag) + len(close_tag) + 2
     cur_len = base_len
     single_max = seg_max - base_len
 
     def flush() -> None:
         nonlocal cur_rows, cur_len
         if cur_rows:
-            piece = open_tag + "".join(cur_rows) + close_tag
+            piece = open_tag + "\n" + "\n".join(cur_rows) + "\n" + close_tag
             pieces.append(piece[:seg_max] if len(piece) > seg_max else piece)
         cur_rows = []
         cur_len = base_len
 
     for row in rows:
-        if len(row) > single_max and not cur_rows:
-            # Pathological single row larger than the limit: keep it whole when it fits in
-            # CHUNK_MAX_SIZE; otherwise hard-cap it (never lose other rows).
-            pieces.append((open_tag + row + close_tag)[:seg_max])
-            continue
-        if cur_rows and cur_len + len(row) > seg_max:
-            flush()
         if len(row) > single_max:
-            pieces.append((open_tag + row + close_tag)[:seg_max])
+            # Pathological single row larger than the limit: emit alone, hard-capped
+            # (never lose other rows).
+            if cur_rows:
+                flush()
+            pieces.append((open_tag + "\n" + row + "\n" + close_tag)[:seg_max])
             continue
+        if cur_rows and cur_len + 1 + len(row) > seg_max:
+            flush()
         cur_rows.append(row)
-        cur_len += len(row)
+        cur_len += 1 + len(row)
     flush()
     return pieces or [(open_tag + inner + close_tag)[:seg_max]]
 

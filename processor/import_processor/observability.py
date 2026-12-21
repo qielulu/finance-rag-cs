@@ -18,6 +18,13 @@ logger = get_logger(__name__)
 TRACE_NAME = "import-pipeline"
 
 
+def _get_langfuse_class() -> Any:
+    """Lazy import indirection (keeps unit tests free of the SDK and zero overhead when unconfigured)."""
+    from langfuse import Langfuse
+
+    return Langfuse
+
+
 class ImportTracer:
     """No-op when Langfuse is not configured; otherwise records trace + stage spans."""
 
@@ -28,7 +35,7 @@ class ImportTracer:
         try:
             if not settings.langfuse_configured():
                 return
-            from langfuse import Langfuse  # 延迟导入，缺 key 时零开销
+            Langfuse = _get_langfuse_class()
 
             lf = Langfuse(
                 public_key=settings.LANGFUSE_PUBLIC_KEY,

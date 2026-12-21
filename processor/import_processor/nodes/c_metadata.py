@@ -142,11 +142,16 @@ def _strip_product_suffixes(raw: str) -> str:
     return s.strip(_TRAIL_SEPS)
 
 
+_GENERIC_NAME_TOKENS = frozenset(
+    {"产品", "说明书", "基金", "概要", "产品概要", "资料概要", "报告", "公告", "标题", "更新", "文件"}
+)
+
+
 def derive_product_name(raw: str, filename: str) -> str:
     candidate = _strip_product_suffixes(raw)
-    if len(candidate) < 2:
+    if len(candidate) < 2 or candidate in _GENERIC_NAME_TOKENS:
         candidate = _strip_product_suffixes(strip_extension(filename))
-    if len(candidate) < 2:
+    if len(candidate) < 2 or candidate in _GENERIC_NAME_TOKENS:
         fallback = strip_extension(filename) or (filename or "")
         candidate = fallback.strip()
     return candidate
