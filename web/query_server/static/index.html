@@ -98,9 +98,21 @@
       </section>
 
       <form class="composer" id="composer">
-        <label class="sr-only" for="question-input">请输入问题</label>
-        <textarea id="question-input" rows="1" maxlength="1001"
-                  placeholder="请输入您想了解的产品问题，例如：XX 基金的管理费是多少？"></textarea>
+        <div class="composer-input-wrap">
+          <label class="sr-only" for="question-input">请输入问题</label>
+          <textarea id="question-input" rows="1" maxlength="1001"
+                    placeholder="请输入您想了解的产品问题，例如：XX 基金的管理费是多少？"></textarea>
+          <div class="composer-tools">
+            <button class="web-search-toggle" id="web-search-toggle" type="button"
+                    aria-pressed="false" aria-label="联网搜索">
+              <svg class="web-search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"></circle>
+                <path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"></path>
+              </svg>
+              <span>联网搜索</span>
+            </button>
+          </div>
+        </div>
         <button class="btn btn-primary send-button" id="send-button" type="submit" disabled>发送</button>
       </form>
     </main>
@@ -110,6 +122,7 @@
 
   <script src="/static/sse.js"></script>
   <script src="/static/retrieval-state.js"></script>
+  <script src="/static/citation-card.js"></script>
   <script src="/static/confirm-popover.js"></script>
   <script src="/static/markdown.js"></script>
   <script src="/static/app.js"></script>
