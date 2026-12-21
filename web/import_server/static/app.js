@@ -1,4 +1,4 @@
-/* FinRAG CS import page logic. All dynamic content is rendered via textContent/createElement. */
+/* E Fund import page logic. All dynamic content is rendered via textContent/createElement. */
 (function () {
   "use strict";
 
@@ -84,6 +84,12 @@
 
   var pendingSeq = 0;
   var searchTimer = null;
+  var deleteConfirmState = {
+    anchor: null,
+    docId: null,
+    filename: null,
+    busy: false,
+  };
 
   var els = {
     retrievalLink: document.getElementById("retrieval-link"),
@@ -106,6 +112,7 @@
     pasteMax: document.getElementById("paste-max"),
     pasteBtn: document.getElementById("paste-btn"),
     progressCard: document.getElementById("progress-card"),
+    progressEmpty: document.getElementById("progress-empty"),
     progressSummary: document.getElementById("progress-summary"),
     progressList: document.getElementById("progress-list"),
     searchInput: document.getElementById("search-input"),
@@ -113,7 +120,12 @@
     refreshBtn: document.getElementById("refresh-btn"),
     tableWrap: document.getElementById("table-wrap"),
     docTbody: document.getElementById("doc-tbody"),
+    listLoading: document.getElementById("list-loading"),
     emptyState: document.getElementById("empty-state"),
+    listError: document.getElementById("list-error"),
+    listErrorText: document.getElementById("list-error-text"),
+    listRetryBtn: document.getElementById("list-retry-btn"),
+    listStats: document.getElementById("list-stats"),
     pageTotal: document.getElementById("page-total"),
     prevPage: document.getElementById("prev-page"),
     nextPage: document.getElementById("next-page"),
@@ -136,6 +148,10 @@
     detailReimport: document.getElementById("detail-reimport"),
     detailDelete: document.getElementById("detail-delete"),
     detailClose: document.getElementById("detail-close"),
+    confirmPopover: document.getElementById("confirm-popover"),
+    confirmMessage: document.getElementById("confirm-message"),
+    confirmCancel: document.getElementById("confirm-cancel"),
+    confirmOk: document.getElementById("confirm-ok"),
     toastContainer: document.getElementById("toast-container"),
   };
 
@@ -556,43 +572,39 @@
     name.title = task.filename;
     var headRight = el("div", "task-head-right");
     var badge = el("span", "badge badge-queued", "排队中");
-    var closeBtn = el("button", "icon-btn", "×");
-    closeBtn.type = "button";
-    closeBtn.setAttribute("aria-label", "关闭任务");
-    closeBtn.hidden = true;
-    closeBtn.addEventListener("click", function () {
+    var cancelBtn = el("button", "task-cancel", "取消");
+    cancelBtn.type = "button";
+    cancelBtn.setAttribute("aria-label", "取消任务");
+    cancelBtn.title = "取消任务";
+    cancelBtn.addEventListener("click", function () {
       removeTask(task);
     });
     headRight.appendChild(badge);
-    headRight.appendChild(closeBtn);
+    headRight.appendChild(cancelBtn);
     head.appendChild(name);
     head.appendChild(headRight);
 
-    var stepsEl = el("div", "steps");
+    var progressRow = el("div", "task-progress-row");
+    var stepsEl = el("div", "task-steps");
+    stepsEl.setAttribute("role", "progressbar");
+    stepsEl.setAttribute("aria-valuemin", "0");
+    stepsEl.setAttribute("aria-valuemax", "100");
+    stepsEl.setAttribute("aria-valuenow", "0");
     var stepNodes = STEPS.map(function (step, idx) {
-      var wrap = el("div", "step");
+      var wrap = el("div", "task-step");
       wrap.setAttribute("data-state", "pending");
-      wrap.appendChild(el("div", "step-dot", String(idx + 1)));
-      var label = el("div", "step-label", step.label);
-      label.title = step.label;
-      wrap.appendChild(label);
+      wrap.setAttribute("data-stage", step.stage);
+      wrap.title = step.label;
+      wrap.appendChild(el("span", "task-step-fill"));
+      wrap.appendChild(el("span", "task-step-label", step.label));
       stepsEl.appendChild(wrap);
       return wrap;
     });
-
-    var bar = el("div", "progress-bar");
-    bar.setAttribute("role", "progressbar");
-    bar.setAttribute("aria-valuemin", "0");
-    bar.setAttribute("aria-valuemax", "100");
-    bar.setAttribute("aria-valuenow", "0");
-    var fill = el("div", "progress-fill");
-    bar.appendChild(fill);
-
-    var meta = el("div", "task-meta");
-    var message = el("div", "task-message");
+    var statusText = el("div", "task-status-text");
     var percent = el("div", "task-percent", "0%");
-    meta.appendChild(message);
-    meta.appendChild(percent);
+    progressRow.appendChild(stepsEl);
+    progressRow.appendChild(statusText);
+    progressRow.appendChild(percent);
 
     var errorBox = el("div", "task-error");
     errorBox.hidden = true;
@@ -602,19 +614,16 @@
     errorBox.appendChild(errorCode);
 
     card.appendChild(head);
-    card.appendChild(stepsEl);
-    card.appendChild(bar);
-    card.appendChild(meta);
+    card.appendChild(progressRow);
     card.appendChild(errorBox);
 
     task.elements = {
       card: card,
       badge: badge,
-      closeBtn: closeBtn,
+      cancelBtn: cancelBtn,
       steps: stepNodes,
-      bar: bar,
-      fill: fill,
-      message: message,
+      stepsEl: stepsEl,
+      statusText: statusText,
       percent: percent,
       errorBox: errorBox,
       errorText: errorText,
@@ -636,10 +645,11 @@
     var e = task.elements;
     if (!e) return;
     setBadge(e.badge, taskStatusLabel(status), taskStatusClass(status));
-    e.fill.style.width = progress + "%";
-    e.bar.setAttribute("aria-valuenow", String(progress));
+    e.stepsEl.setAttribute("aria-valuenow", String(progress));
     e.percent.textContent = progress + "%";
-    e.message.textContent = message || (status === "queued" ? "排队中" : "");
+    var statusMessage = message || (status === "queued" ? "排队中" : "");
+    e.statusText.textContent = statusMessage;
+    e.statusText.title = statusMessage;
     e.card.classList.toggle("is-completed", status === "completed");
     e.card.classList.toggle("is-failed", status === "failed");
     applyStepStates(e.steps, status, stage, progress);
@@ -652,12 +662,16 @@
       e.errorText.textContent = "";
       e.errorCode.textContent = "";
     }
-    e.closeBtn.hidden = !(status === "completed" || status === "failed");
+    var isTerminal = status === "completed" || status === "failed";
+    e.cancelBtn.textContent = isTerminal ? "关闭" : "取消";
+    e.cancelBtn.setAttribute("aria-label", isTerminal ? "关闭任务" : "取消任务");
+    e.cancelBtn.title = isTerminal ? "关闭任务" : "取消任务";
   }
 
   function updateProgressVisibility() {
     var count = state.tasks.size;
-    els.progressCard.hidden = count === 0;
+    els.progressCard.hidden = false;
+    els.progressEmpty.hidden = count > 0;
     els.progressSummary.textContent = count ? "共 " + count + " 个任务" : "";
   }
 
@@ -785,37 +799,57 @@
     return btn;
   }
 
+  function makeTextCell(text, className) {
+    var value = text === null || text === undefined || text === "" ? "—" : String(text);
+    var td = el("td", className || "", value);
+    td.title = value;
+    return td;
+  }
+
+  function makeBadgeCell(label, badgeClass) {
+    var td = el("td", "badge-cell");
+    var badge = el("span", "badge " + (badgeClass || "badge-neutral"), label || "—");
+    td.appendChild(badge);
+    td.title = label || "—";
+    return td;
+  }
+
   function buildDocRow(doc) {
     var tr = el("tr");
-    var tdName = el("td");
+    var tdName = el("td", "filename-td");
     var nameSpan = el("span", "filename-cell", doc.filename || "—");
     nameSpan.title = doc.filename || "";
+    tdName.title = doc.filename || "";
     tdName.appendChild(nameSpan);
     tr.appendChild(tdName);
-    tr.appendChild(el("td", "", doc.product_name || "—"));
-    tr.appendChild(el("td", "", doc.product_type || "—"));
-    tr.appendChild(el("td", "", doc.risk_level || "—"));
-
-    var tdStatus = el("td");
-    var badge = el("span", "badge", "");
-    setBadge(badge, docStatusLabel(doc.status), docStatusClass(doc.status));
-    tdStatus.appendChild(badge);
-    tr.appendChild(tdStatus);
-
+    tr.appendChild(makeTextCell(doc.product_name || "—", "product-cell"));
+    tr.appendChild(makeBadgeCell(doc.product_type || "—", "badge-neutral"));
+    tr.appendChild(makeBadgeCell(doc.risk_level || "—", "badge-neutral"));
     tr.appendChild(
-      el("td", "num-cell", String(doc.chunk_count === null || doc.chunk_count === undefined ? 0 : doc.chunk_count))
+      makeBadgeCell(docStatusLabel(doc.status), docStatusClass(doc.status))
     );
-    tr.appendChild(el("td", "time-cell", formatLocalTime(doc.updated_at)));
+    tr.appendChild(
+      makeTextCell(
+        String(
+          doc.chunk_count === null || doc.chunk_count === undefined
+            ? 0
+            : doc.chunk_count
+        ),
+        "num-cell"
+      )
+    );
+    tr.appendChild(makeTextCell(formatLocalTime(doc.updated_at), "time-cell"));
 
     var tdActions = el("td", "actions-cell");
-    var viewBtn = buildActionButton("查看", "btn btn-sm", function () {
+    var actions = el("div", "row-actions");
+    var viewBtn = buildActionButton("查看", "btn btn-xs", function () {
       openDetail(doc.doc_id);
     });
-    var reimportBtn = buildActionButton("重新导入", "btn btn-sm", function () {
+    var reimportBtn = buildActionButton("重新导入", "btn btn-xs", function () {
       reimportDocument(doc.doc_id, doc.filename);
     });
-    var deleteBtn = buildActionButton("删除", "btn btn-sm btn-danger", function () {
-      deleteDocumentItem(doc.doc_id, doc.filename);
+    var deleteBtn = buildActionButton("删除", "btn btn-xs btn-danger", function () {
+      deleteDocumentItem(doc.doc_id, doc.filename, deleteBtn);
     });
     if (ACTIVE_DOC_STATUSES[doc.status]) {
       var tip = "文档正在导入中，请稍后再试";
@@ -824,11 +858,38 @@
       reimportBtn.title = tip;
       deleteBtn.title = tip;
     }
-    tdActions.appendChild(viewBtn);
-    tdActions.appendChild(reimportBtn);
-    tdActions.appendChild(deleteBtn);
+    actions.appendChild(viewBtn);
+    actions.appendChild(reimportBtn);
+    actions.appendChild(deleteBtn);
+    tdActions.appendChild(actions);
     tr.appendChild(tdActions);
     return tr;
+  }
+
+  function showListState(kind, message) {
+    els.tableWrap.hidden = true;
+    els.listLoading.hidden = true;
+    els.emptyState.hidden = true;
+    els.listError.hidden = true;
+    if (kind === "loading") {
+      els.listLoading.hidden = false;
+      els.listStats.textContent = "加载中…";
+      els.pageTotal.textContent = "加载中…";
+    } else if (kind === "empty") {
+      els.emptyState.hidden = false;
+    } else if (kind === "error") {
+      els.listError.hidden = false;
+      els.listErrorText.textContent = message || "加载文档列表失败";
+      els.listStats.textContent = "加载失败";
+      els.pageTotal.textContent = "加载失败";
+    }
+  }
+
+  function hideListState() {
+    els.listLoading.hidden = true;
+    els.emptyState.hidden = true;
+    els.listError.hidden = true;
+    els.tableWrap.hidden = false;
   }
 
   function renderDocuments() {
@@ -838,13 +899,14 @@
       els.docTbody.appendChild(buildDocRow(doc));
     });
     var isEmpty = items.length === 0;
-    els.emptyState.hidden = !isEmpty;
-    els.tableWrap.hidden = isEmpty;
     var totalPages = Math.max(1, Math.ceil(state.list.total / (state.list.pageSize || LIST_PAGE_SIZE)));
     els.pageInfo.textContent = "第 " + state.list.page + " / " + totalPages + " 页";
     els.pageTotal.textContent = "共 " + state.list.total + " 条";
+    els.listStats.textContent = "共 " + state.list.total + " 条";
     els.prevPage.disabled = state.list.page <= 1;
     els.nextPage.disabled = state.list.page >= totalPages;
+    if (isEmpty) showListState("empty");
+    else hideListState();
   }
 
   function loadDocuments() {
@@ -853,6 +915,9 @@
     params.set("page_size", String(LIST_PAGE_SIZE));
     if (state.list.q) params.set("q", state.list.q);
     if (state.list.status) params.set("status", state.list.status);
+    var hasItems = state.list.items && state.list.items.length > 0;
+    if (!hasItems) showListState("loading");
+    els.refreshBtn.disabled = true;
     return apiJson("/api/documents?" + params.toString())
       .then(function (data) {
         var items = data && Array.isArray(data.items) ? data.items : [];
@@ -872,8 +937,14 @@
         return null;
       })
       .catch(function (err) {
+        els.refreshBtn.disabled = false;
         if (err && err.status === 401) return;
-        showToast((err && err.message) || "加载文档列表失败", "error");
+        var message = (err && err.message) || "加载文档列表失败";
+        showListState("error", message);
+        showToast(message, "error");
+      })
+      .then(function () {
+        els.refreshBtn.disabled = false;
       });
   }
 
@@ -904,26 +975,110 @@
       });
   }
 
-  function deleteDocumentItem(docId, filename) {
-    var confirmed = window.confirm(
-      "确定删除《" + filename + "》？将同时清理其分块、图片与向量，且不可恢复。"
-    );
-    if (!confirmed) return;
+  function closeConfirmPopover() {
+    if (els.confirmPopover.hidden) return;
+    els.confirmPopover.hidden = true;
+    els.confirmPopover.style.top = "";
+    els.confirmPopover.style.left = "";
+    els.confirmPopover.style.visibility = "";
+    els.confirmOk.disabled = false;
+    els.confirmCancel.disabled = false;
+    els.confirmOk.textContent = "确定删除";
+    deleteConfirmState.anchor = null;
+    deleteConfirmState.docId = null;
+    deleteConfirmState.filename = null;
+    deleteConfirmState.busy = false;
+  }
+
+  function positionConfirmPopover(anchor) {
+    els.confirmPopover.hidden = false;
+    els.confirmPopover.style.visibility = "hidden";
+    els.confirmPopover.style.top = "0px";
+    els.confirmPopover.style.left = "0px";
+    var rect = anchor.getBoundingClientRect();
+    var pop = els.confirmPopover.getBoundingClientRect();
+    var margin = 8;
+    var width = pop.width || 300;
+    var height = pop.height || 120;
+    var left = rect.right - width;
+    if (left < margin) left = margin;
+    if (left + width > window.innerWidth - margin) {
+      left = Math.max(margin, window.innerWidth - margin - width);
+    }
+    var top = rect.bottom + margin;
+    if (top + height > window.innerHeight - margin) {
+      top = rect.top - margin - height;
+      if (top < margin) top = margin;
+    }
+    els.confirmPopover.style.left = Math.round(left) + "px";
+    els.confirmPopover.style.top = Math.round(top) + "px";
+    els.confirmPopover.style.visibility = "visible";
+  }
+
+  function openDeleteConfirm(docId, filename, anchor) {
+    if (!anchor) return;
+    if (!els.confirmPopover.hidden) closeConfirmPopover();
+    deleteConfirmState.anchor = anchor;
+    deleteConfirmState.docId = docId;
+    deleteConfirmState.filename = filename;
+    deleteConfirmState.busy = false;
+    els.confirmMessage.textContent =
+      "确定删除《" +
+      filename +
+      "》？将同时清除其分块、向量与文件，不可恢复。";
+    els.confirmOk.textContent = "确定删除";
+    els.confirmOk.disabled = false;
+    els.confirmCancel.disabled = false;
+    positionConfirmPopover(anchor);
+    try {
+      els.confirmCancel.focus({ preventScroll: true });
+    } catch (err) {
+      // older browsers ignore focus options
+    }
+  }
+
+  function confirmDeleteDocument() {
+    if (deleteConfirmState.busy || !deleteConfirmState.docId) return;
+    var docId = deleteConfirmState.docId;
+    var filename = deleteConfirmState.filename;
+    deleteConfirmState.busy = true;
+    els.confirmOk.disabled = true;
+    els.confirmCancel.disabled = true;
+    els.confirmOk.textContent = "删除中…";
     apiJson("/api/documents/" + encodeURIComponent(docId), { method: "DELETE" })
       .then(function () {
+        closeConfirmPopover();
         showToast("已删除《" + filename + "》", "success");
         if (state.detail.docId === docId) closeDetail();
         loadDocuments();
       })
       .catch(function (err) {
-        if (err && err.status === 401) return;
+        if (err && err.status === 401) {
+          closeConfirmPopover();
+          return;
+        }
         showToast((err && err.message) || "删除失败，请稍后重试", "error");
-        if (err && err.status === 404) loadDocuments();
+        if (err && err.status === 404) {
+          closeConfirmPopover();
+          loadDocuments();
+          return;
+        }
+        if (!els.confirmPopover.hidden) {
+          deleteConfirmState.busy = false;
+          els.confirmOk.disabled = false;
+          els.confirmCancel.disabled = false;
+          els.confirmOk.textContent = "确定删除";
+        }
       });
+  }
+
+  function deleteDocumentItem(docId, filename, anchor) {
+    openDeleteConfirm(docId, filename, anchor);
   }
 
   // ------------------------------------------------------------ detail modal
   function openDetail(docId) {
+    closeConfirmPopover();
     state.detail.docId = docId;
     state.detail.document = null;
     state.detail.chunksPage = 1;
@@ -1091,6 +1246,7 @@
   }
 
   function closeDetail() {
+    closeConfirmPopover();
     state.detail.docId = null;
     state.detail.document = null;
     els.detailModal.hidden = true;
@@ -1205,6 +1361,9 @@
   els.refreshBtn.addEventListener("click", function () {
     loadDocuments();
   });
+  els.listRetryBtn.addEventListener("click", function () {
+    loadDocuments();
+  });
   els.prevPage.addEventListener("click", function () {
     if (state.list.page <= 1) return;
     state.list.page -= 1;
@@ -1226,8 +1385,29 @@
   els.detailDelete.addEventListener("click", function () {
     var doc = state.detail.document;
     if (!doc) return;
-    deleteDocumentItem(doc.doc_id, doc.filename);
+    deleteDocumentItem(doc.doc_id, doc.filename, els.detailDelete);
   });
+  els.confirmCancel.addEventListener("click", closeConfirmPopover);
+  els.confirmOk.addEventListener("click", confirmDeleteDocument);
+  document.addEventListener("click", function (event) {
+    if (els.confirmPopover.hidden) return;
+    var target = event.target;
+    if (els.confirmPopover.contains(target)) return;
+    if (deleteConfirmState.anchor && deleteConfirmState.anchor.contains(target)) return;
+    closeConfirmPopover();
+  });
+  window.addEventListener("resize", function () {
+    if (!els.confirmPopover.hidden && deleteConfirmState.anchor) {
+      positionConfirmPopover(deleteConfirmState.anchor);
+    }
+  });
+  window.addEventListener(
+    "scroll",
+    function () {
+      if (!els.confirmPopover.hidden) closeConfirmPopover();
+    },
+    true
+  );
   els.chunkPrev.addEventListener("click", function () {
     changeChunkPage(-1);
   });
@@ -1235,7 +1415,13 @@
     changeChunkPage(1);
   });
   document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape" && !els.detailModal.hidden) closeDetail();
+    if (event.key !== "Escape") return;
+    if (!els.confirmPopover.hidden) {
+      event.preventDefault();
+      closeConfirmPopover();
+      return;
+    }
+    if (!els.detailModal.hidden) closeDetail();
   });
 
   els.logoutBtn.addEventListener("click", function () {
