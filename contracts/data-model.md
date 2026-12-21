@@ -1,6 +1,6 @@
-# contracts/data-model.md — 数据模型契约（v1.4）
+# contracts/data-model.md — 数据模型契约（v1.5）
 
-> 冻结版本：**v1.4**（2026-12-21，方向 C 修订：本文件数据模型无结构变更，仅随契约版本对齐；见 `CHANGELOG.md` v1.4）。基线：`docs/prds/00-master-prd.md` 第 5 章、第 6 章、附录 A。
+> 冻结版本：**v1.5**（2026-12-21，新增「外部工具与通用问答」：意图/拒答枚举、`answer_source`、多来源 citations；见 `CHANGELOG.md` v1.5）。基线：`docs/prds/00-master-prd.md` 第 5 章、第 6 章、附录 A。
 > 变更必须走 CR（`docs/change-requests/<agent>.md`）→ supervisor 更新本文件 + `CHANGELOG.md`（版本 +0.1）。
 > 所有服务与工作流只通过 `config.settings.settings` 读取地址/库名/集合名/桶名，不硬编码。
 
@@ -47,8 +47,9 @@
 | `import_tasks.stage` | `queued` · `converting` · `cleaning` · `metadata` · `chunking` · `embedding` · `indexing` · `completed` |
 | `file_type` | `pdf` · `docx` · `doc` · `md` · `txt` |
 | `role`（users） | `admin` · `user` |
-| `intent` | `product_qa` · `investment_advice` · `return_guarantee` · `small_talk` · `out_of_scope` |
-| `refusal_type` | `investment_advice` · `return_guarantee` · `no_evidence` · `out_of_scope` · `null` |
+| `intent` | `product_qa` · `investment_advice` · `return_guarantee` · `small_talk` · `general_qa` · `weather`（v1.5：`out_of_scope` 不再产生，历史数据兼容读取） |
+| `refusal_type` | `investment_advice` · `return_guarantee` · `no_evidence` · `null`（v1.5：`out_of_scope` 不再返回；历史数据可能含 `out_of_scope`，读取时按旧值兼容展示，新写入禁止） |
+| `answer_source` | `kb` · `web` · `weather` · `general` · `refusal`（v1.5 新增；旧消息无此字段时读取回退：`refused=true` → `refusal`，否则 → `kb`） |
 | `messages.role` | `user` · `assistant` |
 | `feedback` | `up` · `down` · `null` |
 
@@ -181,23 +182,43 @@
 | `user_id` | str | 必填 | username（冗余，归属校验） |
 | `role` | str | 必填 | `user` \| `assistant` |
 | `content` | str | 必填 | 消息正文（assistant 为最终 `AnswerResult.answer`） |
-| `citations` | list[dict] | `[]` | 见下；user 消息恒 `[]` |
+| `citations` | list[dict] | `[]` | 见下；user 消息恒 `[]`；v1.5 支持 kb / web / weather 三种来源 |
 | `refused` | bool | `false` | |
-| `refusal_type` | str \| null | null | 枚举 |
+| `refusal_type` | str \| null | null | 枚举（v1.5：仅 `investment_advice`/`return_guarantee`/`no_evidence`/`null`；天气/通用/网页回答恒 `null`） |
 | `intent` | str \| null | null | 枚举；user 消息为 null |
+| `answer_source` | str | `"kb"` | **v1.5 新增**：`kb`（知识库回答）/ `web`（仅网页证据）/ `weather`（天气工具）/ `general`（通用问答/闲聊）/ `refusal`（拒答）。旧数据缺失时读取回退规则见 §1.4 |
 | `rewritten_query` | str \| null | null | user 消息为 null（可选存储，接口 Message JSON 不返回） |
 | `trace_id` | str \| null | null | |
 | `latency_ms` | int \| null | null | assistant 消息耗时；user 消息 null |
 | `feedback` | str \| null | null | `up` \| `down` \| null（仅 assistant 消息可被评分） |
 | `created_at` | datetime(UTC) | now | |
 
-`citations[]` 元素（与 `Citation` dataclass 对齐）：
+`citations[]` 元素（与 `Citation` dataclass 对齐；v1.5 增加 `source` 与 web/weather 字段）：
+
+- 公共：`index`（1 起连续，与正文 `[n]` 对应）、`source`（`kb` | `web` | `weather`；旧数据缺省视为 `kb`）、`snippet`。
+- `source="kb"`（知识库引用，字段同 v1.4）：
 
 ```json
-{"index": 1, "chunk_id": "a1b2...:0000", "doc_id": "a1b2...", "filename": "…", "title": "…",
+{"index": 1, "source": "kb", "chunk_id": "a1b2...:0000", "doc_id": "a1b2...", "filename": "…", "title": "…",
  "product_name": "…", "product_type": "固收类", "risk_level": "R2", "section_path": "…",
  "snippet": "…", "score": 0.87}
 ```
+
+- `source="web"`（联网搜索结果；无 chunk_id/doc_id 等知识库字段，可为 null 或缺省）：
+
+```json
+{"index": 4, "source": "web", "title": "易方达基金管理有限公司官网", "url": "https://www.efunds.com.cn/",
+ "snippet": "…", "hostname": "www.efunds.com.cn"}
+```
+
+- `source="weather"`（天气工具引用；无知识库字段）：
+
+```json
+{"index": 1, "source": "weather", "provider": "open-meteo", "title": "深圳市 2026-12-22 天气预报",
+ "url": "https://open-meteo.com/", "snippet": "2026-12-22（周二）阴，10～19℃，降水概率 4%"}
+```
+
+（`provider` 取值 `open-meteo` | `wttr.in`；url 为 provider 链接；`hostname` 可省略。）
 
 - 索引：`(conversation_id asc, created_at asc)`。
 

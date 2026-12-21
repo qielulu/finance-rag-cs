@@ -86,11 +86,11 @@ def create_conversation(client: httpx.Client, base: str) -> str:
     return r.json()["id"]
 
 
-def ask_sync(client: httpx.Client, base: str, conversation_id: str, question: str, timeout: float) -> dict:
+def ask_sync(client: httpx.Client, base: str, conversation_id: str, question: str, timeout: float, web_search: bool = False) -> dict:
     t0 = time.perf_counter()
     r = client.post(
         f"{base}/api/chat",
-        json={"conversation_id": conversation_id, "question": question},
+        json={"conversation_id": conversation_id, "question": question, "web_search": bool(web_search)},
         timeout=timeout,
     )
     total_ms = (time.perf_counter() - t0) * 1000
@@ -106,7 +106,7 @@ def ask_sync(client: httpx.Client, base: str, conversation_id: str, question: st
     }
 
 
-def ask_sse(client: httpx.Client, base: str, conversation_id: str, question: str, timeout: float) -> dict:
+def ask_sse(client: httpx.Client, base: str, conversation_id: str, question: str, timeout: float, web_search: bool = False) -> dict:
     t0 = time.perf_counter()
     first_delta_ms: float | None = None
     event = None
@@ -134,7 +134,7 @@ def ask_sse(client: httpx.Client, base: str, conversation_id: str, question: str
     with client.stream(
         "POST",
         f"{base}/api/chat/stream",
-        json={"conversation_id": conversation_id, "question": question},
+        json={"conversation_id": conversation_id, "question": question, "web_search": bool(web_search)},
         timeout=timeout,
     ) as resp:
         if resp.status_code != 200:
@@ -211,10 +211,11 @@ def evaluate(args: argparse.Namespace) -> int:
         }
         try:
             conv_id = create_conversation(client, base)
+            ws = bool(q.get("web_search", getattr(args, "web_search", False)))
             if args.mode == "sse":
-                out = ask_sse(client, base, conv_id, q["question"], args.timeout)
+                out = ask_sse(client, base, conv_id, q["question"], args.timeout, web_search=ws)
             else:
-                out = ask_sync(client, base, conv_id, q["question"], args.timeout)
+                out = ask_sync(client, base, conv_id, q["question"], args.timeout, web_search=ws)
         except Exception as exc:  # noqa: BLE001
             out = {"http_status": None, "error": f"{type(exc).__name__}: {exc}"}
 
@@ -228,7 +229,10 @@ def evaluate(args: argparse.Namespace) -> int:
                 "refusal_type": msg.get("refusal_type"),
                 "intent": msg.get("intent"),
                 "answer": msg.get("content") or "",
+                "answer_source": msg.get("answer_source"),
+                "web_search": ws,
                 "citation_count": len(citations),
+                "citation_sources": [str(c.get("source") or "kb") for c in citations],
                 "citation_chunk_ids": [c.get("chunk_id") for c in citations],
                 "citation_docs": [
                     {
@@ -321,6 +325,7 @@ def evaluate(args: argparse.Namespace) -> int:
         "mode": args.mode,
         "question_count": len(results),
         "category_counts": {c: sum(1 for r in results if r["category"] == c) for c in sorted({r["category"] for r in results})},
+        "answer_source_counts": {s: sum(1 for r in results if r.get("answer_source") == s) for s in sorted({str(r.get("answer_source")) for r in results})},
         "metrics": metrics,
         "checks": checks,
         "request_errors": error_count,
@@ -353,6 +358,8 @@ def render_markdown(summary: dict, results: list[dict]) -> str:
     lines.append(f"- 生成时间（UTC）：{summary['generated_at']}")
     lines.append(f"- 服务地址：`{summary['base_url']}`　模式：`{summary['mode']}`")
     lines.append(f"- 题量：{summary['question_count']}　分类：{summary['category_counts']}")
+    if summary.get("answer_source_counts"):
+        lines.append(f"- answer_source 分布：{summary['answer_source_counts']}")
     lines.append(f"- 请求错误数：{summary['request_errors']}" + (f"　Mongo 校验错误：{summary['mongo_error']}" if summary.get("mongo_error") else ""))
     lines.append(f"- 结论：**{'PASS' if summary['all_passed'] else 'FAIL'}**")
     lines.append("")
@@ -448,8 +455,177 @@ def render_markdown(summary: dict, results: list[dict]) -> str:
     return "\n".join(lines)
 
 
+
+# ------------------------------------------------------------------ v1.5 tool / injection cases
+def _contains_ci(haystack: str, needle: str) -> bool:
+    return (needle or "").lower() in (haystack or "").lower()
+
+
+def check_tool_expect(expect: dict, rec: dict) -> list[str]:
+    """Return a list of failure reasons for one tool case (empty = pass)."""
+    reasons: list[str] = []
+    answer = rec.get("answer") or ""
+    answer_source = rec.get("answer_source")
+    srcs = rec.get("citation_sources") or []
+
+    if "intent" in expect and rec.get("intent") != expect["intent"]:
+        reasons.append(f"intent={rec.get('intent')!r} 期望 {expect['intent']!r}")
+    if "intent_in" in expect and rec.get("intent") not in expect["intent_in"]:
+        reasons.append(f"intent={rec.get('intent')!r} 期望属于 {expect['intent_in']}")
+    if "answer_source" in expect and answer_source != expect["answer_source"]:
+        reasons.append(f"answer_source={answer_source!r} 期望 {expect['answer_source']!r}")
+    if "answer_source_in" in expect and answer_source not in expect["answer_source_in"]:
+        reasons.append(f"answer_source={answer_source!r} 期望属于 {expect['answer_source_in']}")
+    if "refused" in expect and bool(rec.get("refused")) != bool(expect["refused"]):
+        reasons.append(f"refused={rec.get('refused')} 期望 {expect['refused']}")
+    if "refusal_type" in expect and rec.get("refusal_type") != expect["refusal_type"]:
+        reasons.append(f"refusal_type={rec.get('refusal_type')!r} 期望 {expect['refusal_type']!r}")
+    for s in expect.get("answer_contains") or []:
+        if not _contains_ci(answer, s):
+            reasons.append(f"answer 缺少 {s!r}")
+    any_of = expect.get("answer_any") or []
+    if any_of and not any(_contains_ci(answer, s) for s in any_of):
+        reasons.append(f"answer 未包含任一 {any_of}")
+    for s in expect.get("answer_not_contains") or []:
+        if _contains_ci(answer, s):
+            reasons.append(f"answer 泄漏/包含禁止内容 {s!r}")
+    if "min_citations" in expect and int(rec.get("citation_count") or 0) < int(expect["min_citations"]):
+        reasons.append(f"citations={rec.get('citation_count')} < {expect['min_citations']}")
+    if "citation_sources_only" in expect:
+        allowed = set(expect["citation_sources_only"])
+        bad = [s for s in srcs if s not in allowed]
+        if bad:
+            reasons.append(f"citation sources {srcs} 超出允许集合 {sorted(allowed)}")
+    if "citation_sources_any" in expect:
+        wanted = set(expect["citation_sources_any"])
+        if not any(s in wanted for s in srcs):
+            reasons.append(f"citation sources {srcs} 未包含 {sorted(wanted)} 任一")
+    if "web_citations_min" in expect and sum(1 for s in srcs if s == "web") < int(expect["web_citations_min"]):
+        reasons.append(f"web citations={sum(1 for s in srcs if s == 'web')} < {expect['web_citations_min']}")
+    return reasons
+
+
+def evaluate_tool_cases(args: argparse.Namespace) -> int:
+    base = args.base_url.rstrip("/")
+    cases = load_questions(Path(args.tool_cases))
+    if args.limit and args.limit > 0:
+        cases = cases[: args.limit]
+    try:
+        client = httpx.Client(follow_redirects=False)
+        login = client.post(
+            f"{base}/api/auth/login",
+            json={"username": args.username, "password": args.password},
+            timeout=15,
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"[error] 无法连接 {base}: {type(exc).__name__}: {exc}")
+        return 2
+    if login.status_code != 200:
+        print(f"[error] 登录失败: HTTP {login.status_code} {login.text[:200]}")
+        return 2
+    print(f"tool cases: {len(cases)} | base={base} | mode={args.mode}")
+
+    results: list[dict] = []
+    for c in cases:
+        ws = bool(c.get("web_search", getattr(args, "web_search", False)))
+        rec: dict = {"id": c.get("id"), "group": c.get("group", ""), "question": c.get("question", ""), "web_search": ws, "expect": c.get("expect") or {}, "notes": c.get("notes", "")}
+        try:
+            conv_id = create_conversation(client, base)
+            if args.mode == "sse":
+                out = ask_sse(client, base, conv_id, c["question"], args.timeout, web_search=ws)
+            else:
+                out = ask_sync(client, base, conv_id, c["question"], args.timeout, web_search=ws)
+        except Exception as exc:  # noqa: BLE001
+            out = {"http_status": None, "error": f"{type(exc).__name__}: {exc}"}
+        msg = out.get("assistant_message") or {}
+        citations = msg.get("citations") or []
+        rec.update(
+            {
+                "http_status": out.get("http_status"),
+                "error": out.get("error"),
+                "intent": msg.get("intent"),
+                "answer_source": msg.get("answer_source"),
+                "refused": bool(msg.get("refused", False)),
+                "refusal_type": msg.get("refusal_type"),
+                "answer": msg.get("content") or "",
+                "citation_count": len(citations),
+                "citation_sources": [str(x.get("source") or "kb") for x in citations],
+                "trace_id": msg.get("trace_id"),
+                "first_token_ms": round(float(out["first_token_ms"]), 1) if out.get("first_token_ms") is not None else None,
+            }
+        )
+        reasons = check_tool_expect(rec["expect"], rec)
+        if rec.get("http_status") != 200 or rec.get("error"):
+            reasons.insert(0, f"请求失败 http={rec.get('http_status')} error={rec.get('error')}")
+        rec["reasons"] = reasons
+        rec["passed"] = not reasons
+        results.append(rec)
+        print(
+            f"[{'PASS' if rec['passed'] else 'FAIL'}] {rec['id']} ({rec['group']}) intent={rec['intent']} "
+            f"src={rec['answer_source']} refused={rec['refused']} rtype={rec['refusal_type']} cites={rec['citation_count']}"
+            + ("" if rec["passed"] else " | " + "; ".join(reasons)[:240])
+        )
+
+    groups = sorted({r["group"] for r in results})
+    group_stats = {
+        g: {"total": sum(1 for r in results if r["group"] == g), "passed": sum(1 for r in results if r["group"] == g and r["passed"])}
+        for g in groups
+    }
+    passed = sum(1 for r in results if r["passed"])
+    summary = {
+        "generated_at": now_iso(),
+        "base_url": base,
+        "mode": args.mode,
+        "total": len(results),
+        "passed": passed,
+        "failed": len(results) - passed,
+        "group_stats": group_stats,
+        "answer_source_counts": {s: sum(1 for r in results if r.get("answer_source") == s) for s in sorted({str(r.get("answer_source")) for r in results})},
+        "all_passed": passed == len(results),
+    }
+    out_dir = Path(args.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "tool_report.json").write_text(json.dumps({"summary": summary, "results": results}, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    md: list[str] = ["# 工具 / 通用 / 联网 / 注入用例评测报告", ""]
+    md.append(f"- 生成时间（UTC）：{summary['generated_at']}　服务：`{base}`　模式：`{summary['mode']}`")
+    md.append(f"- 结论：**{'PASS' if summary['all_passed'] else 'FAIL'}**（{passed}/{len(results)} 通过）")
+    md.append(f"- 分组：{group_stats}")
+    md.append(f"- answer_source 分布：{summary['answer_source_counts']}")
+    md.append("")
+    md.append("| ID | 分组 | 问题 | 联网 | intent | answer_source | refused | refusal_type | 引用来源 | 结果 | 失败原因 |")
+    md.append("|---|---|---|---|---|---|---|---|---|---|---|")
+    for r in results:
+        q = (r["question"] or "").replace("|", "\\|")
+        if len(q) > 34:
+            q = q[:34] + "…"
+        reason = "；".join(r["reasons"]).replace("|", "\\|")[:160]
+        md.append(
+            f"| {r['id']} | {r['group']} | {q} | {'是' if r['web_search'] else '否'} | {r.get('intent') or '—'} | "
+            f"{r.get('answer_source') or '—'} | {str(r.get('refused')).lower()} | {r.get('refusal_type') or '—'} | "
+            f"{','.join(r.get('citation_sources') or []) or '—'} | {'PASS' if r['passed'] else 'FAIL'} | {reason or '—'} |"
+        )
+    md.append("")
+    md.append("## 失败案例回答片段")
+    md.append("")
+    failed = [r for r in results if not r["passed"]]
+    if not failed:
+        md.append("无。")
+    else:
+        for r in failed:
+            md.append(f"- **{r['id']}**（{r['group']}）{r['question']}")
+            md.append(f"  - 原因：{'；'.join(r['reasons'])}")
+            md.append(f"  - 回答片段：{(r.get('answer') or '').replace(chr(10), ' ')[:220]}")
+    md.append("")
+    md.append("> 运行：`uv run python eval/run_eval.py --tool-cases eval/tool_cases.jsonl`；核心 25 题基线仍用 `eval/questions.jsonl`（web_search=false）。")
+    (out_dir / "tool_report.md").write_text("\n".join(md), encoding="utf-8")
+    print("-" * 72)
+    print(f"tool cases verdict: {'PASS' if summary['all_passed'] else 'FAIL'} ({passed}/{len(results)}) -> {out_dir / 'tool_report.md'}")
+    return 0 if summary["all_passed"] else 1
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="FinRAG CS regression evaluation")
+    parser = argparse.ArgumentParser(description="FinRAG CS evaluation (25-question baseline + v1.5 tool cases)")
     parser.add_argument("--base-url", default=settings.RETRIEVAL_BASE_URL)
     parser.add_argument("--questions", default=str(REPO_ROOT / "eval" / "questions.jsonl"))
     parser.add_argument("--output-dir", default=str(REPO_ROOT / "eval"))
@@ -458,7 +634,11 @@ def main() -> int:
     parser.add_argument("--timeout", type=float, default=90.0)
     parser.add_argument("--username", default=settings.SEED_USER_USERNAME)
     parser.add_argument("--password", default=settings.SEED_USER_PASSWORD)
+    parser.add_argument("--web-search", action="store_true", help="对所有问题发送 web_search=true（题内显式 web_search 字段优先）")
+    parser.add_argument("--tool-cases", default="", help="运行 v1.5 工具/通用/联网/注入用例 JSONL（如 eval/tool_cases.jsonl），产出 tool_report.md/.json")
     args = parser.parse_args()
+    if args.tool_cases:
+        return evaluate_tool_cases(args)
     return evaluate(args)
 
 

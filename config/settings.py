@@ -47,6 +47,11 @@ if _is_unexpanded(_openai_raw):
 
 DEFAULT_DISCLAIMER_TEXT = "以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。"
 
+# Contract v1.5: fixed reminder appended to general_qa / small_talk answers.
+DEFAULT_GENERAL_REMINDER_TEXT = (
+    "温馨提示：我是金融产品智能客服，以上为通用信息，仅供参考；如需查询易方达基金产品信息请直接提问。"
+)
+
 # Keys that must be present (non-empty, non-placeholder) for the system to run.
 REQUIRED_KEYS: tuple[str, ...] = (
     "JWT_SECRET",
@@ -196,12 +201,23 @@ class Settings(BaseSettings):
     # ===== Retrieval =====
     HISTORY_MAX_TURNS: int = 6
     DISCLAIMER_TEXT: str = DEFAULT_DISCLAIMER_TEXT
+    GENERAL_REMINDER_TEXT: str = DEFAULT_GENERAL_REMINDER_TEXT
     # Optional overrides; empty string -> use the default wording in query_processor
     REFUSAL_ADVICE_TEXT: str = ""
     REFUSAL_GUARANTEE_TEXT: str = ""
     REFUSAL_NO_EVIDENCE_TEXT: str = ""
     OUT_OF_SCOPE_TEXT: str = ""
     SMALL_TALK_TEXT: str = ""
+
+    # ===== External tools (contract v1.5: web search MCP + weather) =====
+    MCP_DASHSCOPE_BASE_URL: str = ""
+    WEB_SEARCH_TIMEOUT_SECONDS: int = 8
+    WEB_SEARCH_TOP_N: int = 5
+    WEB_SEARCH_CATEGORY: str = ""  # empty = general; optional e.g. "finance"
+    WEATHER_TIMEOUT_SECONDS: int = 6
+    WEATHER_USER_AGENT: str = "finance-rag-cs-weather/1.0"
+    # Shell-exported QWEN_API_KEY (read from process env; used as EnhancedSearch MCP Bearer token)
+    QWEN_API_KEY: str = ""
 
     @field_validator("LANGFUSE_TRACE_URL_TEMPLATE")
     @classmethod
@@ -266,6 +282,7 @@ except OSError:  # pragma: no cover - only if the repo dir is read-only
 __all__ = [
     "REPO_ROOT",
     "DEFAULT_DISCLAIMER_TEXT",
+    "DEFAULT_GENERAL_REMINDER_TEXT",
     "REQUIRED_KEYS",
     "MissingConfigError",
     "Settings",

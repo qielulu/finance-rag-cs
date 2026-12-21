@@ -1,6 +1,6 @@
 # 易方达基金智能客服 · RAG 系统
 
-> 项目代号：`finance-rag-cs`　｜　文档基线：PRD **v1.2**（`docs/prds/`）　｜　契约：`contracts/` **v1.4**
+> 项目代号：`finance-rag-cs`　｜　文档基线：PRD **v1.2**（`docs/prds/`）　｜　契约：`contracts/` **v1.5**
 > 定位：作品集 / 面试演示级 demo，方向 C「易方达单公司」——面向**易方达基金 8 只产品**的智能客服：管理员导入产品公告（PDF / Word / Markdown / TXT），经 MinerU 解析、清洗、元数据抽取、结构分块、本地 BGE-M3 向量化后入库；普通用户获得带引用、可拒答、有免责声明、可多轮追问、流式输出的回答。界面品牌统一为「易方达基金智能客服」（仓库名/PRD 代号 `finance-rag-cs` 不变）。
 
 ## 1. 架构
@@ -26,7 +26,9 @@
 
 **导入链路**：上传/粘贴 → 原文存 MinIO `originals/{doc_id}/original.{ext}` → MinerU 解析（PDF/DOC/DOCX）或直接解码（MD/TXT）→ 清洗 → 元数据（规则 + LLM）→ 结构分块（800/120/1200）→ 本地 BGE-M3（dense 1024 + sparse）→ 写 Mongo `chunks` + Milvus → 规范化 MD 存 MinIO `markdown/{doc_id}/normalized.md`（图片 `markdown/{doc_id}/images/`）。
 
-**检索链路**：关键词预检 + 意图识别 → 多轮改写 → BGE-M3 dense+sparse → Milvus 混合检索（各 30）+ 元数据过滤 → RRF(k=60) → `qwen3.7-text-rerank` Top 5 → 无依据判定 → `qwen3.8-flash` 流式生成 → 引用校验重编号 + 合规话术 + 免责声明 → Langfuse trace。
+**检索链路**：关键词预检 + 意图识别（`product_qa` / `investment_advice` / `return_guarantee` / `small_talk` / `general_qa` / `weather`；投资建议与收益承诺始终最先拒答）→ 多轮改写 → BGE-M3 dense+sparse → Milvus 混合检索（各 30）+ 元数据过滤 → RRF(k=60) → `qwen3.7-text-rerank` Top 5 → 无依据判定 → `qwen3.8-flash` 流式生成 → 引用校验重编号 + 合规话术 + 免责声明 → Langfuse trace。
+
+**v1.5 外部工具与通用问答**：输入框左下「联网搜索」胶囊（默认关闭，`web_search` 请求开关）→ 开启后 `product_qa` 知识库+百炼 EnhancedSearch MCP（`search_pro`）合并证据、`general_qa` 可联网补充（失败/超时降级）；`weather` 意图走天气工具（Open-Meteo 主 + wttr.in 兜底，本地行政区划映射，确定性模板 + 固定免责声明）；`general_qa`/`small_talk` 由模型自身知识回答并附固定「温馨提示」；全部链路具备提示词注入防护（开/关联网均验证）。SSE `stage` 进度：`retrieving/reranking/generating/web_search/weather`；消息新增 `answer_source`（kb/web/weather/general/refusal）与多来源 citations。
 
 ## 2. 目录结构
 
@@ -46,7 +48,7 @@ finance-rag-cs/
 ├── scripts/                                     # preflight.py / seed_users.py / reset_kb.py / check_health.py / start_all.ps1 / stop_all.ps1
 ├── eval/                                        # questions.jsonl（25 题，易方达 8 只产品）/ run_eval.py / report.md/.json
 ├── data/seed/                                   # 21 份种子语料 + manifest.json（8 只易方达产品 + 产品目录）
-├── contracts/                                   # data-model.md / api.md / ui-spec.md / CHANGELOG.md（v1.4）
+├── contracts/                                   # data-model.md / api.md / ui-spec.md / CHANGELOG.md（v1.5）
 └── docs/                                        # prds/ reports/ change-requests/ rework/
 ```
 
@@ -83,7 +85,8 @@ finance-rag-cs/
 | MinIO | `MINIO_ENDPOINT` `MINIO_ACCESS_KEY` `MINIO_SECRET_KEY` `MINIO_SECURE` `MINIO_BUCKET_NAME` |
 | Langfuse | `LANGFUSE_HOST` `LANGFUSE_PUBLIC_KEY` `LANGFUSE_SECRET_KEY` `LANGFUSE_TRACE_URL_TEMPLATE`（`{trace_id}` 占位） |
 | 导入 | `CHUNK_SIZE` `CHUNK_OVERLAP` `CHUNK_MAX_SIZE` `MAX_UPLOAD_MB` `MAX_FILES_PER_REQUEST` `MAX_PASTE_CHARS` |
-| 检索 | `HISTORY_MAX_TURNS` `DISCLAIMER_TEXT` 及可选话术覆盖 `REFUSAL_ADVICE_TEXT` `REFUSAL_GUARANTEE_TEXT` `REFUSAL_NO_EVIDENCE_TEXT` `OUT_OF_SCOPE_TEXT` `SMALL_TALK_TEXT` |
+| 检索 | `HISTORY_MAX_TURNS` `DISCLAIMER_TEXT` 及可选话术覆盖 `REFUSAL_ADVICE_TEXT` `REFUSAL_GUARANTEE_TEXT` `REFUSAL_NO_EVIDENCE_TEXT` `OUT_OF_SCOPE_TEXT`（已废弃） `SMALL_TALK_TEXT` `GENERAL_REMINDER_TEXT` |
+| 外部工具（v1.5） | `MCP_DASHSCOPE_BASE_URL`（百炼 EnhancedSearch MCP）`WEB_SEARCH_TIMEOUT_SECONDS` `WEB_SEARCH_TOP_N` `WEB_SEARCH_CATEGORY`（空=综合/可选 `finance`）`WEATHER_TIMEOUT_SECONDS` `WEATHER_USER_AGENT`；Bearer 使用启动环境 `QWEN_API_KEY` |
 
 说明：
 - 配置统一由 `config.settings.settings` 读取（`load_dotenv(仓库根/.env, override=False)`）；代码中不硬编码 IP/密钥/模型名。
@@ -132,7 +135,8 @@ powershell -ExecutionPolicy Bypass -File scripts\stop_all.ps1
 4. **多轮追问**：先问「易方达蓝筹精选混合A的管理费是多少？」再问「它的赎回费呢？」→ 改写后引用仍指向正确产品。
 5. **筛选**：页面「产品类型」「风险等级」下拉生效；问题中提及已入库产品名时自动聚焦该产品。
 6. **管理员看链路**：admin 在检索页回答底部可见「查看链路 ↗」→ 打开 Langfuse 对应该次 trace（user 看不到入口；普通用户界面不显示拒答徽标）。
-7. **回归评测**：`uv run python eval/run_eval.py` → 生成 `eval/report.md` / `eval/report.json`（25 题，指标阈值见 PRD 13.2）。
+7. **联网与通用问答（v1.5）**：输入框左下打开「联网搜索」后提问；问「宝安区明天天气怎么样？」→ 天气工具；问「1+1等于几 / 量子纠缠是什么」→ 模型通用回答 + 温馨提示（不显示拒答红标）。
+8. **回归评测**：`uv run python eval/run_eval.py` → 生成 `eval/report.md` / `eval/report.json`（25 题基线，`web_search=false`，指标阈值见 PRD 13.2）；`uv run python eval/run_eval.py --tool-cases eval/tool_cases.jsonl` → 生成 `eval/tool_report.md` / `tool_report.json`（天气/通用/联网开关/注入 25 例）；`--web-search` 可对基线题开启联网。
 
 ## 7. 常见问题
 

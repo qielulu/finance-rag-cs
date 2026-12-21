@@ -3,6 +3,20 @@
 All contract changes go through a change request (`docs/change-requests/<agent>.md`) reviewed by the supervisor on `main`.
 Version bump: minor +0.1 per approved CR; frozen baseline entered at Phase 0.
 
+## v1.5 (2026-12-21) — 外部工具与通用问答（天气 / 联网搜索 / 通用问答 / 注入防护）
+
+- **意图与范围**：`intent` 新增 `weather`；`out_of_scope` 改为 `general_qa`（允许模型自身回答，不再拒答）；`refusal_type` 移除 `out_of_scope`（历史数据兼容读取，新写入禁止）；`small_talk` 同样允许回答并附通用提醒；`investment_advice` / `return_guarantee` 始终最先拒答（无论是否联网、是否遭遇注入）。新增 `answer_source`：`kb|web|weather|general|refusal`（旧消息缺失时读取回退）。
+- **行为矩阵**（`api.md` §2.2.1）：
+  - `web_search=false`：product_qa 原 RAG；weather 走天气工具；general_qa/small_talk 跳过向量检索与无依据判定，用模型自身知识回答（GENERAL 提示词）并固定附提醒「温馨提示：我是金融产品智能客服，以上为通用信息，仅供参考；如需查询易方达基金产品信息请直接提问。」（`GENERAL_REMINDER_TEXT`）；投资建议/收益承诺拒答。
+  - `web_search=true`：除两类拒答始终最先外其余可答；product_qa = 知识库 + 联网搜索合并证据；general_qa 可用联网补充（small_talk/纯算术可跳过）；weather 仍走天气工具；所有回答附提醒/免责声明；搜索失败/超时降级（product_qa→KB，general→模型自身），无证据时才 `no_evidence`。开/关联网均须提示词注入防护。
+- **联网搜索**：百炼 EnhancedSearch MCP（`search_pro`，Bearer `QWEN_API_KEY`）；新增共享 `utils/web_search_utils.py`（`web_search`/`is_web_search_configured`）与 env 键 `MCP_DASHSCOPE_BASE_URL`、`WEB_SEARCH_TIMEOUT_SECONDS=8`、`WEB_SEARCH_TOP_N=5`、`WEB_SEARCH_CATEGORY=`（空=综合，可选 `finance`）。
+- **天气**：共享 `utils/weather_utils.py`（Open-Meteo 主 + wttr.in 城市级兜底；本地行政区划映射 `utils/data/admin_divisions.json` + 生成脚本 `scripts/build_admin_divisions.py`；城市名规范化；重名区县无城市反问；无城市反问「请问你想查询哪个城市或区的天气？」；默认今天，支持今天/明天/后天/大后天，**「未来三天」=明天、后天、大后天**；区县级注明「区级以所在城市预报为参考」；确定性模板 + 固定免责声明「天气信息仅供参考，请以当地气象部门最新发布为准。」）；env 键 `WEATHER_TIMEOUT_SECONDS=6`、`WEATHER_USER_AGENT`；citations `source:"weather", provider, title, url, snippet`，`answer_source:"weather"`、`refused=false`、`refusal_type=null`。
+- **API/UI**：`/api/chat`、`/api/chat/stream` 请求新增 `web_search: bool=false`；Message JSON 新增 `answer_source`；citations 新增 `source`（kb/web/weather）与 web 字段 `title/url/snippet/hostname`；SSE `stage` 新增 `weather`（正在查询天气…）与 `web_search`（正在联网搜索…）；前端输入框左下新增「联网搜索」胶囊按钮默认关闭。**拒答徽标**：天气/通用/网页回答 `refusal_type=null` 无「无依据·未作答」红标（普通用户与管理员都不显示）；管理员仅在真实 `refusal_type ∈ {investment_advice, return_guarantee, no_evidence}` 时显示；普通用户始终不渲染。
+- **提示词注入防护规范**（`api.md` §2.2.2）：系统提示词硬规则、外部内容包裹标注为不可信数据、生成后输出校验（不泄漏提示词/密钥、无违规荐基/收益承诺）、中英文注入用例（`eval/tool_cases.jsonl`，开/关联网均覆盖）。
+- **eval/预检**：核心 `eval/questions.jsonl` 25 题保留（RAGAS 基线，web_search=false）；新增 `eval/tool_cases.jsonl`（天气/通用/联网开关/注入）；`eval/run_eval.py` 支持 `--web-search`、`--tool-cases` 与 `answer_source` 统计；`scripts/preflight.py` 增加 Open-Meteo + EnhancedSearch MCP 最小连通检查。
+- **共享层**：`config/settings.py` 新增 `GENERAL_REMINDER_TEXT`、`MCP_DASHSCOPE_BASE_URL`、`WEB_SEARCH_TIMEOUT_SECONDS`、`WEB_SEARCH_TOP_N`、`WEB_SEARCH_CATEGORY`、`WEATHER_TIMEOUT_SECONDS`、`WEATHER_USER_AGENT`、`QWEN_API_KEY`（读进程环境）；`.env.example` 同步新增键。
+- **受影响任务**：B（意图/通用/天气/联网/注入防护/SSE/测试）、D（联网开关 + web/weather 来源卡片 + 拒答徽标条件 + stage 展示 + query_server 转发 stage）；A 的 RW-002 v2 另行跟踪。
+
 ## v1.4 (2026-12-21) — 方向 C「易方达单公司」品牌统一与页面/SSE 修订
 
 - **方向变更**：项目方向改为「易方达基金智能客服」（单公司 · 8 只易方达产品 21 份语料，见 `data/seed/manifest.json` v2）；仓库名与 PRD 文档代号不变。

@@ -5,6 +5,8 @@ Usage:  uv run python scripts/preflight.py [--json docs/reports/preflight.json] 
 Checks (never prints secret values - only key names / statuses / hosts):
   .env keys, git state, MongoDB, MinIO, Milvus (temp collection hybrid_search),
   DashScope LLM + TextReRank, local BGE-M3 (dense 1024 + sparse), MinerU API token,
+  Open-Meteo / wttr.in weather tool + admin-division mapping (v1.5),
+  Bailian EnhancedSearch MCP minimal connectivity (v1.5),
   Langfuse reachability / keys / minimal trace, paths + seed corpus, VM topology.
 
 Statuses: PASS / WARN / FAIL / BLOCKED / SKIP / INFO
@@ -566,6 +568,96 @@ def check_langfuse(rep: Report) -> None:
         rep.add("langfuse_trace", "WARN", f"发送 trace 失败: {type(exc).__name__}: {str(exc)[:160]}", blocking=False)
 
 
+# --------------------------------------------------------------------- v1.5 tools
+def check_weather(rep: Report) -> None:
+    """Open-Meteo primary + wttr.in fallback + local administrative-division mapping."""
+    try:
+        from utils.weather_utils import get_weather_answer, resolve_location
+
+        loc = resolve_location("宝安区明天天气怎么样？")
+        if loc.get("status") == "ok" and loc.get("city") == "深圳市" and loc.get("district") == "宝安区":
+            rep.add("weather_admin_mapping", "PASS", "行政区划映射：宝安区 → 深圳市（区级）")
+        else:
+            rep.add("weather_admin_mapping", "FAIL", f"行政区划映射异常: {loc.get('status')} / {loc.get('city')} / {loc.get('district')}")
+
+        t0 = time.perf_counter()
+        res = get_weather_answer("深圳市明天天气")
+        ms = int((time.perf_counter() - t0) * 1000)
+        if res.get("status") == "ok" and res.get("citations"):
+            provider = res.get("provider")
+            cite = res["citations"][0]
+            rep.add(
+                "open_meteo",
+                "PASS",
+                f"天气工具通过（{provider}，{ms}ms，{len(res['citations'])} 条 weather 引用，source={cite.get('source')}）"
+                + ("（Open-Meteo 未命中，已走 wttr.in 兜底）" if provider != "open-meteo" else ""),
+            )
+        else:
+            rep.add("open_meteo", "FAIL", f"天气工具失败: status={res.get('status')} error={res.get('error')}")
+    except Exception as exc:  # noqa: BLE001
+        rep.add("weather", "FAIL", f"天气工具异常: {type(exc).__name__}: {str(exc)[:200]}")
+
+    try:
+        import requests
+
+        t0 = time.perf_counter()
+        resp = requests.get(
+            "https://wttr.in/%E6%B7%B1%E5%9C%B3",
+            params={"format": "j1", "lang": "zh"},
+            headers={"User-Agent": settings.WEATHER_USER_AGENT or "finance-rag-cs-weather/1.0"},
+            timeout=float(settings.WEATHER_TIMEOUT_SECONDS or 6) + 4,
+        )
+        ms = int((time.perf_counter() - t0) * 1000)
+        ok = resp.status_code == 200 and isinstance(resp.json().get("weather"), list)
+        rep.add("wttr_fallback", "PASS" if ok else "WARN", f"wttr.in 兜底 {'可达' if ok else '异常'}（HTTP {resp.status_code}，{ms}ms）", blocking=False)
+    except Exception as exc:  # noqa: BLE001
+        rep.add("wttr_fallback", "WARN", f"wttr.in 兜底不可达: {type(exc).__name__}", blocking=False)
+
+
+def check_web_search_mcp(rep: Report) -> None:
+    """Bailian EnhancedSearch MCP minimal connectivity (tools/list, Bearer QWEN_API_KEY)."""
+    try:
+        from utils.web_search_utils import SEARCH_TOOL, get_search_bearer_token, is_web_search_configured
+
+        if not is_web_search_configured():
+            rep.add(
+                "web_search_mcp",
+                "BLOCKED",
+                "联网搜索未配置：请在 .env 填写 MCP_DASHSCOPE_BASE_URL，并确保启动环境有 QWEN_API_KEY（或 .env 的 OPENAI_API_KEY）",
+            )
+            return
+        import requests
+
+        token = get_search_bearer_token()
+        t0 = time.perf_counter()
+        resp = requests.post(
+            settings.MCP_DASHSCOPE_BASE_URL.strip(),
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+                "Accept": "application/json, text/event-stream",
+            },
+            json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            timeout=max(float(settings.WEB_SEARCH_TIMEOUT_SECONDS or 8), 10.0),
+        )
+        ms = int((time.perf_counter() - t0) * 1000)
+        if resp.status_code != 200:
+            rep.add("web_search_mcp", "FAIL", f"EnhancedSearch MCP tools/list HTTP {resp.status_code}")
+            return
+        tools = ((resp.json().get("result") or {}).get("tools")) or []
+        names = [t.get("name") for t in tools if isinstance(t, dict)]
+        if SEARCH_TOOL in names:
+            rep.add(
+                "web_search_mcp",
+                "PASS",
+                f"EnhancedSearch MCP 可达：tools={names}，search_pro 可用（{ms}ms；未打印 token）",
+            )
+        else:
+            rep.add("web_search_mcp", "FAIL", f"EnhancedSearch MCP 未提供 {SEARCH_TOOL} 工具: tools={names}")
+    except Exception as exc:  # noqa: BLE001
+        rep.add("web_search_mcp", "FAIL", f"EnhancedSearch MCP 检查失败: {type(exc).__name__}: {str(exc)[:160]}")
+
+
 # --------------------------------------------------------------------- paths / seed
 def check_paths(rep: Report) -> None:
     bge_path = Path(settings.BGE_M3_PATH) if settings.BGE_M3_PATH else None
@@ -669,6 +761,8 @@ def run(rep: Report, skip_bge: bool, skip_llm: bool) -> None:
         [
             ("bge", lambda: check_bge(rep, skip_bge)),
             ("mineru", lambda: check_mineru(rep)),
+            ("weather", lambda: check_weather(rep)),
+            ("web_search_mcp", lambda: check_web_search_mcp(rep)),
             ("langfuse", lambda: check_langfuse(rep)),
         ]
     )

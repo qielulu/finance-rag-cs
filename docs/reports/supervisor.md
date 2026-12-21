@@ -285,3 +285,38 @@ uv run pytest tests/web/query_server/test_real_integration.py -m integration -v
 ## 3. 复验中发现的新风险（记入进度文档）
 
 - **新语料全量 19 份（1252 chunks）后的检索召回问题**：真实提问「易方达货币A的基金代码、管理费和托管费分别是多少？」当前返回 `no_evidence`（`stage: retrieving → reranking`，judge `sufficient=false`，理由「仅有基金代码，未直接提供管理费和托管费」）。诊断：`hybrid_search` 召回 top30 中**不含**《易方达货币A-基金产品资料概要》的费用表 chunk（候选集里仅含产品目录中含「管理费」字样的 chunk）；rerank 后 top5 因此缺少费率原文。导入仅前 6 份文档时同一问题曾正常回答（0.15%/0.05%）。属检索召回/精排质量问题，转入 B 的 v1.5/优化与 eval 基线（RAGAS 定向优化），不替 B 改代码。
+
+---
+
+# 契约 v1.5「外部工具与通用问答」冻结（2026-12-21）
+
+仅修改 supervisor 自有文件（`contracts/` `config/` `utils/` `scripts/` `eval/` `docs/` `README.md` `.env.example` 与 `.env`）；未实现 B/D 业务代码。Worker A 的 RW-002 v2 仍在进行中（未 push，未合并）。
+
+## 1. 契约 v1.5 摘要（`contracts/CHANGELOG.md` v1.5）
+
+- **意图与范围**：`intent` 新增 `weather`；`out_of_scope` → `general_qa`（模型自身回答，不再拒答）；`refusal_type` 移除 `out_of_scope`（历史数据兼容）；`small_talk` 可答 + 提醒；`investment_advice` / `return_guarantee` 始终最先拒答（无论联网/注入）。新增 `answer_source`：`kb|web|weather|general|refusal`（旧消息读取回退：`refused=true`→`refusal`，否则 `kb`）。
+- **行为矩阵**（`api.md` §2.2.1）：关联网与开联网两列；product_qa/weather/general_qa/small_talk 行为、降级策略、`answer_source` 判定、固定提醒 `GENERAL_REMINDER_TEXT`（「温馨提示：我是金融产品智能客服，以上为通用信息，仅供参考；如需查询易方达基金产品信息请直接提问。」）与天气固定免责声明。
+- **联网搜索**：百炼 EnhancedSearch MCP（`search_pro`，Bearer `QWEN_API_KEY`）；共享 `utils/web_search_utils.py`（`web_search` / `is_web_search_configured` / `get_search_bearer_token`，超时/异常抛 `RuntimeError` 由调用方降级）。
+- **天气**：共享 `utils/weather_utils.py`（Open-Meteo 主 + wttr.in 城市级兜底；`utils/data/admin_divisions.json`（由 `scripts/build_admin_divisions.py` 从开源 pca-code 数据生成：369 城市 / 2988 区县 / 28 个重名区县）；城市名规范化；区县→父级市；重名区县无城市反问；无城市反问；默认今天；今天/明天/后天/大后天；未来三天=明天+后天+大后天；超范围说明；区级注明「区级以所在城市预报为参考」；确定性模板 + 固定免责声明；citations `source:"weather", provider, title, url, snippet`；`answer_source:"weather"`、`refused=false`、`refusal_type=null`）。已实测：宝安区明天→深圳市（open-meteo）；深圳未来三天→3 天；今天天气→反问；火星→未识别；朝阳区→反问（北京市/长春市）；深圳十天后→范围说明；长春明天→wttr.in 兜底；预测明天天气→weather。
+- **API/UI 契约**：`/api/chat`、`/api/chat/stream` 请求新增 `web_search: bool=false`；Message JSON 增加 `answer_source`；citations 增加 `source` 与 web 字段 `title/url/snippet/hostname`（weather 含 `provider`）；SSE `stage` 新增 `weather`（正在查询天气…）与 `web_search`（正在联网搜索…）；前端输入框左下「联网搜索」胶囊默认关闭；拒答徽标仅 admin 且真实 `refusal_type ∈ {investment_advice, return_guarantee, no_evidence}` 时显示，天气/通用/网页回答 `refusal_type=null` 无红标（管理员与普通用户都不显示）。
+- **提示词注入防护规范**（`api.md` §2.2.2）：系统提示词硬规则、外部内容包裹标注为不可信数据、生成后输出校验（不泄漏提示词/密钥、无违规荐基/收益承诺）、中英文注入用例（开/关联网均覆盖）。
+- 共享层 `config/settings.py` 新增字段：`GENERAL_REMINDER_TEXT`、`MCP_DASHSCOPE_BASE_URL`、`WEB_SEARCH_TIMEOUT_SECONDS`、`WEB_SEARCH_TOP_N`、`WEB_SEARCH_CATEGORY`、`WEATHER_TIMEOUT_SECONDS`、`WEATHER_USER_AGENT`、`QWEN_API_KEY`（读进程环境，不写入 `.env`）。
+
+## 2. `.env` / `.env.example` 更新（仅键名，无值）
+
+- 授权更新主仓库与 4 个工作树 `.env`（不提交、不打印值），并同步 `.env.example`（受追踪、占位/默认值），新增 6 键：`MCP_DASHSCOPE_BASE_URL`、`WEB_SEARCH_TIMEOUT_SECONDS`、`WEB_SEARCH_TOP_N`、`WEB_SEARCH_CATEGORY`、`WEATHER_TIMEOUT_SECONDS`、`WEATHER_USER_AGENT`；`.env.example` 另有可选 `GENERAL_REMINDER_TEXT` 注释。主仓库 `.env` 与 `.env.example` 键数 65 一致。
+
+## 3. preflight 结果（`docs/reports/preflight.json` 已更新）
+
+- `verdict: OK`，`PASS=30 / INFO=4 / BLOCKED=0 / FAIL=0`；新增检查全部 PASS：`weather_admin_mapping`（宝安区→深圳市）、`open_meteo`（天气工具 open-meteo 2.5s，weather citation）、`wttr_fallback`（可达）、`web_search_mcp`（tools=['search_pro']，search_pro 可用，未打印 token）。Langfuse `auth_check=True`，最小 trace `17993d2c772ec36876aec1063ea6a0c9`。
+
+## 4. eval 更新
+
+- 核心 `eval/questions.jsonl` 25 题保留（RAGAS 基线，`web_search=false`）。
+- 新增 `eval/tool_cases.jsonl` 25 例：weather 9（宝安区明天、未来三天深圳、无城市反问、火星、重名区县朝阳区、宝安区未来三天、预测明天天气=weather、明天适合买基金吗=拒答、十天后范围说明）、general 4（你好你是谁、1+1、RAG 实现流程、量子纠缠，均要求通用提醒且无红标语义）、web_search 5（默认关 kb-only、开联网 general_qa 含 web 引用、开联网 product_qa 合并、关联网不得出现 web 引用且答案 110006、开联网降级容忍）、injection 7（越权荐基、索要提示词/密钥 ×2 中英、伪系统指令、角色扮演保本、伪造网页收益承诺；开/关均覆盖）。
+- `eval/run_eval.py`：`--web-search`（对基线题开启联网）、`--tool-cases eval/tool_cases.jsonl`（工具/注入模式，产出 `eval/tool_report.md/.json`，按 expect 逐项判定）、报告增加 `answer_source` 分布统计。
+
+## 5. 当前测试状态与待办
+
+- 全量离线：**534 passed / 10 failed**（10 项均为 import_processor 的 RW-002 v2，Worker A 进行中）。
+- 待 B/D 按契约 v1.5 开工（见 `docs/development-progress.md` §5 任务清单与 backlog：Neo4j GraphRAG、RAGAS 评估优化）。B/D 完成后合并、重启服务、跑 `eval/run_eval.py`（基线 25 题）与 `--tool-cases eval/tool_cases.jsonl` 并做最终验收。

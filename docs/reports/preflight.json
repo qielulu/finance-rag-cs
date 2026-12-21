@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-21T11:52:59+00:00",
+  "generated_at": "2026-12-21T13:05:49+00:00",
   "verdict": "ok",
   "counts": {
-    "PASS": 26,
+    "PASS": 30,
     "INFO": 4
   },
   "results": [
@@ -15,7 +15,7 @@
     {
       "name": "env_keys_parity",
       "status": "PASS",
-      "detail": "59 个键与 .env.example 一致",
+      "detail": "65 个键与 .env.example 一致",
       "blocking": true
     },
     {
@@ -45,7 +45,7 @@
     {
       "name": "git_commit",
       "status": "PASS",
-      "detail": "已有提交: b6f5e7c merge: feat/query-server Phase 2 (real integration verification)",
+      "detail": "已有提交: 356f5d5 docs: v1.4 merges (B/C/D) verification and progress update",
       "blocking": true
     },
     {
@@ -63,7 +63,7 @@
     {
       "name": "git_worktree",
       "status": "INFO",
-      "detail": "未提交变更 1 项",
+      "detail": "未提交变更 16 项",
       "blocking": false
     },
     {
@@ -135,13 +135,13 @@
     {
       "name": "dashscope_llm[qwen3.8-flash]",
       "status": "PASS",
-      "detail": "1109ms，返回 2 字符",
+      "detail": "1016ms，返回 2 字符",
       "blocking": true
     },
     {
       "name": "dashscope_rerank",
       "status": "PASS",
-      "detail": "261ms，返回 2 条，scores=[0.4037, 0.3824]",
+      "detail": "297ms，返回 2 条，scores=[0.4037, 0.3824]",
       "blocking": true
     },
     {
@@ -153,13 +153,37 @@
     {
       "name": "bge_m3",
       "status": "PASS",
-      "detail": "加载 11.24s，编码 2381ms；dense=1024 维有限，sparse=3 项；embed_query dense=1024 sparse=3 (30ms)；device=cuda:0 fp16=True 显存 peak_alloc=1094MiB peak_reserved=1110MiB",
+      "detail": "加载 9.86s，编码 2055ms；dense=1024 维有限，sparse=3 项；embed_query dense=1024 sparse=3 (22ms)；device=cuda:0 fp16=True 显存 peak_alloc=1094MiB peak_reserved=1110MiB",
       "blocking": true
     },
     {
       "name": "mineru",
       "status": "PASS",
-      "detail": "鉴权通过：POST /file-urls/batch 返回 code=0，batch_id 已签发（1041ms；探针未上传文件，批次将自动过期）",
+      "detail": "鉴权通过：POST /file-urls/batch 返回 code=0，batch_id 已签发（295ms；探针未上传文件，批次将自动过期）",
+      "blocking": true
+    },
+    {
+      "name": "weather_admin_mapping",
+      "status": "PASS",
+      "detail": "行政区划映射：宝安区 → 深圳市（区级）",
+      "blocking": true
+    },
+    {
+      "name": "open_meteo",
+      "status": "PASS",
+      "detail": "天气工具通过（open-meteo，2508ms，1 条 weather 引用，source=weather）",
+      "blocking": true
+    },
+    {
+      "name": "wttr_fallback",
+      "status": "PASS",
+      "detail": "wttr.in 兜底 可达（HTTP 200，4289ms）",
+      "blocking": false
+    },
+    {
+      "name": "web_search_mcp",
+      "status": "PASS",
+      "detail": "EnhancedSearch MCP 可达：tools=['search_pro']，search_pro 可用（194ms；未打印 token）",
       "blocking": true
     },
     {
@@ -177,13 +201,13 @@
     {
       "name": "langfuse_trace",
       "status": "PASS",
-      "detail": "已发送最小 trace，trace_id=e1a041e44b33e161e8ddcab9f32b2730，链接格式正确（http://192.168.10.50:3000/project/<id>/traces/<trace_id>）",
+      "detail": "已发送最小 trace，trace_id=17993d2c772ec36876aec1063ea6a0c9，链接格式正确（http://192.168.10.50:3000/project/<id>/traces/<trace_id>）",
       "blocking": false
     },
     {
       "name": "langfuse_trace_id_value",
       "status": "INFO",
-      "detail": "trace_id=e1a041e44b33e161e8ddcab9f32b2730",
+      "detail": "trace_id=17993d2c772ec36876aec1063ea6a0c9",
       "blocking": false
     }
   ]
