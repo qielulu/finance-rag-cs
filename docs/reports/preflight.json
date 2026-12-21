@@ -1,10 +1,9 @@
 {
-  "generated_at": "2026-12-21T09:29:28+00:00",
+  "generated_at": "2026-12-21T11:52:59+00:00",
   "verdict": "ok",
   "counts": {
-    "PASS": 23,
-    "BLOCKED": 2,
-    "INFO": 3
+    "PASS": 26,
+    "INFO": 4
   },
   "results": [
     {
@@ -27,9 +26,9 @@
     },
     {
       "name": "langfuse_keys",
-      "status": "BLOCKED",
-      "detail": "Langfuse 凭据仍是占位符（不阻塞开发/问答，但验收 C7 需要）: LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_TRACE_URL_TEMPLATE",
-      "blocking": false
+      "status": "PASS",
+      "detail": "Langfuse 三项均已填写",
+      "blocking": true
     },
     {
       "name": "workflow_mode",
@@ -46,7 +45,7 @@
     {
       "name": "git_commit",
       "status": "PASS",
-      "detail": "已有提交: 67379ac chore: phase0 skeleton, shared utils, contracts v1.2 and eval draft",
+      "detail": "已有提交: b6f5e7c merge: feat/query-server Phase 2 (real integration verification)",
       "blocking": true
     },
     {
@@ -100,7 +99,7 @@
     {
       "name": "seed_corpus",
       "status": "PASS",
-      "detail": "manifest 23 条，目录 23 个文件齐全，9 个产品",
+      "detail": "manifest 21 条，目录 21 个文件齐全，9 个产品",
       "blocking": true
     },
     {
@@ -118,7 +117,7 @@
     {
       "name": "mongo",
       "status": "PASS",
-      "detail": "ping 成功；读写 finance_rag.__preflight 并清理成功；库内现有集合=['users']；数据隔离: kb001 存在(旧库，未触碰)",
+      "detail": "ping 成功；读写 finance_rag.__preflight 并清理成功；库内现有集合=['chunks', 'conversations', 'documents', 'import_tasks', 'messages', 'users']；数据隔离: kb001 存在(旧库，未触碰)",
       "blocking": true
     },
     {
@@ -130,19 +129,19 @@
     {
       "name": "milvus",
       "status": "PASS",
-      "detail": "pymilvus 3.0.5；临时集合建/插/hybrid_search(RRFRanker k=60)/delete 通过 (2 hits, 首条=p:0000)；fin_chunks_v1 尚未创建；数据隔离: kb_chunks 存在(旧集合，未触碰)",
+      "detail": "pymilvus 3.0.5；临时集合建/插/hybrid_search(RRFRanker k=60)/delete 通过 (2 hits, 首条=p:0000)；fin_chunks_v1 已存在；数据隔离: kb_chunks 存在(旧集合，未触碰)",
       "blocking": true
     },
     {
       "name": "dashscope_llm[qwen3.8-flash]",
       "status": "PASS",
-      "detail": "1065ms，返回 2 字符",
+      "detail": "1109ms，返回 2 字符",
       "blocking": true
     },
     {
       "name": "dashscope_rerank",
       "status": "PASS",
-      "detail": "234ms，返回 2 条，scores=[0.4037, 0.3824]",
+      "detail": "261ms，返回 2 条，scores=[0.4037, 0.3824]",
       "blocking": true
     },
     {
@@ -154,13 +153,13 @@
     {
       "name": "bge_m3",
       "status": "PASS",
-      "detail": "加载 10.77s，编码 2408ms；dense=1024 维有限，sparse=3 项；embed_query dense=1024 sparse=3 (44ms)；device=cuda:0 fp16=True 显存 peak_alloc=1094MiB peak_reserved=1110MiB",
+      "detail": "加载 11.24s，编码 2381ms；dense=1024 维有限，sparse=3 项；embed_query dense=1024 sparse=3 (30ms)；device=cuda:0 fp16=True 显存 peak_alloc=1094MiB peak_reserved=1110MiB",
       "blocking": true
     },
     {
       "name": "mineru",
       "status": "PASS",
-      "detail": "鉴权通过：POST /file-urls/batch 返回 code=0，batch_id 已签发（243ms；探针未上传文件，批次将自动过期）",
+      "detail": "鉴权通过：POST /file-urls/batch 返回 code=0，batch_id 已签发（1041ms；探针未上传文件，批次将自动过期）",
       "blocking": true
     },
     {
@@ -170,9 +169,21 @@
       "blocking": true
     },
     {
+      "name": "langfuse_auth",
+      "status": "PASS",
+      "detail": "auth_check=True",
+      "blocking": false
+    },
+    {
       "name": "langfuse_trace",
-      "status": "BLOCKED",
-      "detail": "Langfuse keys 仍为占位符，跳过 trace 发送（验收 C7 需用户补 key）",
+      "status": "PASS",
+      "detail": "已发送最小 trace，trace_id=e1a041e44b33e161e8ddcab9f32b2730，链接格式正确（http://192.168.10.50:3000/project/<id>/traces/<trace_id>）",
+      "blocking": false
+    },
+    {
+      "name": "langfuse_trace_id_value",
+      "status": "INFO",
+      "detail": "trace_id=e1a041e44b33e161e8ddcab9f32b2730",
       "blocking": false
     }
   ]

@@ -21,3 +21,9 @@
   - 真实/ mock 流程中 `GET /api/documents/{doc_id}` 在 queued/completed 两阶段 `effective_date` 均为字符串。
 - **流程**：Worker C 在 `feat/import-server` 执行 `git merge origin/main`（同步契约 v1.3 与返工单）→ 修复并小步提交 → 在 `docs/reports/import-server.md` 追加 `RW-001 RESOLVED: 改动文件 + 验证方式` → push；supervisor 在 `docs/reports/supervisor.md` 复验后写 `VERIFIED`。
 - **优先级**：中（不影响功能可用性，影响数据口径一致性与后续验收断言）。
+
+---
+
+## Supervisor 复验（2026-12-21）
+
+- **RW-001 VERIFIED**：代码核查 `web/import_server/services/documents.py` 新建文档 `"effective_date": ""`；`schemas.py::serialize_document_detail` 为 `doc.get("effective_date") or ""`；`tasks.py::_mark_completed` 将 `None` 归一为 `""`；新增单测 `test_document_detail_effective_date_is_always_string`（queued/completed/legacy null 三态）。`pytest tests/web/import_server -m "not integration"` → **84 passed**（合并 `7751bac`）。详见 `docs/reports/supervisor.md`。

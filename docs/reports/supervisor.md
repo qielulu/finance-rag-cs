@@ -176,3 +176,85 @@ uv run pytest tests/web/query_server/test_real_integration.py -m integration -v
 - **Langfuse 三项仍为占位符（用户处理，阻塞验收 C7）**：`LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` / `LANGFUSE_TRACE_URL_TEMPLATE`。
 - **RW-001（C）/ RW-002（A）** 待 worker 修复；B/C/D real 集成复跑待各自完成。
 - Supervisor 随后进入 Phase 2：逐项取证 A1–D5、启动两服务 8001/8002 做浏览器/HTTP 验收、`eval/run_eval.py` 跑 25 题达阈值、最终报告。
+
+---
+
+# Phase 2 续：B/C/D 增量合并、Langfuse 打通、方向 C「易方达单公司」与清库重导（2026-12-21）
+
+## 1. B / C / D 增量提交评审与合并
+
+`git fetch origin` 后逐个 `git diff --name-only main...origin/feat/<x>` 复核（均为各自所有权路径，无越界）：
+
+| Worker | 分支 HEAD | 新增提交 | 变更路径 | 合并 commit | main 离线单测 |
+|---|---|---|---|---|---|
+| B · query-processor | `febbded` | `f5c1ffd` 意图边界（未来计划/人员信息保持 product_qa）；`febbded` 真实端到端验证报告 | `processor/query_processor/prompts/intent_prompt.py`、`tests/processor/query_processor/test_intent.py`、报告/CR | `7a46ab2` | **178 passed**（17 deselected） |
+| C · import-server | `5c05548` | `4d7e451` RW-001 修复（effective_date 空串）；`5c05548` 真实联调报告 | `web/import_server/{schemas,services/documents,services/tasks}.py`、`tests/web/import_server/{test_documents_api,test_upload}.py`、报告/CR | `7751bac` | **84 passed**（2 deselected） |
+| D · query-server | `6b6edd0` | `6b6edd0` 合并 B 后的真实集成验证 | `tests/web/query_server/test_real_integration.py`、报告/CR | `b6f5e7c` | **28 passed**（2 deselected） |
+
+- 三个合并按 B → C → D 顺序 `--no-ff` 完成；合并时 `main` 已含用户语料替换提交 `50fc2c2`（v2 · 易方达 21 份），合并无冲突。
+- **RW-001 VERIFIED（关闭）**：`documents.py` 新建文档 `"effective_date": ""`；`schemas.py::serialize_document_detail` 为 `doc.get("effective_date") or ""`；`tasks.py::_mark_completed` 将 `None` 归一为 `""`；新增 `test_document_detail_effective_date_is_always_string`（queued/completed/legacy null）；`pytest tests/web/import_server -m "not integration"` 84 passed → 在 `docs/rework/import-server.md` 追加 VERIFIED。
+
+## 2. Langfuse 打通（用户已填真实 key，未写入任何被追踪文件）
+
+- **preflight 重跑**（`docs/reports/preflight.json` 已更新）：`PASS=26 / INFO=4 / BLOCKED=0 / FAIL=0`，**verdict: OK**；`langfuse_keys` PASS、`langfuse_auth: auth_check=True`、`langfuse_trace` PASS。
+  - 预检最小 trace：`trace_id = e1a041e44b33e161e8ddcab9f32b2730`。
+  - `scripts/preflight.py` 同步更新：`seed_corpus` 检查改为 manifest 驱动（不再硬编码 23 条；现报告 21 条 / 9 个产品名含目录）。
+- **Worker B 真实 Langfuse 测试**（`pytest tests/processor/query_processor/test_integration_components.py -m integration -k real_langfuse -s`）：1 passed；`trace_id = 58ad777c29a9cd762832bd4f8998c059`；`trace_url = http://192.168.10.50:3000/project/cmxx5cdp90006qk07jj79v05f/traces/58ad777c29a9cd762832bd4f8998c059`。
+- **admin 真实提问链路（query_server，临时端口 8022，未动用户 8001/8002 进程）**：
+  - 问题：「易方达货币A的基金代码、管理费和托管费分别是多少？」→ SSE `meta → delta×31 → done`，`refused=false`，`citations=3`，答案含代码 110006、管理费 0.15%/年、托管费 0.05%/年 + 免责声明。
+  - admin：`trace_id = 6ccf0b0c6444b4c7142d2c1519fa307c`，`trace_url = http://192.168.10.50:3000/project/cmxx5cdp90006qk07jj79v05f/traces/6ccf0b0c6444b4c7142d2c1519fa307c`（与模板一致）。
+  - user：同问题 `trace_id = 5e72e120320fb3b3ae66acb507f81b51`，`trace_url = null`（user 接口恒 null）。
+- **结论**：阻塞 R-1 解除；验收 **C7 关闭**（admin 有「查看链路」且 URL 为该次 trace；user 接口 `trace_url=null` 且页面无入口；Langfuse 不可用时问答仍成功已由 B/D 单测与先前实测覆盖）。注：用户当前 8001/8002 进程启动于 18:56（早于本轮合并/品牌改动），最终演示前需重启以加载新代码。
+
+## 3. 方向 C「易方达单公司」：清库 + 新语料重导
+
+### 3.1 清库（`scripts/reset_kb.py --yes`，新增 supervisor 脚本）
+
+仅作用于 settings 指向的 `finance_rag` / `fin_chunks_v1` / `finrag-kb`（脚本内置旧命名空间拒绝守卫）；旧 `kb001` / `kb_chunks` / `knowledge-base` 仅做只读存在性检查，未触碰。
+
+| 目标 | 清理前 | 删除/处理 | 清理后 |
+|---|---|---|---|
+| Mongo `messages` | 10 | 10 | 0 |
+| Mongo `conversations` | 2 | 2 | 0 |
+| Mongo `chunks` | 1114 | 1114 | 0 |
+| Mongo `import_tasks` | 23 | 23 | 0 |
+| Mongo `documents` | 23 | 23 | 0 |
+| Mongo `users` | 2 | **保留** | 2 |
+| Milvus `fin_chunks_v1` | 1329 行 | drop + `ensure_chunks_collection()` 重建 | 0 行 |
+| MinIO `originals/` | 23 | 23 | 0 |
+| MinIO `markdown/` | 299 | 299 | 0 |
+
+### 3.2 新语料导入（real import_server，临时端口 8011；用户占用的 8001/8002 未结束）
+
+- 材料：`data/seed/` 21 份（8 只易方达产品 20 份公开 PDF + 1 份自建《产品目录与能力说明.md》）；按用户要求**留两份不入库**：`易方达消费行业股票A-基金产品资料概要更新-20261130.pdf`、`易方达沪深300ETF联接A-基金产品资料概要更新-20261130.pdf`（供导入页手工测试）；导入其余 **19 份**。
+- 结果：**19/19 completed、0 failed**（约 21 分钟；MinerU 单份 25–75s，招募说明书 105–135s）。
+  - Mongo `documents` 19（全部 completed）、`import_tasks` 19（全部 completed）、`chunks` **1252**
+  - Milvus `fin_chunks_v1` `row_count = 1252`，与 Mongo `chunk_id` 集合完全一致（1252/1252）
+  - MinIO：`originals/` 19；`markdown/` 352 个对象（19 份 `normalized.md` 均存在；`images/` 333 个）；`users` 2 保留；两份留出文件确认未入库
+- 每份 chunk 数：目录 md 6；货币概要 11 / 季报 34 / 招募 216；纯债概要 12 / 季报 26 / 招募 244；增强回报概要 12 / 季报 39；安心回报概要 12 / 季报 42；蓝筹概要 11 / 季报 29 / 招募 215；消费行业季报 24；沪深300ETF联接季报 36；中国互联网50ETF概要 9 / 季报 28 / 招募 246。
+- **元数据对照 manifest（19 份）**：一致 8 份；偏差 11 份（product_name 3、risk_level 4、产品目录 md 4 键、effective_date 8 份季节报/招募）→ 已改写 `docs/rework/import-processor.md` 为 **RW-002 v2**（旧 23 份语料的 RW-002 条目作废并在文件开头说明），Worker A 待返工。另有 A 的离线单测因旧语料/真实 Langfuse 配置失败 10 项，一并在 RW-002 v2 要求适配。
+
+## 4. 契约 v1.4 + 共享层品牌
+
+- `contracts/ui-spec.md`（提交见 §6）：§0 品牌规范（界面品牌统一「易方达基金智能客服」，界面/title/空态去掉 FinRAG CS/FinRAG/FR；登录页 title「易方达基金智能客服 · 登录」；logo「易」；主题蓝不变）；登录页品牌行；导入页「上导入工作台、下全宽文档列表」布局与自定义删除确认；检索页欢迎语/示例问题改为易方达 8 只产品、**普通用户不渲染拒答徽标（管理员保留）**、等待中显示 `stage` 阶段进度、会话删除改为锚定触发按钮的小气泡确认（不用原生 confirm）。
+- `contracts/api.md`：新增 SSE `stage` 事件（`event: stage`，`data: {"stage":"retrieving"|"reranking"|"generating","message":"正在检索知识库…"|"正在重排相关资料…"|"大模型生成中…"}`）：阶段开始前发出、best-effort、不改变 meta/delta/done/error 语义、不落库、客户端忽略未知 stage/event；§2.2 `stream_answer` 事件表同步。
+- `contracts/data-model.md`：无结构变更，版本随 v1.4。
+- 共享层：`web/common/static/login.html`（title/logo「易」/品牌文字）、`login.js` 注释、`base.css` 注释；`auth.py` 无界面品牌引用（`finrag_token` 按契约保留）。
+- `eval/questions.jsonl` 按新 manifest 重写 25 题（14 可答 / 3 投资建议 / 2 收益承诺 / 4 无依据 / 1 越界 / 1 闲聊），覆盖 8 只易方达产品 + 目录题（「有哪些产品」），含费率、风险等级、投资范围、申赎规则、季报、产品对比；`README.md` 更新品牌与易方达示例。
+
+## 5. 当前 main 离线测试状态（如实记录）
+
+- `pytest -m "not integration"`：**507 passed / 12 failed**（26 deselected）：
+  - 10 项 `tests/processor/import_processor/`（旧语料硬编码 + 真实 Langfuse 配置影响离线断言）→ RW-002 v2（Worker A）。
+  - 2 项品牌断言：`tests/web/import_server/test_auth_pages.py::test_login_page_uses_shared_login_html`、`tests/web/query_server/test_pages_auth.py::test_unauthenticated_page_and_conversation_gate`（断言旧品牌字符串）→ 契约 v1.4 下由 Worker C/D 更新页面与测试。
+
+## 6. 返工/待办（下一轮）
+
+| 编号 | 对象 | 内容 | 状态 |
+|---|---|---|---|
+| RW-001 | C | effective_date 初始值 `""` | ✅ VERIFIED / 关闭 |
+| RW-002 v2 | A | 新语料元数据偏差 + 目录 md 规则 + effective_date 中文数字日期 + 离线单测适配 | 已下发（`docs/rework/import-processor.md`），TODO |
+| v1.4-B | B | `stream_answer` 发出 `stage` 事件（retrieving/reranking/generating，best-effort） | TODO（契约 v1.4） |
+| v1.4-C | C | 导入页品牌「易方达基金智能客服」/「上导入工作台、下全宽文档列表」布局/title/logo/自定义确认；更新品牌断言测试 | TODO（契约 v1.4） |
+| v1.4-D | D | 检索页品牌/欢迎语/示例问题/等待阶段进度/普通用户隐藏拒答徽标/气泡确认；更新品牌断言测试 | TODO（契约 v1.4） |
+| 验收 | Supervisor | 重启服务（8001/8002）后 A1–D5 逐项取证、`eval/run_eval.py` 25 题、最终报告 | TODO |
