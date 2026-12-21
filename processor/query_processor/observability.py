@@ -240,6 +240,7 @@ def start_trace(
     history_turns: int = 0,
     user_id: str | None = None,
     conversation_id: str | None = None,
+    web_search: bool = False,
 ) -> Trace:
     """Create the root ``chat-answer`` trace; returns a disabled Trace on any failure."""
     try:
@@ -252,6 +253,7 @@ def start_trace(
                 "question": question,
                 "filters": filters or {},
                 "history_turns": int(history_turns),
+                "web_search": bool(web_search),
             },
             metadata={"user_id": user_id, "conversation_id": conversation_id},
         )

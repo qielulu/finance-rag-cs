@@ -1,7 +1,8 @@
 """LangGraph state for the retrieval workflow (``QueryState``).
 
-The first block lists the contract fields from the Worker B PRD §3; the second
-block holds internal pipeline bookkeeping that never leaves the workflow.
+The first block lists the contract fields from the Worker B PRD §3 (+ v1.5
+additions); the second block holds internal pipeline bookkeeping that never
+leaves the workflow.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ class QueryState(TypedDict, total=False):
     filters: dict
     user_id: str | None
     conversation_id: str | None
+    web_search: bool  # v1.5: request-level web search flag (not persisted)
     intent: str
     rewritten_query: str
     candidates: list[dict]
@@ -29,6 +31,7 @@ class QueryState(TypedDict, total=False):
     warnings: list[str]
     latency_ms: int
     model: str
+    answer_source: str  # v1.5: kb | web | weather | general | refusal
 
     # ---- internal pipeline bookkeeping ----------------------------------
     filter_expr: str | None
@@ -37,6 +40,12 @@ class QueryState(TypedDict, total=False):
     judge_reason: str
     llm_answer: str
     trace: Any  # observability.Trace (not serialized)
+    # v1.5 external tools / general QA
+    web_results: list[dict]
+    web_search_degraded: bool | None
+    weather_status: str | None
+    weather_provider: str | None
+    weather_city: str | None
 
 
 __all__ = ["QueryState"]

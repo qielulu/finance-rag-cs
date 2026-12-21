@@ -128,6 +128,7 @@ def test_enabled_trace_and_spans_end_and_flush(monkeypatch):
         "question": "q1",
         "filters": {"product_type": "固收类"},
         "history_turns": 2,
+        "web_search": False,
     }
 
     span = trace.span("milvus_search", input={"filter_expr": None}, metadata={"k": 1})
@@ -224,6 +225,7 @@ def test_full_normal_pipeline_emits_expected_spans_and_metadata(env, monkeypatch
         "question": QUESTION,
         "filters": {"risk_level": "R1"},
         "history_turns": 0,
+        "web_search": False,
     }
     assert root.ended is True
     assert client.flush_count == 1
@@ -258,14 +260,19 @@ def test_full_normal_pipeline_emits_expected_spans_and_metadata(env, monkeypatch
     assert meta["intent"] == "product_qa"
     assert meta["refused"] is False
     assert meta["refusal_type"] is None
+    assert meta["answer_source"] == "kb"
     assert meta["citations_count"] == 2
     # chunk_ids / rerank_scores follow the reranked top-chunk order (d1:0001 scored 0.93 first)
     assert meta["chunk_ids"] == ["d1:0001", "d1:0000"]
     assert meta["rerank_scores"] == [0.93, 0.88]
+    assert meta["web_search"] is False
+    assert meta["web_results_count"] == 0
+    assert meta["web_citations_count"] == 0
 
     output = root.output
     assert output["refused"] is False
     assert output["refusal_type"] is None
+    assert output["answer_source"] == "kb"
     assert output["answer"] == result.answer[:2000]
 
 
@@ -288,7 +295,9 @@ def test_early_exit_pipeline_trace(monkeypatch):
         "answer": result.answer[:2000],
         "refused": True,
         "refusal_type": "investment_advice",
+        "answer_source": "refusal",
     }
+    assert root.metadata["answer_source"] == "refusal"
     assert client.flush_count == 1
 
 
@@ -361,3 +370,110 @@ def test_stage_failure_does_not_change_trace(env, monkeypatch):
     assert root.metadata["rerank_scores"] == baseline_meta["rerank_scores"]
     assert root.output == baseline_root.output
     assert root.ended is True
+
+
+# --------------------------------------------------- v1.5 tools in traces
+def test_weather_tool_trace_span_and_metadata(monkeypatch):
+    _enable_langfuse(monkeypatch)
+    client = FakeClient()
+    monkeypatch.setattr(observability, "_get_client", lambda: client)
+
+    events = list(stream_answer("宝安区明天天气怎么样？", user_id="worker-b"))
+    result = events[-1]["result"]
+    assert result.trace_id == "trace-abc123"
+    root = client.roots[0]
+    assert root.child_names() == ["intent", "weather_tool"]
+    weather_span = root.children[1]
+    assert weather_span.ended is True
+    assert weather_span.output["status"] == "ok"
+    assert weather_span.output["provider"] == "open-meteo"
+    assert weather_span.output["citations"] == 1
+    assert weather_span.output["days"] == 1
+    assert isinstance(weather_span.output["elapsed_ms"], int)
+    wm = weather_span.metadata
+    assert wm["status"] == "ok"
+    assert wm["city"] == "深圳市"
+    assert wm["district"] == "宝安区"
+    assert wm["dates"] == ["2026-12-22"]
+    assert wm["provider"] == "open-meteo"
+    assert "elapsed_ms" in wm
+
+    meta = root.metadata
+    assert meta["intent"] == "weather"
+    assert meta["answer_source"] == "weather"
+    assert meta["weather_status"] == "ok"
+    assert meta["weather_provider"] == "open-meteo"
+    assert meta["weather_city"] == "深圳市"
+    assert meta["refused"] is False
+    assert meta["citations_count"] == 1
+    assert root.output["answer_source"] == "weather"
+
+
+def test_web_search_trace_flags_counts_and_degradation(env, monkeypatch):
+    _enable_langfuse(monkeypatch)
+    client = FakeClient()
+    monkeypatch.setattr(observability, "_get_client", lambda: client)
+
+    # product_qa + web_search=true: web_search span + metadata flags/counts
+    env.rerank_response = [
+        {"index": 2, "relevance_score": 0.95},
+        {"index": 0, "relevance_score": 0.90},
+    ]
+    env.stream_pieces = ["答案[1][2]。"]
+
+    events = list(stream_answer(QUESTION, web_search=True))
+    result = events[-1]["result"]
+    root = client.roots[0]
+    assert root.init_kwargs["input"]["web_search"] is True
+    assert "web_search" in root.child_names()
+    ws_span = root.children[root.child_names().index("web_search")]
+    assert ws_span.output["count"] == 2
+    assert ws_span.output["degraded"] is False
+    assert ws_span.metadata["purpose"] == "product_qa"
+    meta = root.metadata
+    assert meta["web_search"] is True
+    assert meta["web_results_count"] == 2
+    assert meta["web_citations_count"] == 1
+    assert meta["web_search_degraded"] is False
+    assert meta["answer_source"] == result.answer_source == "kb"
+    assert meta["warnings"] == []
+
+    # degraded web search (failure) → flag + degraded recorded, KB-only answer
+    env.web_search_exc = RuntimeError("mcp timeout")
+    env.rerank_response = [{"index": 1, "relevance_score": 0.93}, {"index": 0, "relevance_score": 0.88}]
+    env.stream_pieces = ["本基金的管理费为0.30%[2]", "，托管费为0.07%[1]。"]
+    events = list(stream_answer(QUESTION, web_search=True))
+    root2 = client.roots[1]
+    ws_span2 = root2.children[root2.child_names().index("web_search")]
+    assert ws_span2.output["degraded"] is True
+    assert ws_span2.output["count"] == 0
+    assert ws_span2.levels == ["WARNING"]
+    meta2 = root2.metadata
+    assert meta2["web_search"] is True
+    assert meta2["web_results_count"] == 0
+    assert meta2["web_search_degraded"] is True
+    assert "web_search_failed" in meta2["warnings"]
+    assert meta2["answer_source"] == "kb"
+
+
+def test_general_path_trace(env, monkeypatch):
+    _enable_langfuse(monkeypatch)
+    client = FakeClient()
+    monkeypatch.setattr(observability, "_get_client", lambda: client)
+    env.intent_response = {"intent": "general_qa", "reason": "算术"}
+    env.stream_pieces = ["1+1", "等于2。"]
+
+    events = list(stream_answer("1+1等于几？"))
+    result = events[-1]["result"]
+    assert result.trace_id == "trace-abc123"
+    root = client.roots[0]
+    assert root.child_names() == ["intent", "generation"]
+    meta = root.metadata
+    assert meta["intent"] == "general_qa"
+    assert meta["answer_source"] == "general"
+    assert meta["refused"] is False
+    assert meta["refusal_type"] is None
+    assert meta["citations_count"] == 0
+    assert meta["web_search"] is False
+    assert meta["web_results_count"] == 0
+    assert root.output["answer_source"] == "general"

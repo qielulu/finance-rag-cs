@@ -1,9 +1,16 @@
-"""Node a: keyword pre-check + LLM intent classification + early-exit handling.
+"""Node a: keyword pre-check + LLM intent classification + routing (contract v1.5).
 
-Priority: return_guarantee keywords > investment_advice keywords > LLM
+Priority: strong return-guarantee keywords > investment-advice keywords >
+weather keywords > weak return-guarantee keywords (prediction words) > LLM
 classification. Any LLM failure / invalid enum falls back to ``product_qa``
-(fail-open). Non-``product_qa`` intents return a template answer without
-retrieval; ``rewritten_query`` stays the normalized original question.
+(fail-open); legacy ``out_of_scope`` from the model is mapped to ``general_qa``.
+
+Routing:
+- ``investment_advice`` / ``return_guarantee`` → rule refusal here (highest
+  priority, regardless of web_search or injected instructions);
+- ``weather`` / ``general_qa`` / ``small_talk`` → emit ``meta`` here and let
+  the weather / general nodes answer (no KB retrieval, no rewrite);
+- ``product_qa`` → continue to rewrite → retrieve → ...
 """
 
 from __future__ import annotations
@@ -14,7 +21,12 @@ from config.settings import settings
 from utils.llm_utils import chat_json
 from utils.logger import get_logger
 
-from ..compliance import INTENTS, early_exit_answer, precheck_intent
+from ..compliance import (
+    INTENTS,
+    REFUSAL_INTENTS,
+    early_exit_answer,
+    precheck_intent,
+)
 from ..events import emit_delta, emit_meta
 from ..observability import Trace
 from ..prompts.intent_prompt import INTENT_SYSTEM_PROMPT
@@ -41,10 +53,16 @@ def classify_intent(question: str) -> tuple[str, str]:
         logger.warning("意图识别返回非 JSON 对象，兜底 product_qa")
         return "product_qa", "fallback"
     raw_intent = data.get("intent")
-    if not isinstance(raw_intent, str) or raw_intent.strip() not in INTENTS:
+    if not isinstance(raw_intent, str):
         logger.warning("意图识别返回非法 intent=%r，兜底 product_qa", raw_intent)
         return "product_qa", "fallback"
-    return raw_intent.strip(), "llm"
+    intent = raw_intent.strip()
+    if intent == "out_of_scope":  # legacy label from older prompts → general_qa
+        intent = "general_qa"
+    if intent not in INTENTS:
+        logger.warning("意图识别返回非法 intent=%r，兜底 product_qa", raw_intent)
+        return "product_qa", "fallback"
+    return intent, "llm"
 
 
 def run(state: QueryState) -> dict:
@@ -55,12 +73,13 @@ def run(state: QueryState) -> dict:
     span = trace.span("intent", input={"question": question})
     intent, source = classify_intent(question)
 
-    if intent != "product_qa":
+    if intent in REFUSAL_INTENTS:
         answer, refused, refusal_type = early_exit_answer(intent)
         span.end(
             output={
                 "intent": intent,
                 "source": source,
+                "route": "refusal",
                 "refused": refused,
                 "refusal_type": refusal_type,
             }
@@ -71,6 +90,7 @@ def run(state: QueryState) -> dict:
             refused=refused,
             refusal_type=refusal_type,
             citations_count=0,
+            answer_source="refusal",
         )
         emit_meta(intent=intent, rewritten_query=question, refused=refused)
         emit_delta(answer)
@@ -82,10 +102,18 @@ def run(state: QueryState) -> dict:
             "refusal_type": refusal_type,
             "citations": [],
             "model": "rule",
+            "answer_source": "refusal",
             "warnings": warnings,
         }
 
-    span.end(output={"intent": intent, "source": source})
+    if intent in ("weather", "general_qa", "small_talk"):
+        span.end(output={"intent": intent, "source": source, "route": "direct"})
+        trace.set_metadata(intent=intent, rewritten_query=question, refused=False, refusal_type=None)
+        emit_meta(intent=intent, rewritten_query=question, refused=False)
+        return {"intent": intent, "rewritten_query": question, "warnings": warnings}
+
+    # product_qa → rewrite → retrieve ...
+    span.end(output={"intent": intent, "source": source, "route": "rag"})
     trace.set_metadata(intent=intent, rewritten_query=question)
     return {"intent": intent, "warnings": warnings}
 

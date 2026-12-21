@@ -2,24 +2,26 @@
 
 Nodes call :func:`emit_meta` / :func:`emit_stage` / :func:`emit_delta` which
 write into LangGraph's custom stream writer; ``service.stream_answer`` turns
-those chunks into the public ``meta`` / ``stage`` / ``delta`` events. Outside a
-LangGraph runnable context (e.g. direct unit calls of a node) emission is a
-silent no-op returning ``False``.
+those chunks into the public ``meta`` / ``stage`` / ``delta`` / ``done``
+events. Outside a LangGraph runnable context (e.g. direct unit calls of a node)
+emission is a silent no-op returning ``False``.
 
-``stage`` events (contract v1.4) are pure progress hints: best-effort, never
-persisted, and a failure to emit one must never affect ``meta`` / ``delta`` /
-``done`` / ``error`` or the answer itself.
+``stage`` events (contract v1.4 / v1.5) are pure progress hints: best-effort,
+never persisted, and a failure to emit one must never affect ``meta`` /
+``delta`` / ``done`` / ``error`` or the answer itself.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-# Contract v1.4 (contracts/api.md §2.2 / §3.4): fixed stage values and wording.
+# Contract v1.4 + v1.5 (contracts/api.md §2.2 / §3.4): fixed stage values and wording.
 STAGE_MESSAGES: dict[str, str] = {
     "retrieving": "正在检索知识库…",
     "reranking": "正在重排相关资料…",
     "generating": "大模型生成中…",
+    "web_search": "正在联网搜索…",
+    "weather": "正在查询天气…",
 }
 
 

@@ -52,7 +52,13 @@ def rerank_candidates(query: str, candidates: list[dict]) -> tuple[list[dict], b
             top.append(chunk)
         if not top:
             raise RuntimeError("rerank 结果无有效条目")
-        top.sort(key=lambda c: float(c.get("score") or 0.0), reverse=True)
+        # Sort by relevance desc; on equal scores KB original text ranks before web results.
+        top.sort(
+            key=lambda c: (
+                -float(c.get("score") or 0.0),
+                0 if (c.get("source") or "kb") == "kb" else 1,
+            )
+        )
         return top[:top_n], False
     except Exception as exc:  # noqa: BLE001 - degrade to RRF order
         logger.warning("精排失败，降级为 RRF 前 %s: %s", settings.RERANK_TOP_N, type(exc).__name__)

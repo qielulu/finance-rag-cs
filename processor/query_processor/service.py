@@ -19,7 +19,13 @@ from config.settings import is_placeholder, settings
 from utils.logger import get_logger
 
 from . import compliance, observability
-from .compliance import REFUSAL_TYPES
+from .compliance import (
+    ANSWER_SOURCES,
+    REFUSAL_TYPES,
+    ensure_disclaimer,
+    ensure_reminder,
+    ensure_weather_disclaimer,
+)
 from .errors import (
     CONFIG_ERROR,
     GENERATION_FAILED,
@@ -102,15 +108,47 @@ def check_config() -> None:
         raise RetrievalPipelineError(CONFIG_ERROR, "缺少配置项：" + ", ".join(missing))
 
 
+def _resolve_answer_source(state: dict[str, Any], *, refused: bool, intent: str, citations: list) -> str:
+    """Contract v1.5: refusal → refusal; weather → weather; general/small_talk → general;
+    product_qa → kb if any kb citation, web if only web citations, else kb."""
+    if refused:
+        return "refusal"
+    raw = state.get("answer_source")
+    if isinstance(raw, str) and raw in ANSWER_SOURCES:
+        return raw
+    if intent == "weather":
+        return "weather"
+    if intent in ("general_qa", "small_talk"):
+        return "general"
+    sources = {getattr(c, "source", "kb") for c in citations}
+    if "kb" in sources:
+        return "kb"
+    if "web" in sources:
+        return "web"
+    return "kb"
+
+
+def _finalize_answer_text(answer: str, answer_source: str) -> str:
+    """Append the right closing block exactly once for the given answer_source."""
+    if answer_source == "weather":
+        return compliance.normalize_answer(ensure_weather_disclaimer(answer))
+    if answer_source == "general":
+        return compliance.normalize_answer(ensure_reminder(answer))
+    return compliance.normalize_answer(ensure_disclaimer(answer))
+
+
 def _build_result(state: dict[str, Any], trace: observability.Trace, started: float) -> AnswerResult:
     refused = bool(state.get("refused"))
     refusal_type = state.get("refusal_type") if refused else None
     if refusal_type not in REFUSAL_TYPES:
         refusal_type = None
     citations = list(state.get("citations") or []) if not refused else []
+    intent = str(state.get("intent") or "product_qa")
+    answer_source = _resolve_answer_source(state, refused=refused, intent=intent, citations=citations)
     answer = str(state.get("answer") or "")
-    # Final guard: every answer carries the disclaimer exactly once.
-    answer = compliance.normalize_answer(compliance.ensure_disclaimer(answer))
+    # Final guard: every answer carries its closing block (disclaimer / general reminder /
+    # weather disclaimer) exactly once.
+    answer = _finalize_answer_text(answer, answer_source)
     latency_ms = int(round((time.perf_counter() - started) * 1000))
     return AnswerResult(
         answer=answer,
@@ -118,10 +156,11 @@ def _build_result(state: dict[str, Any], trace: observability.Trace, started: fl
         refusal_type=refusal_type,
         citations=citations,
         rewritten_query=str(state.get("rewritten_query") or state.get("question") or ""),
-        intent=str(state.get("intent") or "product_qa"),
+        intent=intent,
         trace_id=trace.trace_id,
         latency_ms=latency_ms,
         model=str(state.get("model") or "rule"),
+        answer_source=answer_source,
     )
 
 
@@ -153,6 +192,7 @@ def _stream_impl(
     filters: dict,
     user_id: str | None,
     conversation_id: str | None,
+    web_search: bool,
 ) -> Iterator[dict]:
     started = time.perf_counter()
     history_turns = len(history) // 2
@@ -162,6 +202,7 @@ def _stream_impl(
         history_turns=history_turns,
         user_id=user_id,
         conversation_id=conversation_id,
+        web_search=web_search,
     )
     initial_state: QueryState = {
         "question": question,
@@ -169,6 +210,7 @@ def _stream_impl(
         "filters": filters,
         "user_id": user_id,
         "conversation_id": conversation_id,
+        "web_search": web_search,
         "warnings": [],
         "trace": trace,
     }
@@ -195,16 +237,29 @@ def _stream_impl(
     result = _build_result(merged, trace, started)
 
     top_chunks = [c for c in (merged.get("top_chunks") or []) if isinstance(c, dict)]
+    web_results = [r for r in (merged.get("web_results") or []) if isinstance(r, dict)]
     trace_metadata = {
         "rewritten_query": result.rewritten_query,
         "intent": result.intent,
         "refused": result.refused,
         "refusal_type": result.refusal_type,
+        "answer_source": result.answer_source,
         "citations_count": len(result.citations),
-        "chunk_ids": [str(c.get("chunk_id") or "") for c in top_chunks],
-        "rerank_scores": [float(c.get("score") or 0.0) for c in top_chunks],
-        "citation_chunk_ids": [c.chunk_id for c in result.citations],
+        "chunk_ids": [str(c.get("chunk_id") or "") for c in top_chunks if c.get("chunk_id")],
+        "rerank_scores": [float(c.get("score") or 0.0) for c in top_chunks if c.get("source", "kb") == "kb"],
+        "citation_chunk_ids": [c.chunk_id for c in result.citations if c.chunk_id],
+        # v1.5 external tools: flags / counts / degradation
+        "web_search": bool(web_search),
+        "web_results_count": len(web_results),
+        "web_citations_count": sum(1 for c in result.citations if c.source == "web"),
     }
+    if merged.get("web_search_degraded") is not None:
+        trace_metadata["web_search_degraded"] = bool(merged.get("web_search_degraded"))
+    if merged.get("weather_status") is not None:
+        trace_metadata["weather_status"] = merged.get("weather_status")
+        trace_metadata["weather_provider"] = merged.get("weather_provider")
+        trace_metadata["weather_city"] = merged.get("weather_city")
+    trace_metadata["warnings"] = [str(w) for w in (merged.get("warnings") or [])]
     if merged.get("rerank_degraded"):
         trace_metadata["rerank_degraded"] = True
     trace.finish(
@@ -212,6 +267,7 @@ def _stream_impl(
             "answer": result.answer[:MAX_ANSWER_TRACE_CHARS],
             "refused": result.refused,
             "refusal_type": result.refusal_type,
+            "answer_source": result.answer_source,
         },
         metadata=trace_metadata,
     )
@@ -224,14 +280,17 @@ def stream_answer(
     filters: dict | None = None,
     user_id: str | None = None,
     conversation_id: str | None = None,
+    web_search: bool = False,
 ) -> Iterator[dict]:
-    """Stream ``meta`` → ``stage``* → ``delta``* → ``done`` events (see PRD §4 / contract v1.4).
+    """Stream ``meta`` → ``stage``* → ``delta``* → ``done`` events (contract v1.5).
 
-    ``stage`` events (``retrieving`` / ``reranking`` / ``generating``) are
-    best-effort progress hints between ``meta`` and the first ``delta``; they
-    are optional, may be skipped, and never carry answer content or get
-    persisted. Question / filter / config validation happens eagerly (before
-    the iterator is returned) and raises ``RetrievalPipelineError``.
+    Events: ``meta`` (first) → ``stage`` (0–5 best-effort progress hints:
+    ``retrieving`` / ``reranking`` / ``generating`` / ``web_search`` /
+    ``weather``, between ``meta`` and the first ``delta``) → ``delta``* →
+    ``done`` (last, carries ``AnswerResult`` with ``answer_source``).
+    ``web_search`` is a request-level flag (not persisted). Question / filter /
+    config validation happens eagerly (before the iterator is returned) and
+    raises ``RetrievalPipelineError``.
     """
     normalized_question = normalize_question(question)
     validated_filters = validate_filters(filters)
@@ -244,6 +303,7 @@ def stream_answer(
         validated_filters,
         str(user_id) if user_id is not None else None,
         str(conversation_id) if conversation_id is not None else None,
+        bool(web_search),
     )
 
 
@@ -253,6 +313,7 @@ def answer_question(
     filters: dict | None = None,
     user_id: str | None = None,
     conversation_id: str | None = None,
+    web_search: bool = False,
 ) -> AnswerResult:
     """Non-streaming convenience wrapper returning ``stream_answer``'s ``done.result``."""
     result: AnswerResult | None = None
@@ -262,6 +323,7 @@ def answer_question(
         filters=filters,
         user_id=user_id,
         conversation_id=conversation_id,
+        web_search=web_search,
     ):
         if event.get("type") == "done":
             result = event.get("result")

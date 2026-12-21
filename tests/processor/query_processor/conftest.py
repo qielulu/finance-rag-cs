@@ -17,12 +17,17 @@ from processor.query_processor.nodes import (
     d_rerank,
     e_judge,
     f_generate,
+    h_weather,
+    i_general,
+    j_web_search,
 )
 
 from .helpers import (
     DENSE,
     SPARSE,
     DISCLAIMER,
+    GENERAL_REMINDER,
+    WEATHER_DISCLAIMER,
     FakeChunks,
     FakeDocuments,
     FakeMilvus,
@@ -56,6 +61,15 @@ _SETTING_DEFAULTS = {
     "REFUSAL_NO_EVIDENCE_TEXT": "",
     "OUT_OF_SCOPE_TEXT": "",
     "SMALL_TALK_TEXT": "",
+    # v1.5
+    "GENERAL_REMINDER_TEXT": GENERAL_REMINDER,
+    "MCP_DASHSCOPE_BASE_URL": "",
+    "WEB_SEARCH_TIMEOUT_SECONDS": 8,
+    "WEB_SEARCH_TOP_N": 5,
+    "WEB_SEARCH_CATEGORY": "",
+    "WEATHER_TIMEOUT_SECONDS": 6,
+    "WEATHER_USER_AGENT": "finance-rag-cs-weather/1.0",
+    "QWEN_API_KEY": "",
 }
 
 
@@ -165,6 +179,60 @@ class MockEnv:
         self.stream_exc = None
         self.stream_fail_at = None
         self.stream_calls: list[dict] = []
+        # v1.5: weather tool + web search fakes
+        self.weather_result = {
+            "status": "ok",
+            "answer": (
+                "深圳市宝安区 2026-12-22（周二）：阴，气温 10～19℃，降水概率 4%。\n"
+                "注：区级以所在城市预报为参考（当前展示深圳市预报）。\n数据来源：Open-Meteo\n\n"
+                f"{WEATHER_DISCLAIMER}"
+            ),
+            "location": {
+                "status": "ok",
+                "city": "深圳市",
+                "district": "宝安区",
+                "province": "广东省",
+                "district_level": True,
+            },
+            "days": [{"date": "2026-12-22", "weekday": "周二", "offset": 1, "description": "阴"}],
+            "provider": "open-meteo",
+            "citations": [
+                {
+                    "index": 1,
+                    "source": "weather",
+                    "provider": "open-meteo",
+                    "title": "深圳市 2026-12-22 天气预报",
+                    "url": "https://open-meteo.com/",
+                    "snippet": "2026-12-22（周二）阴，10～19℃，降水概率 4%",
+                }
+            ],
+            "answer_source": "weather",
+            "refused": False,
+            "refusal_type": None,
+            "error": None,
+        }
+        self.weather_exc = None
+        self.weather_calls: list[str] = []
+        self.web_results = [
+            {
+                "index": 1,
+                "source": "web",
+                "title": "易方达基金管理有限公司",
+                "url": "https://www.efunds.com.cn/",
+                "snippet": "易方达基金管理有限公司官方网站，提供基金产品信息。",
+                "hostname": "www.efunds.com.cn",
+            },
+            {
+                "index": 2,
+                "source": "web",
+                "title": "易方达基金 - 联系我们",
+                "url": "https://www.efunds.com.cn/contact/",
+                "snippet": "客服电话 400-881-8088。",
+                "hostname": "www.efunds.com.cn",
+            },
+        ]
+        self.web_search_exc = None
+        self.web_search_calls: list[dict] = []
 
     def intent_json(self, **kwargs):
         self.intent_calls.append(kwargs)
@@ -211,6 +279,20 @@ class MockEnv:
 
         return _gen()
 
+    def weather_fn(self, text):
+        self.weather_calls.append(text)
+        if self.weather_exc is not None:
+            raise self.weather_exc
+        return self.weather_result
+
+    def web_search_fn(self, query, top_n=None, category=None, timeout=None):
+        self.web_search_calls.append(
+            {"query": query, "top_n": top_n, "category": category, "timeout": timeout}
+        )
+        if self.web_search_exc is not None:
+            raise self.web_search_exc
+        return [dict(r) for r in self.web_results]
+
 
 @pytest.fixture
 def env(monkeypatch, sample_chunks):
@@ -228,4 +310,9 @@ def env(monkeypatch, sample_chunks):
     monkeypatch.setattr(d_rerank, "rerank", e.rerank)
     monkeypatch.setattr(e_judge, "chat_json", e.judge_json)
     monkeypatch.setattr(f_generate, "stream_chat", e.stream_chat)
+    # v1.5 nodes
+    monkeypatch.setattr(h_weather, "get_weather_answer", e.weather_fn)
+    monkeypatch.setattr(i_general, "stream_chat", e.stream_chat)
+    monkeypatch.setattr(i_general, "web_search", e.web_search_fn)
+    monkeypatch.setattr(j_web_search, "web_search", e.web_search_fn)
     return e
