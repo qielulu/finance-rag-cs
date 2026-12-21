@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FinRAG CS · 智能客服</title>
+  <title>易方达基金智能客服</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/common/base.css">
   <link rel="stylesheet" href="/static/app.css">
@@ -15,8 +15,8 @@
               aria-label="打开会话列表" aria-controls="sidebar" aria-expanded="false">
         <span aria-hidden="true">☰</span>
       </button>
-      <span class="brand-mark" aria-hidden="true">FR</span>
-      <a class="brand-name" href="/">FinRAG CS · 智能客服</a>
+      <span class="brand-mark" aria-hidden="true">易</span>
+      <a class="brand-name" href="/">易方达基金智能客服</a>
       <span class="topbar-divider" aria-hidden="true"></span>
       <span class="current-section">智能问答</span>
     </div>
@@ -70,28 +70,28 @@
 
       <section class="messages" id="messages" aria-label="对话消息" aria-live="polite">
         <div class="empty-state" id="empty-state">
-          <div class="empty-icon" aria-hidden="true">FR</div>
-          <h1>您好，我是金融产品智能客服</h1>
+          <div class="empty-icon" aria-hidden="true">易</div>
+          <h1>您好，我是易方达基金智能客服</h1>
           <p>
-            我可以基于知识库为您查询银行理财与公募基金产品的费率、风险等级、投资范围、申赎规则等信息，
+            我可以基于知识库为您查询易方达基金产品的费率、风险等级、投资范围、申赎规则等信息，
             所有回答均附来源与免责声明。
           </p>
           <div class="example-grid" aria-label="示例问题">
             <button class="example-question" type="button"
-                    data-question="天弘余额宝货币市场基金的管理费和托管费是多少？">
-              天弘余额宝货币市场基金的管理费和托管费是多少？
+                    data-question="易方达货币A的基金代码、管理费和托管费分别是多少？">
+              易方达货币A的基金代码、管理费和托管费分别是多少？
             </button>
             <button class="example-question" type="button"
-                    data-question="易方达蓝筹精选混合型证券投资基金的申购费和赎回费是多少？">
-              易方达蓝筹精选混合型证券投资基金的申购费和赎回费是多少？
+                    data-question="易方达蓝筹精选混合A的申购费和赎回费规则是怎样的？">
+              易方达蓝筹精选混合A的申购费和赎回费规则是怎样的？
             </button>
             <button class="example-question" type="button"
-                    data-question="建信理财嘉鑫(稳利)固收类封闭式产品2026年第722期的风险等级和投资范围是什么？">
-              建信理财嘉鑫(稳利)固收类封闭式产品2026年第722期的风险等级和投资范围是什么？
+                    data-question="易方达中国互联网50ETF的风险等级和投资范围是什么？">
+              易方达中国互联网50ETF的风险等级和投资范围是什么？
             </button>
             <button class="example-question" type="button"
-                    data-question="华夏上证科创板50成份交易型开放式指数基金的运作费率和风险等级是多少？">
-              华夏上证科创板50成份交易型开放式指数基金的运作费率和风险等级是多少？
+                    data-question="易方达基金智能客服目前收录了哪些产品，可以咨询哪些问题？">
+              易方达基金智能客服目前收录了哪些产品，可以咨询哪些问题？
             </button>
           </div>
         </div>
@@ -108,6 +108,9 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+  <script src="/static/sse.js"></script>
+  <script src="/static/retrieval-state.js"></script>
+  <script src="/static/confirm-popover.js"></script>
   <script src="/static/markdown.js"></script>
   <script src="/static/app.js"></script>
 </body>

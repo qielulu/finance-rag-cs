@@ -251,6 +251,56 @@ textarea {
   background: var(--color-danger-soft);
 }
 
+.conversation-confirm {
+  position: fixed;
+  z-index: 70;
+  width: min(232px, calc(100vw - 16px));
+  padding: 11px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-pop);
+}
+
+.conversation-confirm-text {
+  margin: 0 0 9px;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.conversation-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.conversation-confirm-actions button {
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  background: var(--color-surface);
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+
+.conversation-confirm-cancel:hover {
+  background: #f8fafc;
+}
+
+.conversation-confirm-actions .conversation-confirm-delete {
+  border-color: #f5c2c2;
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+  font-weight: 700;
+}
+
+.conversation-confirm-actions button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
 .conversation-empty {
   padding: 20px 8px;
   color: var(--color-text-muted);

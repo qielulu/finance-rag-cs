@@ -1,4 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="15" fill="#1d4ed8"/>
-  <path d="M18 16h30v8H27v8h17v8H27v10h-9V16z" fill="#fff"/>
+  <text x="32" y="43" text-anchor="middle" fill="#fff"
+        font-family="Microsoft YaHei, PingFang SC, sans-serif"
+        font-size="34" font-weight="700">易</text>
 </svg>
