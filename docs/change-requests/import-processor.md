@@ -28,5 +28,5 @@
 
 1. **Milvus 可见性**：真实联调发现 Milvus 默认最终一致性会让刚插入/刚删除的实体在立即查询时不可见。`f_index` 在 `insert` 后与 `delete`（含旧版本清理、失败清理、`delete_document`）后调用 `client.flush(collection)`，flush 失败只记 warning 不影响导入结果。未改动 `utils/milvus_utils.py`（`pymilvus.MilvusClient.flush` 直接可用）。下游 `query_processor` 导入完成后可立即检索到数据。
 2. **顺序编排**：`graph.py` 采用等价的顺序 runner（`PIPELINE` 元组 + `run_pipeline`），未使用 LangGraph `StateGraph`；PRD §3 允许“或等价 runner，保持节点可单测”，每个节点签名为 `node(state, progress_cb=None) -> partial_update`。
-3. **`.doc` 原生支持**：因 `MINERU_API_TOKEN` 仍为占位符，未能完成真实 `.doc` / PDF 的 MinerU 解析实测（详见 `docs/reports/import-processor.md` §4.5）；客户端已按 PRD 实现 `failed + err_msg` 关键词映射 `MINERU_UNSUPPORTED_FORMAT`，并有离线单测覆盖。
+3. **`.doc` 原生支持（已实测）**：`.env` 与主仓库同步后，真实 MinerU API v4 已成功解析 PDF 与 `.doc` 样本（PDF：12 chunks / 6 张图片；`.doc`：5 chunks，MinerU 接受并原生解析 `.doc`，未返回 `failed`，故未触发 `MINERU_UNSUPPORTED_FORMAT`，该映射仍由离线单测覆盖）。详见 `docs/reports/import-processor.md` §4.5。
 4. **新增依赖**：无（仅使用 `requests`、`langfuse`、`pymongo`、`pymilvus` 等 `pyproject.toml` 既有依赖）。
