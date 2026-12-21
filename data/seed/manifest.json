@@ -1,42 +1,42 @@
 {
   "generated_at": "2026-12-21",
-  "notes": "种子语料：19 份公开公告/银行理财 PDF（7 只公募基金 + 2 只银行理财产品）+ 4 份由天弘余额宝产品资料概要 PDF 原文派生的 DOCX/DOC/MD/TXT 格式样本。所有 source_url 均为抓取时实际下载地址；公开公告版权归原披露方，仅用于本地 RAG demo 测试。",
+  "notes": "种子语料 v2（方向 C · 易方达单公司产品客服）：8 只易方达基金产品、20 份公开公告 PDF（8 份最新产品资料概要更新、8 份 2026年第3季度报告、4 份更新招募说明书）+ 1 份知识库自建《产品目录与能力说明》Markdown，共 21 份。source_url 为实际下载地址（东方财富公告附件）；公开公告版权归原披露方，仅用于本地 RAG demo 测试。risk_level 为知识库标注口径（R1–R5，参考产品类型），非官方评级原文。",
   "items": [
     {
-      "file": "天弘余额宝货币市场基金-基金产品资料概要(更新)-20260626.pdf",
-      "title": "天弘余额宝货币市场基金基金产品资料概要（更新）",
-      "product_name": "天弘余额宝货币市场基金",
+      "file": "易方达货币A-基金产品资料概要更新-20261118.pdf",
+      "title": "易方达货币市场基金（易方达货币A）基金产品资料概要更新",
+      "product_name": "易方达货币市场基金",
       "product_type": "现金管理类",
       "risk_level": "R1",
       "source_type": "fund_summary",
-      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202606261823874689_1.pdf",
+      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202611181831804867_1.pdf",
       "fetched_at": "2026-12-21",
-      "notes": "基金代码000198；货币市场基金；基金管理人天弘基金；PDF来自东方财富公告附件"
+      "notes": "基金代码110006；货币市场基金（A类份额）；公开公告PDF；3页"
     },
     {
-      "file": "天弘余额宝货币市场基金-招募说明书(更新)-20261021.pdf",
-      "title": "天弘余额宝货币市场基金招募说明书（更新）",
-      "product_name": "天弘余额宝货币市场基金",
-      "product_type": "现金管理类",
-      "risk_level": "R1",
-      "source_type": "fund_prospectus",
-      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202610211830735230_1.pdf",
-      "fetched_at": "2026-12-21",
-      "notes": "基金代码000198；长文档样本（127页）；基金管理人天弘基金"
-    },
-    {
-      "file": "天弘余额宝货币市场基金-2026年第3季度报告.pdf",
-      "title": "天弘余额宝货币市场基金2026年第3季度报告",
-      "product_name": "天弘余额宝货币市场基金",
+      "file": "易方达货币市场基金-2026年第3季度报告.pdf",
+      "title": "易方达货币市场基金2026年第3季度报告",
+      "product_name": "易方达货币市场基金",
       "product_type": "现金管理类",
       "risk_level": "R1",
       "source_type": "periodic_report",
-      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202610271830984048_1.pdf",
+      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202610261830944851_1.pdf",
       "fetched_at": "2026-12-21",
-      "notes": "基金代码000198；2026年第3季度报告"
+      "notes": "基金代码110006；2026年第3季度报告；17页"
     },
     {
-      "file": "易方达纯债债券型证券投资基金(易方达纯债债券A)-基金产品资料概要更新-20261130.pdf",
+      "file": "易方达货币市场基金-更新的招募说明书-20260626.pdf",
+      "title": "易方达货币市场基金更新的招募说明书",
+      "product_name": "易方达货币市场基金",
+      "product_type": "现金管理类",
+      "risk_level": "R1",
+      "source_type": "fund_prospectus",
+      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202606251823859049_1.pdf",
+      "fetched_at": "2026-12-21",
+      "notes": "基金代码110006；长文档样本（105页）；2026-06更新"
+    },
+    {
+      "file": "易方达纯债债券A-基金产品资料概要更新-20261130.pdf",
       "title": "易方达纯债债券型证券投资基金（易方达纯债债券A）基金产品资料概要更新",
       "product_name": "易方达纯债债券型证券投资基金",
       "product_type": "固收类",
@@ -44,7 +44,7 @@
       "source_type": "fund_summary",
       "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202611301832170058_1.pdf",
       "fetched_at": "2026-12-21",
-      "notes": "基金代码110037；债券型基金；A类份额"
+      "notes": "基金代码110037；债券型基金（A类份额）；4页"
     },
     {
       "file": "易方达纯债债券型证券投资基金-2026年第3季度报告.pdf",
@@ -55,10 +55,21 @@
       "source_type": "periodic_report",
       "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202610271830958520_1.pdf",
       "fetched_at": "2026-12-21",
-      "notes": "基金代码110037；2026年第3季度报告"
+      "notes": "基金代码110037；2026年第3季度报告；14页"
     },
     {
-      "file": "易方达增强回报债券型证券投资基金(易方达增强回报债券A)-基金产品资料概要更新-20261130.pdf",
+      "file": "易方达纯债债券型证券投资基金-更新的招募说明书-20261130.pdf",
+      "title": "易方达纯债债券型证券投资基金更新的招募说明书",
+      "product_name": "易方达纯债债券型证券投资基金",
+      "product_type": "固收类",
+      "risk_level": "R2",
+      "source_type": "fund_prospectus",
+      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202611301832169911_1.pdf",
+      "fetched_at": "2026-12-21",
+      "notes": "基金代码110037；长文档样本（120页）；2026-11-30更新"
+    },
+    {
+      "file": "易方达增强回报债券A-基金产品资料概要更新-20261130.pdf",
       "title": "易方达增强回报债券型证券投资基金（易方达增强回报债券A）基金产品资料概要更新",
       "product_name": "易方达增强回报债券型证券投资基金",
       "product_type": "固收类",
@@ -66,7 +77,7 @@
       "source_type": "fund_summary",
       "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202611301832170034_1.pdf",
       "fetched_at": "2026-12-21",
-      "notes": "基金代码110017；债券型基金（混合一级）；A类份额"
+      "notes": "基金代码110017；债券型基金（A类份额）；4页"
     },
     {
       "file": "易方达增强回报债券型证券投资基金-2026年第3季度报告.pdf",
@@ -77,10 +88,32 @@
       "source_type": "periodic_report",
       "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202610271830959291_1.pdf",
       "fetched_at": "2026-12-21",
-      "notes": "基金代码110017；2026年第3季度报告"
+      "notes": "基金代码110017；2026年第3季度报告；17页"
     },
     {
-      "file": "易方达蓝筹精选混合型证券投资基金(易方达蓝筹精选混合A)-基金产品资料概要更新-20261130.pdf",
+      "file": "易方达安心回报债券A-基金产品资料概要更新-20261130.pdf",
+      "title": "易方达安心回报债券型证券投资基金（易方达安心回报债券A）基金产品资料概要更新",
+      "product_name": "易方达安心回报债券型证券投资基金",
+      "product_type": "固收类",
+      "risk_level": "R3",
+      "source_type": "fund_summary",
+      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202611301832170049_1.pdf",
+      "fetched_at": "2026-12-21",
+      "notes": "基金代码110027；债券型基金（A类份额）；4页"
+    },
+    {
+      "file": "易方达安心回报债券型证券投资基金-2026年第3季度报告.pdf",
+      "title": "易方达安心回报债券型证券投资基金2026年第3季度报告",
+      "product_name": "易方达安心回报债券型证券投资基金",
+      "product_type": "固收类",
+      "risk_level": "R3",
+      "source_type": "periodic_report",
+      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202610271830959179_1.pdf",
+      "fetched_at": "2026-12-21",
+      "notes": "基金代码110027；2026年第3季度报告；18页"
+    },
+    {
+      "file": "易方达蓝筹精选混合A-基金产品资料概要更新-20261130.pdf",
       "title": "易方达蓝筹精选混合型证券投资基金（易方达蓝筹精选混合A）基金产品资料概要更新",
       "product_name": "易方达蓝筹精选混合型证券投资基金",
       "product_type": "混合类",
@@ -88,18 +121,7 @@
       "source_type": "fund_summary",
       "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202611301832169725_1.pdf",
       "fetched_at": "2026-12-21",
-      "notes": "基金代码005827；混合型基金；A类份额"
-    },
-    {
-      "file": "易方达蓝筹精选混合型证券投资基金-更新的招募说明书-20261130.pdf",
-      "title": "易方达蓝筹精选混合型证券投资基金更新的招募说明书",
-      "product_name": "易方达蓝筹精选混合型证券投资基金",
-      "product_type": "混合类",
-      "risk_level": "R4",
-      "source_type": "fund_prospectus",
-      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202611301832169867_1.pdf",
-      "fetched_at": "2026-12-21",
-      "notes": "基金代码005827；长文档样本（120页）"
+      "notes": "基金代码005827；混合型基金（A类份额）；5页"
     },
     {
       "file": "易方达蓝筹精选混合型证券投资基金-2026年第3季度报告.pdf",
@@ -110,150 +132,106 @@
       "source_type": "periodic_report",
       "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202610271830959239_1.pdf",
       "fetched_at": "2026-12-21",
-      "notes": "基金代码005827；2026年第3季度报告"
+      "notes": "基金代码005827；2026年第3季度报告；13页"
     },
     {
-      "file": "兴全合润混合型证券投资基金(A类份额)-基金产品资料概要更新-20260612.pdf",
-      "title": "兴全合润混合型证券投资基金（A类份额）基金产品资料概要更新",
-      "product_name": "兴全合润混合型证券投资基金",
+      "file": "易方达蓝筹精选混合型证券投资基金-更新的招募说明书-20261130.pdf",
+      "title": "易方达蓝筹精选混合型证券投资基金更新的招募说明书",
+      "product_name": "易方达蓝筹精选混合型证券投资基金",
       "product_type": "混合类",
-      "risk_level": "R4",
-      "source_type": "fund_summary",
-      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202606111823459570_1.pdf",
-      "fetched_at": "2026-12-21",
-      "notes": "基金代码163406；混合型基金；A类份额"
-    },
-    {
-      "file": "兴全合润混合型证券投资基金-2026年第3季度报告.pdf",
-      "title": "兴全合润混合型证券投资基金2026年第3季度报告",
-      "product_name": "兴全合润混合型证券投资基金",
-      "product_type": "混合类",
-      "risk_level": "R4",
-      "source_type": "periodic_report",
-      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202610261830949275_1.pdf",
-      "fetched_at": "2026-12-21",
-      "notes": "基金代码163406；2026年第3季度报告"
-    },
-    {
-      "file": "招商中证白酒指数证券投资基金(A类份额)-基金产品资料概要更新-20260526.pdf",
-      "title": "招商中证白酒指数证券投资基金（A类份额）基金产品资料概要更新",
-      "product_name": "招商中证白酒指数证券投资基金",
-      "product_type": "权益类",
-      "risk_level": "R4",
-      "source_type": "fund_summary",
-      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202605251822859500_1.pdf",
-      "fetched_at": "2026-12-21",
-      "notes": "基金代码161725；股票指数型基金；A类份额"
-    },
-    {
-      "file": "招商中证白酒指数证券投资基金-更新的招募说明书-20261130.pdf",
-      "title": "招商中证白酒指数证券投资基金更新的招募说明书（二零二六年第二号）",
-      "product_name": "招商中证白酒指数证券投资基金",
-      "product_type": "权益类",
       "risk_level": "R4",
       "source_type": "fund_prospectus",
-      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202611291832156581_1.pdf",
+      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202611301832169867_1.pdf",
       "fetched_at": "2026-12-21",
-      "notes": "基金代码161725；长文档样本（120页）"
+      "notes": "基金代码005827；长文档样本（120页）；2026-11-30更新"
     },
     {
-      "file": "招商中证白酒指数证券投资基金-2026年第3季度报告.pdf",
-      "title": "招商中证白酒指数证券投资基金2026年第3季度报告",
-      "product_name": "招商中证白酒指数证券投资基金",
+      "file": "易方达消费行业股票A-基金产品资料概要更新-20261130.pdf",
+      "title": "易方达消费行业股票型证券投资基金（易方达消费行业股票A）基金产品资料概要更新",
+      "product_name": "易方达消费行业股票型证券投资基金",
+      "product_type": "权益类",
+      "risk_level": "R4",
+      "source_type": "fund_summary",
+      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202611301832170042_1.pdf",
+      "fetched_at": "2026-12-21",
+      "notes": "基金代码110022；股票型基金（A类份额）；4页"
+    },
+    {
+      "file": "易方达消费行业股票型证券投资基金-2026年第3季度报告.pdf",
+      "title": "易方达消费行业股票型证券投资基金2026年第3季度报告",
+      "product_name": "易方达消费行业股票型证券投资基金",
       "product_type": "权益类",
       "risk_level": "R4",
       "source_type": "periodic_report",
-      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202610261830939447_1.pdf",
+      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202610271830958697_1.pdf",
       "fetched_at": "2026-12-21",
-      "notes": "基金代码161725；2026年第3季度报告"
+      "notes": "基金代码110022；2026年第3季度报告；12页"
     },
     {
-      "file": "华夏上证科创板50成份交易型开放式指数证券投资基金-基金产品资料概要更新-20260529.pdf",
-      "title": "华夏上证科创板50成份交易型开放式指数证券投资基金基金产品资料概要更新",
-      "product_name": "华夏上证科创板50成份交易型开放式指数证券投资基金",
+      "file": "易方达沪深300ETF联接A-基金产品资料概要更新-20261130.pdf",
+      "title": "易方达沪深300交易型开放式指数发起式证券投资基金联接基金（易方达沪深300ETF联接A）基金产品资料概要更新",
+      "product_name": "易方达沪深300交易型开放式指数发起式证券投资基金联接基金",
+      "product_type": "权益类",
+      "risk_level": "R4",
+      "source_type": "fund_summary",
+      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202611301832170039_1.pdf",
+      "fetched_at": "2026-12-21",
+      "notes": "基金代码110020；ETF联接基金（A类份额）；4页"
+    },
+    {
+      "file": "易方达沪深300ETF联接基金-2026年第3季度报告.pdf",
+      "title": "易方达沪深300交易型开放式指数发起式证券投资基金联接基金2026年第3季度报告",
+      "product_name": "易方达沪深300交易型开放式指数发起式证券投资基金联接基金",
+      "product_type": "权益类",
+      "risk_level": "R4",
+      "source_type": "periodic_report",
+      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202610271830959092_1.pdf",
+      "fetched_at": "2026-12-21",
+      "notes": "基金代码110020；2026年第3季度报告；19页"
+    },
+    {
+      "file": "易方达中国互联网50ETF-基金产品资料概要更新-20261118.pdf",
+      "title": "易方达中证海外中国互联网50交易型开放式指数证券投资基金基金产品资料概要更新",
+      "product_name": "易方达中证海外中国互联网50交易型开放式指数证券投资基金",
       "product_type": "权益类",
       "risk_level": "R5",
       "source_type": "fund_summary",
-      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202605281822952542_1.pdf",
+      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202611171831794218_1.pdf",
       "fetched_at": "2026-12-21",
-      "notes": "基金代码588000；科创板ETF；高风险等级R5"
+      "notes": "基金代码513050；QDII股票指数ETF；4页"
     },
     {
-      "file": "华夏上证科创板50成份交易型开放式指数证券投资基金-2026年第3季度报告.pdf",
-      "title": "华夏上证科创板50成份交易型开放式指数证券投资基金2026年第3季度报告",
-      "product_name": "华夏上证科创板50成份交易型开放式指数证券投资基金",
+      "file": "易方达中国互联网50ETF-2026年第3季度报告.pdf",
+      "title": "易方达中证海外中国互联网50交易型开放式指数证券投资基金2026年第3季度报告",
+      "product_name": "易方达中证海外中国互联网50交易型开放式指数证券投资基金",
       "product_type": "权益类",
       "risk_level": "R5",
       "source_type": "periodic_report",
-      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202610261830938409_1.pdf",
+      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202610261830944889_1.pdf",
       "fetched_at": "2026-12-21",
-      "notes": "基金代码588000；2026年第3季度报告"
+      "notes": "基金代码513050；2026年第3季度报告；16页"
     },
     {
-      "file": "建信理财嘉鑫(稳利)固收类封闭式产品2026年第722期-风险揭示书和说明书.pdf",
-      "title": "建信理财嘉鑫（稳利）固收类封闭式产品2026年第722期风险揭示书和说明书",
-      "product_name": "建信理财嘉鑫（稳利）固收类封闭式产品2026年第722期",
-      "product_type": "固收类",
-      "risk_level": "R2",
-      "source_type": "wealth_manual",
-      "source_url": "https://finance1.ccb.com/chn/attachDir/2026/09/2026090316562798953.pdf",
+      "file": "易方达中国互联网50ETF-更新的招募说明书-20261210.pdf",
+      "title": "易方达中证海外中国互联网50交易型开放式指数证券投资基金更新的招募说明书",
+      "product_name": "易方达中证海外中国互联网50交易型开放式指数证券投资基金",
+      "product_type": "权益类",
+      "risk_level": "R5",
+      "source_type": "fund_prospectus",
+      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202612091832532754_1.pdf",
       "fetched_at": "2026-12-21",
-      "notes": "银行理财；管理人建信理财；含风险揭示书+产品说明书；风险评级R2中低风险；20页"
+      "notes": "基金代码513050；长文档样本（127页）；2026-12-10更新"
     },
     {
-      "file": "浦银理财多季鑫封闭式117号理财产品说明书.pdf",
-      "title": "浦银理财多季鑫封闭式117号理财产品说明书",
-      "product_name": "浦银理财多季鑫封闭式117号理财产品",
-      "product_type": "固收类",
-      "risk_level": "R2",
-      "source_type": "wealth_manual",
-      "source_url": "https://finance1.ccb.com/chn/attachDir/2026/02/2026021017105498893.pdf",
+      "file": "易方达基金智能客服-产品目录与能力说明.md",
+      "title": "易方达基金智能客服产品目录与能力说明",
+      "product_name": "易方达基金产品目录",
+      "product_type": "其他",
+      "risk_level": "未知",
+      "source_type": "other",
+      "source_url": "",
       "fetched_at": "2026-12-21",
-      "notes": "银行理财；管理人浦银理财；代销建行；产品风险等级R2；36页"
-    },
-    {
-      "file": "天弘余额宝货币市场基金-基金产品资料概要(更新)-20260626.md",
-      "title": "天弘余额宝货币市场基金基金产品资料概要（更新）",
-      "product_name": "天弘余额宝货币市场基金",
-      "product_type": "现金管理类",
-      "risk_level": "R1",
-      "source_type": "fund_summary",
-      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202606261823874689_1.pdf",
-      "fetched_at": "2026-12-21",
-      "notes": "由公开公告 PDF 原文提取整理为 Markdown，用于 MD 格式覆盖测试（非官方发布格式）；原文同 PDF 条目"
-    },
-    {
-      "file": "天弘余额宝货币市场基金-基金产品资料概要(更新)-20260626.txt",
-      "title": "天弘余额宝货币市场基金基金产品资料概要（更新）",
-      "product_name": "天弘余额宝货币市场基金",
-      "product_type": "现金管理类",
-      "risk_level": "R1",
-      "source_type": "fund_summary",
-      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202606261823874689_1.pdf",
-      "fetched_at": "2026-12-21",
-      "notes": "由公开公告 PDF 原文提取整理为 TXT，用于 TXT 格式覆盖测试（非官方发布格式）；原文同 PDF 条目"
-    },
-    {
-      "file": "天弘余额宝货币市场基金-基金产品资料概要(更新)-20260626.docx",
-      "title": "天弘余额宝货币市场基金基金产品资料概要（更新）",
-      "product_name": "天弘余额宝货币市场基金",
-      "product_type": "现金管理类",
-      "risk_level": "R1",
-      "source_type": "fund_summary",
-      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202606261823874689_1.pdf",
-      "fetched_at": "2026-12-21",
-      "notes": "由公开公告 PDF 原文整理为 DOCX（Word 转换），用于 DOCX 格式覆盖测试（非官方发布格式）；原文同 PDF 条目"
-    },
-    {
-      "file": "天弘余额宝货币市场基金-基金产品资料概要(更新)-20260626.doc",
-      "title": "天弘余额宝货币市场基金基金产品资料概要（更新）",
-      "product_name": "天弘余额宝货币市场基金",
-      "product_type": "现金管理类",
-      "risk_level": "R1",
-      "source_type": "fund_summary",
-      "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202606261823874689_1.pdf",
-      "fetched_at": "2026-12-21",
-      "notes": "由公开公告 PDF 原文整理为 DOC（Word 97-2003），用于 DOC 格式覆盖测试（非官方发布格式）；原文同 PDF 条目"
+      "notes": "知识库自建目录文档（非官方公告原文），据8只产品的公开资料概要整理；用于回答『有哪些产品/能问什么』；不写密钥与费率数字"
     }
   ]
 }
