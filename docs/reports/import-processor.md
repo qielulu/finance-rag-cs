@@ -251,3 +251,54 @@ $ uv run pytest tests/processor/import_processor -m integration -s -k "pdf or do
   - 元数据枚举：`product_type ∈ {现金管理类,固收类,混合类,权益类,其他}`、`risk_level ∈ {R1..R5,未知}`、`source_type ∈ {fund_prospectus,fund_summary,fund_contract,periodic_report,wealth_manual,risk_disclosure,other}`。
 - **联调前置**：VM `192.168.10.50` 上 Mongo/MinIO/Milvus 可达（已实测）；本机 BGE-M3 路径与 CUDA 可用（已实测）；DashScope `OPENAI_API_KEY` 可用（已实测元数据抽取 200 OK）；`MINERU_API_TOKEN` 已在主仓库 `.env` 修复并同步到工作树（PDF/`.doc`/`.docx`/`.md`/`.txt` 全链路已实测）；Langfuse trace 需用户补三项 key（当前缺省时 `trace_id=None`，不影响导入）。
 - **mock 提示**：离线测试通过 monkeypatch 模块属性进行——`mineru_client.requests.{post,put,get}` + `_clock`/`_sleep`；`minio_utils.{get_bytes,put_bytes,delete_prefix,normalized_md_key}`；`llm_utils.chat_json`；`embedding_utils.embed_documents`；`milvus_utils.{ensure_chunks_collection,get_milvus_client}`；`mongo_utils.get_collection`；`observability._get_langfuse_class`，可参考 `tests/processor/import_processor/`。
+
+---
+
+## RW-002（v2）RESOLVED: 改动文件 + 受影响文档 6 键元数据输出
+
+> 返工单：`docs/rework/import-processor.md`（RW-002 v2，方向 C · 易方达单公司新语料 21 份；旧 23 份语料条目作废）。
+> 已执行 `git fetch origin && git merge origin/main`（合入 `6d8e143 docs: phase2 merges, langfuse trace evidence, E Fund reset/reimport, RW-002 v2`），在 `feat/import-processor` 分支修复；未改动 `contracts/`、`config/`、`utils/`、`web/`、`pyproject.toml`、`.env`、`data/seed/`。
+
+### 改动文件
+
+| 文件 | 改动 |
+|---|---|
+| `processor/import_processor/nodes/c_metadata.py` | ① `product_name`：规则抽到基金全称（`…基金`）时不被 LLM 返回的份额简称/短名覆盖；`normalize_name_spaces` 去除 MinerU 在中文名/数字间的空格；`extend_product_name_from_body` 修复被 MinerU 折行截断的 H1（如 `…证券投资基金联` + 正文 `接基金`）；标题合并分段 H1（`# …基金产品资料` + `# 概要更新`）、按全称修复截断标题、在 H1 仅含基金名时从文件名补齐文档类型后缀；LLM 只给缩写标题时保留更完整规则标题。② `risk_level`：自指风险措辞严格正则（不从「托管业务高风险环节」等 boilerplate 触发）；`R5` 仅在产品身份（标题/产品名/H1/文件名/`基金简称`·`基金名称`字段）含 科创板/创业板/北交所/QDII/海外/杠杆/商品 时给出，正文投资范围泛化词不再触发；固收类 R3 = 身份含增强/转债/二级债/一级债，或正文显示可投资可转换债券（二级债基，如易方达安心回报）；纯债/短债或正文明确「不参与可转换债券投资」→ R2；③ 自建目录/能力说明文档（文件名或 H1 含「产品目录」「能力说明」）走专用规则：`product_name=易方达基金产品目录`、`product_type=其他`、`risk_level=未知`、`source_type=other`、`effective_date=""`，跳过 LLM；④ `effective_date`：优先文档自身日期（正文 `报告送出日期/更新日期/公告日期/发布日期/送出日期/编制日期/生效日期`，其次文件名 `YYYYMMDD`/日期格式），支持中文数字日期（`二〇二六年十月二十七日`→`2026-10-27`）；仅找不到文档日期时回退 `基金合同生效日` 等并写 warning；未知输出 `""`。 |
+| `tests/processor/import_processor/conftest.py`（新增） | 离线单测自动隔离 Langfuse：monkeypatch `observability._get_langfuse_class` 为抛错桩，使 `trace_id=None` 断言不依赖 `.env` 是否配置真实 key（`-m integration` 用例不受影响；显式 fake SDK 用例自行覆盖）。 |
+| `tests/processor/import_processor/test_seed_rules.py` | `test_seed_corpus_present` 改为读取 manifest 实际条数与目录文件一致性（不硬编码 23/21）；`BODY_DEPENDENT` 覆盖目录 md 与正文依赖的易方达安心回报概要/季报；`test_rules_match_manifest_from_title_and_filename` 对剩余 18 份按 manifest 校验 4 字段；新增真实目录 md 的解码/清洗/规则/分块测试与目录专用规则测试；旧天弘 `.md/.txt` 用例改为「真实目录 md + 离线合成 GB18030 TXT 样本」。 |
+| `tests/processor/import_processor/test_metadata_node.py` | 适配新规则（文件名日期优先于 LLM 日期、`_date_basis/_catalog` 内部键）；新增 RW-002 v2 回归：份额简称不覆盖基金全称、截断 H1 修复、中文数字日期/文件名日期/合同生效日回退 warning/未知 `""`、纯债招募 boilerplate 不误判 R5、指数/股票季报投资范围泛化词不误判 R5、QDII/海外 R5、固收 R3/R2 判定、目录 md 跳过 LLM、标题优先规则等。 |
+| `docs/reports/import-processor.md` | 追加本节（RW-002 RESOLVED）。 |
+| `docs/change-requests/import-processor.md` | CR-1 / CR-2 状态更新为 contracts v1.3 已裁定（APPROVED）。 |
+
+**离线单测**：`uv run pytest tests/processor/import_processor -m "not integration"` → **252 passed, 5 deselected**（约 2.4s）。本模块 10 个失败已清零；`web/` 下 2 个品牌测试失败未触碰（属 Worker C/D）。
+
+### 受影响文档 6 键元数据输出
+
+核对方式（只读，未重导全库、未修改 Mongo/MinIO/Milvus）：对 12 份受影响文档读取 MinIO 已有 `markdown/{doc_id}/normalized.md`，执行完整 `metadata_node`（真实 DashScope LLM，仅将 `write_normalized_md` 桩为不写 MinIO）；另对 2 份尚未入库的资料概要用内存 MinerU 解析 + LLM 核对（不写库）。MinerU 临时目录已清理。
+
+| 受影响文件 | title | product_name | product_type | risk_level | effective_date | source_type |
+|---|---|---|---|---|---|---|
+| `易方达纯债债券A-基金产品资料概要更新-20261130.pdf` | 易方达纯债债券型证券投资基金（易方达纯债债券A）基金产品资料概要更新 | **易方达纯债债券型证券投资基金**（原误：易方达纯债债券A） | 固收类 | **R2** | 2026-11-30 | fund_summary |
+| `易方达蓝筹精选混合A-基金产品资料概要更新-20261130.pdf` | 易方达蓝筹精选混合型证券投资基金（易方达蓝筹精选混合A）基金产品资料概要更新 | **易方达蓝筹精选混合型证券投资基金**（原误：易方达蓝筹精选混合A） | 混合类 | R4 | 2026-11-30 | fund_summary |
+| `易方达沪深300ETF联接基金-2026年第3季度报告.pdf` | 易方达沪深300交易型开放式指数发起式证券投资基金联接基金2026年第3季度报告 | **易方达沪深300交易型开放式指数发起式证券投资基金联接基金**（原误：易方达沪深300ETF联接基金） | 权益类 | **R4**（原误：R5） | **2026-10-27**（原误：2013-03-06） | periodic_report |
+| `易方达安心回报债券A-基金产品资料概要更新-20261130.pdf` | 易方达安心回报债券型证券投资基金（易方达安心回报债券A）基金产品资料概要更新 | 易方达安心回报债券型证券投资基金 | 固收类 | **R3**（原误：R2） | 2026-11-30 | fund_summary |
+| `易方达纯债债券型证券投资基金-更新的招募说明书-20261130.pdf` | 易方达纯债债券型证券投资基金更新的招募说明书 | 易方达纯债债券型证券投资基金 | 固收类 | **R2**（原误：R5） | **2026-11-30**（原误：2012-05-03） | fund_prospectus |
+| `易方达消费行业股票型证券投资基金-2026年第3季度报告.pdf` | 易方达消费行业股票型证券投资基金2026年第3季度报告 | 易方达消费行业股票型证券投资基金 | 权益类 | **R4**（原误：R5） | **2026-10-27**（原误：2010-08-20） | periodic_report |
+| `易方达基金智能客服-产品目录与能力说明.md` | 易方达基金智能客服产品目录与能力说明 | **易方达基金产品目录**（原误：易方达基金智能客服） | **其他**（原误：现金管理类） | **未知**（原误：R1） | `""` | **other**（原误：fund_prospectus） |
+| `易方达中国互联网50ETF-2026年第3季度报告.pdf` | 易方达中证海外中国互联网50交易型开放式指数证券投资基金2026年第3季度报告 | 易方达中证海外中国互联网50交易型开放式指数证券投资基金 | 权益类 | R5 | **2026-10-27**（原误：2017-01-04） | periodic_report |
+| `易方达蓝筹精选混合型证券投资基金-2026年第3季度报告.pdf` | 易方达蓝筹精选混合型证券投资基金2026年第3季度报告 | 易方达蓝筹精选混合型证券投资基金 | 混合类 | R4 | **2026-10-27**（原误：2018-09-05） | periodic_report |
+| `易方达货币市场基金-更新的招募说明书-20260626.pdf` | 易方达货币市场基金更新的招募说明书 | 易方达货币市场基金 | 现金管理类 | R1 | **2026-06-26**（原误：2005-02-02） | fund_prospectus |
+| `易方达蓝筹精选混合型证券投资基金-更新的招募说明书-20261130.pdf` | 易方达蓝筹精选混合型证券投资基金更新的招募说明书 | 易方达蓝筹精选混合型证券投资基金 | 混合类 | R4 | **2026-11-30**（原误：2018-09-05） | fund_prospectus |
+| `易方达中国互联网50ETF-更新的招募说明书-20261210.pdf` | 易方达中证海外中国互联网50交易型开放式指数证券投资基金更新的招募说明书 | 易方达中证海外中国互联网50交易型开放式指数证券投资基金 | 权益类 | R5 | **2026-12-10**（原误：2017-01-04） | fund_prospectus |
+
+**其余 7 份已入库文档同步复核（规则层，与 manifest 一致，无变化）**：易方达货币A概要（现金管理类/R1/2026-11-18/fund_summary）、易方达货币季报（现金管理类/R1/2026-10-27/periodic_report）、易方达纯债季报（固收类/R2/2026-10-27/periodic_report）、易方达增强回报A概要（固收类/R3/2026-11-30/fund_summary）、易方达增强回报季报（固收类/R3/2026-10-27/periodic_report）、易方达安心回报季报（固收类/R3/2026-10-27/periodic_report，仍为 R3）、易方达中国互联网50ETF概要（权益类/R5/2026-11-18/fund_summary）。19/19 份已入库文档的 title、product_name、product_type、risk_level、source_type 与 manifest v2 全部一致，effective_date 与返工单期望一致（4 份季报 2026-10-27、4 份招募说明书 2026-06-26 / 2026-11-30 / 2026-11-30 / 2026-12-10、概要 2026-11-18 / 2026-11-30、目录 `""`）。
+
+**尚未入库的 2 份资料概要（额外核对，规则+LLM，非本次返工表项）**：
+
+| 文件 | title | product_name | product_type | risk_level | effective_date | source_type |
+|---|---|---|---|---|---|---|
+| `易方达消费行业股票A-基金产品资料概要更新-20261130.pdf` | 易方达消费行业股票型证券投资基金（易方达消费行业股票A）基金产品资料概要更新 | 易方达消费行业股票型证券投资基金 | 权益类 | R4 | 2026-11-30 | fund_summary |
+| `易方达沪深300ETF联接A-基金产品资料概要更新-20261130.pdf` | 易方达沪深300交易型开放式指数发起式证券投资基金联接基金（易方达沪深300ETF联接A）基金产品资料概要更新 | 易方达沪深300交易型开放式指数发起式证券投资基金联接基金 | 权益类 | R4 | 2026-11-30 | fund_summary |
+
+- 说明：`risk_level` 为规则保守推断（非文中直接 R 级），每份文档仍带 warning（如「风险等级未在文中明确标注为 R 级，按规则推断为 R4（依据：产品类型为权益类）」）；目录 md 无 warning。`effective_date` 均来自文档自身日期（报告送出日期中文数字 / 概要送出日期 / 招募说明书的文件名日期），无「回退基金合同生效日」warning。
+- **待 supervisor 在 `main` 重导受影响文档并复核**（本分支未重导、未写库；重导后 19 份文档 chunks 总数期望仍为 1252）。
