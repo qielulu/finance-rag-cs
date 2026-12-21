@@ -1,29 +1,30 @@
 # Worker C · 变更请求（CR）与契约说明
 
-> 分支：`feat/import-server`　｜　基线：`contracts/` v1.2　｜　最后更新：2026-12-21
+> 分支：`feat/import-server`　｜　基线：`contracts/` **v1.3**（Phase 1 CR 裁决后）　｜　最后更新：2026-12-21
 
 ## 状态总览
 
 - **无共享层 / 契约代码变更请求**：本任务未修改 `config/`、`utils/`、`web/common/`、`contracts/`、`pyproject.toml`、`.env`、`docs/prds/`、`data/seed/`，也不需要在共享层新增能力。
-- 下列为任务书 / 契约文字不一致处的实现口径说明，供 supervisor 评审确认；均**不阻塞**当前交付。
+- 3 条 CR 已由 Supervisor 在 `contracts/CHANGELOG.md` v1.3 裁决：**CR-001 APPROVED**，**CR-002 / CR-003 REJECTED**。本服务实现已与裁决后契约一致，仅按 CR-2（Worker A 提出、APPROVED）执行了返工 **RW-001**（`effective_date` 初始值 `""`，已 RESOLVED，验证见 `docs/reports/import-server.md` §9）。
 
-## CR-001（文档口径说明，非阻塞）：删除文档时 `originals/` 的清理归属
+## CR-001（删除文档时 `originals/` 清理归属）— **APPROVED（同 Worker A CR-1，v1.3）**
 
-- **不一致点**：
-  - `docs/prds/04-import-server-agent-prd.md` §5.3 写「删除时 MinIO 对象（`originals/{doc_id}/` 与 `markdown/{doc_id}/` 含图片）由 `delete_document(doc_id)`（适配层 → 工作流）负责，本服务不重复删」。
-  - `contracts/data-model.md` §5 写「`import_processor` 的 `delete_document(doc_id)` 负责清理 `chunks` + Milvus + MinIO `markdown/{doc_id}/`；`originals/{doc_id}/` 与 `documents`/`import_tasks` 由 import_server 删除（见 `api.md` 删除流程）」；`contracts/api.md` §2.1 同样明确 `delete_document` **不删** `originals/{doc_id}/`。
-- **当前实现**：按冻结契约 `contracts/data-model.md` §5 + `contracts/api.md` §2.1 执行：`DELETE /api/documents/{doc_id}` 先 `await asyncio.to_thread(adapter.delete_document, doc_id)`，成功后再调用 `minio_utils.delete_prefix(bucket, f"originals/{doc_id}/")`，最后删除 `documents` 与 `import_tasks`。若适配层抛异常则 500 且不删 Mongo 记录。
-- **请求**：后续修订 PRD 04 §5.3 文案，与 `contracts/data-model.md` / `contracts/api.md` 对齐（无需改代码；如 supervisor 决定改由工作流清理 `originals/`，请明确后我方可去掉本服务该行清理）。
+- **裁决内容**：`originals/{doc_id}/` 清理**主责在 import_server**（`DELETE /api/documents/{doc_id}` 在 `delete_document` 成功后调用 `delete_prefix(originals/{doc_id}/)`）；`import_processor.delete_document(doc_id)` 同时幂等清理该前缀作为防御性兜底；`documents` / `import_tasks` 仍由 import_server 删除。`contracts/api.md` §2.1 与 `contracts/data-model.md` §5 已更新为 v1.3 口径。
+- **当前实现**：与裁决完全一致，无需改代码。`DELETE` 仍为：`await asyncio.to_thread(adapter.delete_document, doc_id)` → `delete_prefix(originals/{doc_id}/)` → 删 `documents` + `import_tasks`；任一步骤异常返回 500 且不删 Mongo 记录。real 模式联调已验证删除后 Mongo `chunks`、MinIO `originals/`+`markdown/`、Milvus 可查询实体均清理。
 
-## CR-002（交互口径确认，非阻塞）：重新导入是否需要二次确认
+## CR-002（重新导入是否需要二次确认）— **REJECTED（v1.3）**
 
-- **不一致点**：`contracts/ui-spec.md` §3.4 写「重新导入 → 确认后 `POST /api/documents/{doc_id}/reimport`」；`docs/prds/04-import-server-agent-prd.md` §9.3 仅对删除要求 `confirm(...)`，重新导入描述为「POST 后加入进度区并刷新」。
-- **当前实现**：按任务书 PRD 04 §9.3：删除有二次确认（文案 `确定删除《文件名》？将同时清理其分块、图片与向量，且不可恢复。`）；重新导入直接 `POST` 后加入进度区并刷新文档列表，409/500 显示后端 `detail`。
-- **请求**：确认是否需要在重新导入前增加 `confirm`；若需要，我方按返工单补充一行确认弹窗即可。
+- **裁决内容**：按 PRD 04 §9.3，仅删除需要二次确认，重新导入直接 `POST`；`contracts/ui-spec.md` §3.4 已移除「确认后」措辞。
+- **当前实现**：已是此行为（删除二次确认，重导直接 POST 后加入进度区并刷新；409/500 显示 `detail`），无需改代码。
 
-## CR-003（实现口径说明，非阻塞）：上传 0 个文件时的错误文案
+## CR-003（上传 0 个文件时的错误文案）— **REJECTED（v1.3）**
 
-- PRD 04 §8.2 将「数量 0 或超限」合并为同一错误体 `errors[0].reason = "一次最多上传 N 个文件"`。当前实现按原文对该两种情形返回同一 `reason`；若希望 0 个文件使用更贴切的「请至少选择一个文件」，请确认后调整（不影响状态码 400 与 `detail="文件校验失败"`）。
+- **裁决内容**：保持 PRD 04 §8.2 原文，0 个与超限共用 `errors[0].reason = "一次最多上传 N 个文件"`（前端已拦截空提交）。
+- **当前实现**：已是此行为，无需改代码。
+
+## 关联返工 RW-001（CR-2 裁决，已 RESOLVED）
+
+- `effective_date` 未知值统一为 `""`（空字符串，不使用 `null`）：新建 queued 文档初始值 `""`；详情序列化对历史 `None` 兼容返回 `""`；完成元数据 `None` 归一为 `""`；相关测试已同步更新。详见 `docs/reports/import-server.md` §9。
 
 ## 未请求变更的共享能力清单
 
