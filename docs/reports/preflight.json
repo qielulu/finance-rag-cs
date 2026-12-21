@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-12-21T09:21:14+00:00",
-  "verdict": "blocked",
+  "generated_at": "2026-12-21T09:29:28+00:00",
+  "verdict": "ok",
   "counts": {
-    "PASS": 21,
-    "BLOCKED": 4,
+    "PASS": 23,
+    "BLOCKED": 2,
     "INFO": 3
   },
   "results": [
@@ -21,8 +21,8 @@
     },
     {
       "name": "env_required_keys",
-      "status": "BLOCKED",
-      "detail": "以下必填键缺失或仍为占位符（需用户补 .env）: JWT_SECRET, MINERU_API_TOKEN",
+      "status": "PASS",
+      "detail": "必填键均已填写（非占位符）",
       "blocking": true
     },
     {
@@ -46,7 +46,7 @@
     {
       "name": "git_commit",
       "status": "PASS",
-      "detail": "已有提交: c043117 docs: update working directory path after repo move",
+      "detail": "已有提交: 67379ac chore: phase0 skeleton, shared utils, contracts v1.2 and eval draft",
       "blocking": true
     },
     {
@@ -64,7 +64,7 @@
     {
       "name": "git_worktree",
       "status": "INFO",
-      "detail": "未提交变更 13 项",
+      "detail": "未提交变更 1 项",
       "blocking": false
     },
     {
@@ -136,13 +136,13 @@
     {
       "name": "dashscope_llm[qwen3.8-flash]",
       "status": "PASS",
-      "detail": "935ms，返回 2 字符",
+      "detail": "1065ms，返回 2 字符",
       "blocking": true
     },
     {
       "name": "dashscope_rerank",
       "status": "PASS",
-      "detail": "202ms，返回 2 条，scores=[0.4037, 0.3824]",
+      "detail": "234ms，返回 2 条，scores=[0.4037, 0.3824]",
       "blocking": true
     },
     {
@@ -154,13 +154,13 @@
     {
       "name": "bge_m3",
       "status": "PASS",
-      "detail": "加载 9.21s，编码 2649ms；dense=1024 维有限，sparse=3 项；embed_query dense=1024 sparse=3 (37ms)；device=cuda:0 fp16=True 显存 peak_alloc=1094MiB peak_reserved=1110MiB",
+      "detail": "加载 10.77s，编码 2408ms；dense=1024 维有限，sparse=3 项；embed_query dense=1024 sparse=3 (44ms)；device=cuda:0 fp16=True 显存 peak_alloc=1094MiB peak_reserved=1110MiB",
       "blocking": true
     },
     {
       "name": "mineru",
-      "status": "BLOCKED",
-      "detail": "MINERU_API_TOKEN 未配置或仍为占位符",
+      "status": "PASS",
+      "detail": "鉴权通过：POST /file-urls/batch 返回 code=0，batch_id 已签发（243ms；探针未上传文件，批次将自动过期）",
       "blocking": true
     },
     {
