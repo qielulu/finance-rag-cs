@@ -1,6 +1,6 @@
 # Worker C 交付报告 · 导入服务端（`web/import_server`）
 
-> 角色：Worker C（Import Server）　｜　分支：`feat/import-server`　｜　契约基线：v1.3（Phase 1 CR 裁决后）　｜　最后更新：2026-12-21
+> 角色：Worker C（Import Server）　｜　分支：`feat/import-server`　｜　契约基线：v1.4（易方达品牌 / 导入页改版）　｜　最后更新：2026-12-21
 
 ## 1. 交付摘要
 
@@ -172,3 +172,48 @@ docs/change-requests/import-server.md
 - **验证方式与结果**：
   - 离线全量：`python -m pytest tests/web/import_server -m "not integration" -q` → **84 passed, 2 deselected**。
   - mock/real 流程：上传 queued 阶段与导入 completed 阶段的详情 API 检查 `effective_date` 均为 `str`（`""` 或 `YYYY-MM-DD`）；mock 集成测试（真实 Mongo/MinIO）通过；real 集成测试中完成文档详情返回字符串。
+
+## 10. UI 改版（v1.4 易方达品牌 / 导入页视觉与交互）
+
+> 任务来源：用户授权 UI 改版 + `contracts/ui-spec.md` v1.4（方向 C「易方达单公司」品牌统一）。已同步 `origin/main` 至 `6d8e143`（fast-forward，无冲突）。
+
+### 10.1 改动摘要
+
+- **品牌统一**：浏览器标题改为「易方达基金智能客服 · 导入工作台」；顶栏 Logo「易」+ 品牌「易方达基金智能客服」+ 导航「导入工作台」；去掉 `FinRAG CS` / `FinRAG` / `FR` 字样与旧 Logo；导入页静态文件无旧品牌残留。
+- **整体布局**：`body` 页面背景覆盖为 `#F5F7FA`；主内容区居中单列 `max-width: 1440px`、左右 padding 24px；上下两个独立白色卡片（`border-radius: 12px`、浅边框/轻阴影、padding 24px、上下间距 20px）：顶部导入工作台内部左右分栏（左上传 38% / 右进度 62%），底部文档列表全宽。
+- **上传区**：保留「上传文件 / 粘贴文本」Tab；拖拽区压缩高度、说明弱化为小字；修复 `[hidden]` 被 flex 样式覆盖导致空粉色 `.form-errors` 占位条常驻的问题（`[hidden] { display: none !important; }`），无错误/无文件时错误框与待导入列表完全不显示；「开始导入」主按钮使用主色，禁用态为明确中性灰底 + 弱化文字（非淡蓝透明）。
+- **进度区**：右侧进度面板 `max-height: 240px; overflow-y: auto` 内部滚动；无任务时显示简洁空状态；单任务卡片改紧凑两行——第一行文件名（单行省略）+ 状态标签 + 取消/关闭按钮，第二行 6 步进度条（分段步骤 + 小字标签）+ 当前状态文字 + 百分比；失败时附错误信息。
+- **文档列表**：筛选栏单行排列（左搜索框 + 状态下拉，右统计 + 刷新；控件统一 36px 高、下拉固定 150px 宽）；表格容器 `overflow-x: auto`、`table-layout: fixed`（min-width 1100px，列宽：产品名 190 / 类型 100 / 风险 84 / 状态 108 / 分块 80 / 更新时间 144 / 操作 200，文件名弹性主列）；所有文本列 `nowrap + hidden + ellipsis` 且 `title` 展示全文；行高 52px；类型/风险/状态统一 `.badge`（12px、统一内边距/圆角，类型与风险 `badge-neutral` 弱化，状态保留语义色：排队灰/进行中蓝/完成绿/失败红）；操作列固定宽度右对齐，三个按钮完整显示；底部分页/统计独立一行；空/加载/错误状态统一 `.state-box` 样式（加载带 spinner，错误带重试按钮）。
+- **删除确认**：移除原生 `window.confirm`，改为锚定触发按钮的自定义气泡确认（`#confirm-popover`，文案「确定删除《文件名》？将同时清除其分块、向量与文件，不可恢复。」+ 取消/确定删除）；支持点击外部关闭、Esc 关闭、提交中禁用按钮并显示「删除中…」，失败 toast 提示；表格行删除与详情弹窗删除共用。
+- **功能保留**：点选/拖拽/Ctrl+V 文件上传、粘贴文本、1s 任务轮询、停止/继续刷新、文档搜索/状态筛选/分页/刷新、详情元数据 + MD 预览（`textContent`，最大 320px 滚动）+ chunks 分页/展开、重新导入、删除、admin 门禁跳转、登出等全部保留；无 `innerHTML`/`outerHTML`/`insertAdjacentHTML`/`document.write`。
+
+### 10.2 改动文件
+
+- `web/import_server/static/index.html`（新品牌 + 单列双卡片布局 + 进度空态/列表状态 + 自定义确认气泡）
+- `web/import_server/static/app.css`（1440 布局、工作台左右分栏、紧凑进度卡片、表格固定列宽/省略/badge/状态样式、气泡确认、响应式）
+- `web/import_server/static/app.js`（紧凑两行任务卡、列表状态机、统一 badge 渲染/标题、自定义删除确认气泡、无原生 confirm）
+- `web/import_server/main.py`（仅改 FastAPI `title` 为「易方达基金智能客服 · 知识库导入服务」）
+- `tests/web/import_server/test_auth_pages.py`（仅同步因 v1.4 文案/结构变化受影响的断言：登录页/导入页品牌、dropzone 文案、空态文案，新增无 `window.confirm`/无旧品牌/无动态 HTML 检查）
+- `docs/reports/import-server.md`（本报告新增 §10）
+
+### 10.3 验证结果
+
+- **离线单测**：`uv run --no-sync pytest tests/web/import_server -m "not integration" -q -p no:cacheprovider`（共用项目 `.venv`）→ **84 passed, 2 deselected**。
+- **mock（8101）页面自查**：启动 `WORKFLOW_MODE=mock` 于 `127.0.0.1:8101`，用 headless Edge（CDP）实际加载页面并操作：
+  - 登录页标题「易方达基金智能客服 · 登录」、品牌无旧字样；admin 登录后导入页标题「易方达基金智能客服 · 导入工作台」，顶栏品牌「易方达基金智能客服」、Logo「易」、导航「导入工作台」，页面文本无 `FinRAG`/`FR`。
+  - 布局度量：页面背景 `rgb(245, 247, 250)`（#F5F7FA）、`.page max-width: 1440px`、左右 padding 24px、卡片圆角 12px / padding 24px；上传/进度宽度 495/808（左占比 0.38）；进度面板 `max-height: 240px`、`overflow-y: auto`、空态可见。
+  - 上传区：无错误时 `#upload-errors` 与 `#pending-wrap` 计算样式为 `display: none`（空粉色占位条消失）；初始 `#upload-btn` 禁用且背景为中性灰（与主色启用态明显区分）。
+  - 列表：`table-layout: fixed`、min-width 1100px、容器 `overflow-x: auto`、行高 52px；产品名等单元格 `white-space: nowrap; overflow: hidden; text-overflow: ellipsis` 且 `title` 为完整产品名/文件名；操作列「查看 / 重新导入 / 删除」完整落在操作列内。
+  - 交互：粘贴文本导入任务（mock 模式）→ 轮询 completed → 搜索命中 1 行 → 打开详情弹窗（12 项元数据、标题/关闭正常）→ 点击删除弹出 300×112 小气泡（文案正确、锚定按钮附近）→ Esc 关闭 → 再次打开点击「确定删除」→ 删除成功、列表空态显示、API 查询该 doc 返回 404 → 测试文档清理完成（真实库无 `uitest-*` 残留）。
+  - 响应式：820px 宽时页面 `scrollWidth=805 <= 820`（无横向溢出），表格容器 `clientWidth=721 / scrollWidth=1100` 内部横向滚动、工作台单列堆叠；390px 宽时 `scrollWidth=390`、工具栏纵向排列、顶栏不溢出。
+  - 全程无 JS `Runtime.exceptionThrown` / console error。
+  - 说明：mock 模式不写 MD，详情 `md_preview` 为空属预期；真实模式 MD/chunks 展示路径已在 §4.2 real 集成验证。
+
+### 10.4 需 Supervisor 同步的共享样式项
+
+以下全局 token/公共样式未修改（遵守仅允许改 `web/import_server/static/**` 的约束），已在 `app.css` 页内覆盖；如需全局统一请 Supervisor 在 `web/common/static/base.css` 同步：
+
+1. **页面背景 token**：共享 `--color-bg` 为 `#F5F7FB`，本次 UI 规格要求导入页背景 `#F5F7FA`；已页内 `body { background: #F5F7FA; }` 覆盖。若需登录/检索页统一为 `#F5F7FA`，请同步 `--color-bg`。
+2. **内容最大宽度 token**：共享 `--content-max-width` 为 `1200px`，导入页新规格为 `1440px`；已页内 `.page { max-width: 1440px; }` 覆盖。若需全局 1440px 或新增导入页专用 token，请同步 `base.css`。
+3. **`.badge` 公共尺寸**：`base.css` 公共 `.badge` 为 `padding: 2px 10px; line-height: 20px`，本次要求统一高度/内边距；已在 `app.css` 页内覆盖 `.badge { height: 22px; padding: 0 10px; font-size: 12px; line-height: 1; }`；检索页如需同样紧凑 badge 可在共享层统一。
+4. **旧品牌残留（非 UI 文本，未在授权路径内）**：`web/import_server/__init__.py` docstring 仍含 `"FinRAG CS import server..."`（非界面展示，按本次允许修改范围未动）；如需清理请 Supervisor 授权或同步。

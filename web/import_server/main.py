@@ -62,7 +62,7 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="FinRAG CS · 知识库导入服务", lifespan=lifespan)
+    app = FastAPI(title="易方达基金智能客服 · 知识库导入服务", lifespan=lifespan)
 
     @app.exception_handler(ApiError)
     async def api_error_handler(request: Request, exc: ApiError):

@@ -3,42 +3,44 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FinRAG CS · 知识库导入</title>
+  <title>易方达基金智能客服 · 导入工作台</title>
   <link rel="stylesheet" href="/static/common/base.css">
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
   <header class="topbar">
-    <div class="topbar-left">
-      <a class="brand" href="/">
-        <span class="brand-logo" aria-hidden="true">FR</span>
-        <span class="brand-name">FinRAG CS · 知识库导入</span>
-      </a>
-      <nav class="topnav" aria-label="主导航">
-        <a class="nav-link active" href="/" aria-current="page">导入工作台</a>
-      </nav>
-    </div>
-    <div class="topbar-right">
-      <a id="retrieval-link" class="topbar-link" href="#" hidden>前往检索 ↗</a>
-      <span id="user-label" class="user-label"></span>
-      <button id="logout-btn" class="topbar-btn" type="button">退出登录</button>
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <a class="brand" href="/">
+          <span class="brand-logo" aria-hidden="true">易</span>
+          <span class="brand-name">易方达基金智能客服</span>
+        </a>
+        <nav class="topnav" aria-label="主导航">
+          <a class="nav-link active" href="/" aria-current="page">导入工作台</a>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        <a id="retrieval-link" class="topbar-link" href="#" hidden>前往检索 ↗</a>
+        <span id="user-label" class="user-label"></span>
+        <button id="logout-btn" class="topbar-btn" type="button">退出登录</button>
+      </div>
     </div>
   </header>
 
   <main class="page">
-    <div class="layout">
-      <div class="col-side">
-        <section class="card upload-card" aria-label="上传与粘贴">
+    <section class="card workbench-card" aria-label="导入工作台">
+      <div class="workbench-grid">
+        <div class="upload-panel">
           <div class="tabs" role="tablist" aria-label="导入方式">
             <button id="tab-upload" class="tab active" type="button" role="tab" aria-selected="true" aria-controls="panel-upload" data-tab="upload">上传文件</button>
             <button id="tab-paste" class="tab" type="button" role="tab" aria-selected="false" aria-controls="panel-paste" data-tab="paste">粘贴文本</button>
           </div>
 
           <div id="panel-upload" class="tab-panel" role="tabpanel" aria-labelledby="tab-upload">
-            <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="点击选择文件、拖拽到此处，或 Ctrl+V 粘贴文件">
+            <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="点击选择文件，或将文件拖拽到此处，也可 Ctrl+V 粘贴剪贴板中的文件">
               <div class="dropzone-icon" aria-hidden="true">⇪</div>
-              <div class="dropzone-title">点击选择文件、拖拽到此处，或 Ctrl+V 粘贴文件</div>
-              <div class="dropzone-hint">支持 .pdf .docx .doc .md .txt，单文件 ≤20MB，一次最多 10 个，PDF/Word 由 MinerU 解析并统一转为 Markdown</div>
+              <div class="dropzone-title">点击选择文件，或将文件拖拽到此处，也可 Ctrl+V 粘贴剪贴板中的文件</div>
+              <div class="dropzone-hint">支持 .pdf .docx .doc .md .txt，单文件 ≤20MB，一次最多 10 个；PDF/Word 由 MinerU 解析并统一转为 Markdown</div>
               <input id="file-input" type="file" multiple accept=".pdf,.docx,.doc,.md,.txt" hidden>
             </div>
             <div id="upload-errors" class="form-errors" role="alert" hidden></div>
@@ -59,72 +61,101 @@
             </div>
             <div class="form-field">
               <label for="paste-content">文本内容</label>
-              <textarea id="paste-content" rows="10" placeholder="粘贴或输入要导入的文本内容，将保存为 Markdown 文档"></textarea>
+              <textarea id="paste-content" rows="8" placeholder="粘贴或输入要导入的文本内容，将保存为 Markdown 文档"></textarea>
               <div class="field-counter"><span id="paste-count">0</span> / <span id="paste-max">200000</span> 字符</div>
             </div>
             <button id="paste-btn" class="btn btn-primary block-btn" type="button">导入为 Markdown</button>
           </div>
-        </section>
-      </div>
+        </div>
 
-      <div class="col-main">
-        <section id="progress-card" class="card progress-card" aria-label="导入进度" hidden>
-          <div class="card-head">
-            <h2 class="card-title">导入进度</h2>
+        <div id="progress-card" class="progress-panel" aria-label="导入进度">
+          <div class="progress-head">
+            <h3 class="progress-title">导入进度</h3>
             <span id="progress-summary" class="muted"></span>
           </div>
+          <div id="progress-empty" class="progress-empty">暂无导入任务，上传文件或粘贴文本后在此查看进度</div>
           <div id="progress-list" class="progress-list"></div>
-        </section>
-
-        <section class="card list-card" aria-label="文档列表">
-          <div class="card-head">
-            <h2 class="card-title">文档列表</h2>
-          </div>
-          <div class="toolbar">
-            <input id="search-input" class="search-input" type="search" placeholder="搜索文件名 / 产品名 / 标题" aria-label="搜索文档">
-            <select id="status-filter" class="status-select" aria-label="按状态筛选">
-              <option value="">全部状态</option>
-              <option value="queued">排队中</option>
-              <option value="converting">MinerU 解析中</option>
-              <option value="cleaning">清洗中</option>
-              <option value="metadata">元数据抽取中</option>
-              <option value="chunking">分块中</option>
-              <option value="embedding">向量化中</option>
-              <option value="indexing">入库中</option>
-              <option value="completed">已完成</option>
-              <option value="failed">失败</option>
-            </select>
-            <button id="refresh-btn" class="btn" type="button">刷新</button>
-          </div>
-          <div id="table-wrap" class="table-wrap">
-            <table class="doc-table">
-              <thead>
-                <tr>
-                  <th>文件名</th>
-                  <th>产品名</th>
-                  <th>类型</th>
-                  <th>风险等级</th>
-                  <th>状态</th>
-                  <th>分块数</th>
-                  <th>更新时间</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody id="doc-tbody"></tbody>
-            </table>
-          </div>
-          <div id="empty-state" class="empty-state" hidden>还没有文档，先在上方上传一份产品公告吧</div>
-          <div class="pagination">
-            <span id="page-total" class="muted"></span>
-            <div class="pager">
-              <button id="prev-page" class="btn btn-sm" type="button">上一页</button>
-              <span id="page-info" class="page-info">第 1 / 1 页</span>
-              <button id="next-page" class="btn btn-sm" type="button">下一页</button>
-            </div>
-          </div>
-        </section>
+        </div>
       </div>
-    </div>
+    </section>
+
+    <section class="card list-card" aria-label="文档列表">
+      <div class="card-head list-head">
+        <h2 class="card-title">文档列表</h2>
+      </div>
+      <div class="list-toolbar">
+        <div class="toolbar-left">
+          <input id="search-input" class="search-input" type="search" placeholder="搜索文件名 / 产品名 / 标题" aria-label="搜索文档">
+          <select id="status-filter" class="status-select" aria-label="按状态筛选">
+            <option value="">全部状态</option>
+            <option value="queued">排队中</option>
+            <option value="converting">MinerU 解析中</option>
+            <option value="cleaning">清洗中</option>
+            <option value="metadata">元数据抽取中</option>
+            <option value="chunking">分块中</option>
+            <option value="embedding">向量化中</option>
+            <option value="indexing">入库中</option>
+            <option value="completed">已完成</option>
+            <option value="failed">失败</option>
+          </select>
+        </div>
+        <div class="toolbar-right">
+          <span id="list-stats" class="list-stats">共 0 条</span>
+          <button id="refresh-btn" class="btn" type="button">刷新</button>
+        </div>
+      </div>
+
+      <div id="table-wrap" class="table-wrap" hidden>
+        <table class="doc-table">
+          <colgroup>
+            <col class="col-filename">
+            <col class="col-product">
+            <col class="col-type">
+            <col class="col-risk">
+            <col class="col-status">
+            <col class="col-chunks">
+            <col class="col-updated">
+            <col class="col-actions">
+          </colgroup>
+          <thead>
+            <tr>
+              <th>文件名</th>
+              <th>产品名</th>
+              <th>类型</th>
+              <th>风险等级</th>
+              <th>状态</th>
+              <th>分块数</th>
+              <th>更新时间</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="doc-tbody"></tbody>
+        </table>
+      </div>
+
+      <div id="list-loading" class="state-box state-loading" hidden>
+        <span class="spinner" aria-hidden="true"></span>
+        <span>正在加载文档…</span>
+      </div>
+      <div id="empty-state" class="state-box state-empty" hidden>
+        <span class="state-icon" aria-hidden="true">□</span>
+        <span>暂无文档，请先上传或粘贴文本</span>
+      </div>
+      <div id="list-error" class="state-box state-error" role="alert" hidden>
+        <span class="state-icon" aria-hidden="true">!</span>
+        <span id="list-error-text">加载文档列表失败</span>
+        <button id="list-retry-btn" class="btn btn-sm" type="button">重试</button>
+      </div>
+
+      <div class="list-footer">
+        <span id="page-total" class="muted">共 0 条</span>
+        <div class="pager">
+          <button id="prev-page" class="btn btn-sm" type="button">上一页</button>
+          <span id="page-info" class="page-info">第 1 / 1 页</span>
+          <button id="next-page" class="btn btn-sm" type="button">下一页</button>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div id="detail-modal" class="modal" hidden>
@@ -166,6 +197,14 @@
         <button id="detail-delete" class="btn btn-danger" type="button">删除</button>
         <button id="detail-close" class="btn btn-primary" type="button">关闭</button>
       </div>
+    </div>
+  </div>
+
+  <div id="confirm-popover" class="confirm-popover" role="dialog" aria-modal="false" aria-labelledby="confirm-message" hidden>
+    <div id="confirm-message" class="confirm-message"></div>
+    <div class="confirm-actions">
+      <button id="confirm-cancel" class="btn btn-sm" type="button">取消</button>
+      <button id="confirm-ok" class="btn btn-sm btn-danger-solid" type="button">确定删除</button>
     </div>
   </div>
 

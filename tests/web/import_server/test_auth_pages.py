@@ -17,7 +17,7 @@ def test_login_page_uses_shared_login_html(client):
     response = client.get("/login")
     assert response.status_code == 200
     assert "/static/common/login.js" in response.text
-    assert "FinRAG CS · 金融产品智能客服" in response.text
+    assert "易方达基金智能客服" in response.text
 
     response = client.get("/login?service=import")
     assert response.status_code == 200
@@ -89,7 +89,9 @@ def test_admin_root_returns_import_page(client, login):
     login(client, "admin")
     response = client.get("/")
     assert response.status_code == 200
-    assert "FinRAG CS · 知识库导入" in response.text
+    assert "易方达基金智能客服" in response.text
+    assert "<title>易方达基金智能客服 · 导入工作台</title>" in response.text
+    assert "导入工作台" in response.text
     assert "/static/common/base.css" in response.text
     assert "/static/app.js" in response.text
 
@@ -169,20 +171,28 @@ def test_frontend_has_no_dynamic_html_injection(client, repo_root):
     ]
     for token in forbidden:
         assert token not in js
+    assert "window.confirm" not in js
+    assert "window.alert" not in js
 
     html = (repo_root / "web" / "import_server" / "static" / "index.html").read_text(
         encoding="utf-8"
     )
     for required in [
-        "点击选择文件、拖拽到此处，或 Ctrl+V 粘贴文件",
+        "点击选择文件，或将文件拖拽到此处，也可 Ctrl+V 粘贴剪贴板中的文件",
         "粘贴文本-日期时间.md",
         "MinerU 解析",
-        "还没有文档，先在上方上传一份产品公告吧",
+        "暂无文档，请先上传或粘贴文本",
         "前往检索",
+        "易方达基金智能客服",
+        "confirm-popover",
+        "list-loading",
+        "list-error",
         "/static/common/base.css",
         "/static/app.css",
     ]:
         assert required in html
+    assert "FinRAG" not in html
+    assert ">FR<" not in html
 
 
 def test_lifespan_creates_indexes_and_bucket(client, fake_store):
