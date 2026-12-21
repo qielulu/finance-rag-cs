@@ -26,6 +26,7 @@ from .errors import (
     INVALID_QUESTION,
     RetrievalPipelineError,
 )
+from .events import STAGE_MESSAGES
 from .graph import run_graph
 from .models import AnswerResult, Citation
 from .nodes.c_retrieve import validate_filters
@@ -124,6 +125,28 @@ def _build_result(state: dict[str, Any], trace: observability.Trace, started: fl
     )
 
 
+def _normalize_custom_event(chunk: Any) -> dict | None:
+    """Validate a raw node-emitted event before it reaches the consumer.
+
+    ``meta`` / ``delta`` pass through unchanged. ``stage`` (contract v1.4) is a
+    best-effort progress hint: only well-formed contract stages are forwarded,
+    anything else is dropped silently so a malformed stage can never corrupt
+    the ``meta`` / ``delta`` / ``done`` protocol.
+    """
+    if not isinstance(chunk, dict):
+        return None
+    kind = chunk.get("type")
+    if kind in ("meta", "delta"):
+        return chunk
+    if kind == "stage":
+        stage = chunk.get("stage")
+        message = chunk.get("message")
+        if stage in STAGE_MESSAGES and isinstance(message, str) and message:
+            return {"type": "stage", "stage": stage, "message": message}
+        return None
+    return None
+
+
 def _stream_impl(
     question: str,
     history: list[dict],
@@ -154,8 +177,9 @@ def _stream_impl(
     try:
         for mode, chunk in run_graph(initial_state):
             if mode == "custom":
-                if isinstance(chunk, dict) and chunk.get("type") in ("meta", "delta"):
-                    yield chunk
+                event = _normalize_custom_event(chunk)
+                if event is not None:
+                    yield event
             elif mode == "updates":
                 if isinstance(chunk, dict):
                     for update in chunk.values():
@@ -201,10 +225,13 @@ def stream_answer(
     user_id: str | None = None,
     conversation_id: str | None = None,
 ) -> Iterator[dict]:
-    """Stream ``meta`` → ``delta``* → ``done`` events (see PRD §4).
+    """Stream ``meta`` → ``stage``* → ``delta``* → ``done`` events (see PRD §4 / contract v1.4).
 
-    Question / filter / config validation happens eagerly (before the
-    iterator is returned) and raises ``RetrievalPipelineError``.
+    ``stage`` events (``retrieving`` / ``reranking`` / ``generating``) are
+    best-effort progress hints between ``meta`` and the first ``delta``; they
+    are optional, may be skipped, and never carry answer content or get
+    persisted. Question / filter / config validation happens eagerly (before
+    the iterator is returned) and raises ``RetrievalPipelineError``.
     """
     normalized_question = normalize_question(question)
     validated_filters = validate_filters(filters)

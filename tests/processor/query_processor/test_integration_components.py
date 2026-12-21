@@ -1,13 +1,11 @@
-"""Integration tests for real components (BGE-M3, DashScope LLM/Rerank, Milvus, Langfuse).
+"""Integration tests for real components (BGE-M3, DashScope LLM/Rerank, Milvus, Mongo, Langfuse).
 
-These do NOT require the seed corpus to be imported into Milvus/Mongo:
-- real local BGE-M3 ``embed_query``;
-- real ``qwen3.8-flash`` intent / rewrite / judge / streaming generation;
-- real ``qwen3.7-text-rerank`` on paragraphs read directly from a seed document
-  (``data/seed/天弘余额宝...产品资料概要...md``) — clearly marked as direct-from-disk
-  context, not retrieved from Milvus;
-- real Milvus connectivity + collection state;
-- real Langfuse trace when configured (otherwise records the blocker).
+Uses the imported seed corpus (v2: E Fund 8-product set). Rerank / judge /
+generation component tests run on real chunks read from Mongo ``chunks`` for
+``易方达货币A-基金产品资料概要更新-20261118.pdf`` (read-only, direct-from-Mongo
+context — not via Milvus retrieval); the full end-to-end path including stage
+events is covered by ``test_real_stream_answer_emits_stage_events`` and
+``test_integration_pipeline.py``.
 
 Run with::
 
@@ -18,11 +16,10 @@ from __future__ import annotations
 
 import json
 import math
-from pathlib import Path
 
 import pytest
 
-from config.settings import REPO_ROOT, settings
+from config.settings import settings
 from utils.milvus_utils import get_milvus_client
 from utils.mongo_utils import get_collection
 
@@ -32,12 +29,14 @@ from processor.query_processor.service import stream_answer
 
 pytestmark = pytest.mark.integration
 
-SEED_MD = (
-    REPO_ROOT
-    / "data"
-    / "seed"
-    / "天弘余额宝货币市场基金-基金产品资料概要(更新)-20260626.md"
-)
+FEE_DOC_FILENAME = "易方达货币A-基金产品资料概要更新-20261118.pdf"
+FEE_QUERY = "易方达货币A的管理费和托管费分别是多少？"
+STAGE_ORDER = ["retrieving", "reranking", "generating"]
+STAGE_MESSAGES = {
+    "retrieving": "正在检索知识库…",
+    "reranking": "正在重排相关资料…",
+    "generating": "大模型生成中…",
+}
 
 
 def _print(label: str, payload: dict) -> None:
@@ -45,60 +44,60 @@ def _print(label: str, payload: dict) -> None:
 
 
 @pytest.fixture(scope="module")
-def seed_chunks() -> list[dict]:
-    """Paragraph chunks read directly from the seed Markdown (real corpus text)."""
-    if not SEED_MD.exists():
-        pytest.skip(f"种子文件不存在: {SEED_MD}")
-    text = SEED_MD.read_text(encoding="utf-8")
-    paragraphs = [p.strip() for p in text.split("\n\n") if len(p.strip()) >= 40]
-    # Group small paragraphs into ~500-char blocks to mimic chunking.
-    blocks: list[str] = []
-    current = ""
-    for para in paragraphs:
-        if current and len(current) + len(para) > 500:
-            blocks.append(current)
-            current = para
-        else:
-            current = f"{current}\n{para}".strip()
-    if current:
-        blocks.append(current)
-    chunks: list[dict] = []
-    for i, block in enumerate(blocks[:12]):
-        chunks.append(
+def corpus_chunks() -> list[dict]:
+    """Real chunks of the 易方达货币A summary read from Mongo (read-only)."""
+    try:
+        documents = get_collection("documents")
+        chunks_col = get_collection("chunks")
+        doc = documents.find_one({"filename": FEE_DOC_FILENAME, "status": "completed"})
+        if doc is None:
+            pytest.skip(f"Mongo 中未找到已导入文档 {FEE_DOC_FILENAME}（语料 v2 尚未导入）")
+        raw_chunks = list(chunks_col.find({"doc_id": doc["_id"]}).sort("chunk_index", 1))
+    except Exception as exc:  # noqa: BLE001
+        pytest.skip(f"MongoDB 不可用，跳过组件联调：{type(exc).__name__}: {exc}")
+    if not raw_chunks:
+        pytest.skip(f"文档 {FEE_DOC_FILENAME} 没有 chunk")
+    candidates: list[dict] = []
+    for i, chunk in enumerate(raw_chunks):
+        candidates.append(
             {
-                "chunk_id": f"seed-md:{i:04d}",
-                "doc_id": "seed-md",
-                "text": block,
-                "filename": SEED_MD.name,
-                "title": "天弘余额宝货币市场基金基金产品资料概要（更新）",
-                "product_name": "天弘余额宝货币市场基金",
-                "product_type": "现金管理类",
-                "risk_level": "R1",
-                "section_path": "产品资料概要（原文直供，未经 Milvus）",
+                "chunk_id": str(chunk["_id"]),
+                "doc_id": str(chunk.get("doc_id") or doc["_id"]),
+                "text": str(chunk.get("text") or ""),
+                "filename": str(chunk.get("filename") or FEE_DOC_FILENAME),
+                "title": str(chunk.get("title") or ""),
+                "product_name": str(chunk.get("product_name") or ""),
+                "product_type": str(chunk.get("product_type") or ""),
+                "risk_level": str(chunk.get("risk_level") or ""),
+                "section_path": str(chunk.get("section_path") or ""),
                 "rrf_score": 1.0 / (i + 1),
             }
         )
-    return chunks
+    return candidates
 
 
 # ------------------------------------------------------------- local BGE-M3
 def test_real_bge_m3_embed_query():
     from utils.embedding_utils import embed_query
 
-    dense, sparse = embed_query("天弘余额宝货币市场基金的管理费是多少？")
+    dense, sparse = embed_query("易方达货币A的管理费是多少？")
     assert len(dense) == settings.EMBEDDING_DIM
     assert all(math.isfinite(x) for x in dense)
     assert isinstance(sparse, dict) and len(sparse) > 0
     assert all(isinstance(k, int) and isinstance(v, float) for k, v in sparse.items())
     _print(
         "real-bge-m3-embed-query",
-        {"dense_dim": len(dense), "dense_norm": round(math.sqrt(sum(x * x for x in dense)), 4), "sparse_terms": len(sparse)},
+        {
+            "dense_dim": len(dense),
+            "dense_norm": round(math.sqrt(sum(x * x for x in dense)), 4),
+            "sparse_terms": len(sparse),
+        },
     )
 
 
 # ------------------------------------------------------ real DashScope LLM
 def test_real_intent_classification():
-    intent, source = a_intent.classify_intent("天弘余额宝货币市场基金的管理费是多少？")
+    intent, source = a_intent.classify_intent("易方达货币A的管理费和托管费分别是多少？")
     _print("real-intent-product", {"intent": intent, "source": source})
     assert intent == "product_qa" and source == "llm"
 
@@ -113,18 +112,17 @@ def test_real_intent_classification():
 
 def test_real_rewrite_with_history():
     history = [
-        {"role": "user", "content": "天弘余额宝货币市场基金的管理费和托管费是多少？"},
-        {"role": "assistant", "content": "天弘余额宝货币市场基金的管理费为0.30%，托管费为0.07%[1]。"},
+        {"role": "user", "content": "易方达货币A的管理费和托管费是多少？"},
+        {"role": "assistant", "content": "易方达货币A的管理费为0.15%，托管费为0.05%[1]。"},
     ]
     rewritten, fell_back = b_rewrite.rewrite_question("它的赎回费呢？", history)
     _print("real-rewrite", {"rewritten_query": rewritten, "fell_back": fell_back})
     assert fell_back is False
-    assert "天弘余额宝" in rewritten
+    assert "易方达货币" in rewritten
 
 
-def test_real_rerank_on_seed_text(seed_chunks):
-    query = "天弘余额宝货币市场基金的管理费和托管费是多少？"
-    top, degraded = d_rerank.rerank_candidates(query, seed_chunks)
+def test_real_rerank_on_corpus_chunks(corpus_chunks):
+    top, degraded = d_rerank.rerank_candidates(FEE_QUERY, corpus_chunks)
     _print(
         "real-rerank",
         {
@@ -140,33 +138,29 @@ def test_real_rerank_on_seed_text(seed_chunks):
     assert "管理费" in joined or "托管费" in joined
 
 
-def test_real_judge_true_and_false(seed_chunks):
-    top, degraded = d_rerank.rerank_candidates(
-        "天弘余额宝货币市场基金的管理费和托管费是多少？", seed_chunks
-    )
+def test_real_judge_true_and_false(corpus_chunks):
+    top, degraded = d_rerank.rerank_candidates(FEE_QUERY, corpus_chunks)
     assert degraded is False
-    sufficient, reason, fail_open = e_judge.judge_evidence(
-        "天弘余额宝货币市场基金的管理费和托管费是多少？", top
-    )
+    sufficient, reason, fail_open = e_judge.judge_evidence(FEE_QUERY, top)
     _print("real-judge-sufficient", {"sufficient": sufficient, "fail_open": fail_open, "reason": reason})
     assert fail_open is False
     assert sufficient is True
 
     sufficient, reason, fail_open = e_judge.judge_evidence(
-        "天弘余额宝货币市场基金基金经理2026年的年薪是多少？", top
+        "易方达货币A的基金经理2026年的年薪是多少？", top
     )
     _print("real-judge-insufficient", {"sufficient": sufficient, "fail_open": fail_open, "reason": reason})
     assert fail_open is False
     assert sufficient is False
 
 
-def test_real_stream_generation_with_seed_context(seed_chunks, monkeypatch):
-    query = "天弘余额宝货币市场基金的管理费和托管费是多少？"
-    top, degraded = d_rerank.rerank_candidates(query, seed_chunks)
+def test_real_stream_generation_with_corpus_context(corpus_chunks, monkeypatch):
+    top, degraded = d_rerank.rerank_candidates(FEE_QUERY, corpus_chunks)
     assert degraded is False
     deltas: list[str] = []
     monkeypatch.setattr(f_generate, "emit_delta", lambda text: deltas.append(text) or True)
-    update = f_generate.run({"rewritten_query": query, "top_chunks": top, "warnings": []})
+    monkeypatch.setattr(f_generate, "emit_stage", lambda *a, **k: True)
+    update = f_generate.run({"rewritten_query": FEE_QUERY, "top_chunks": top, "warnings": []})
     raw = update["llm_answer"]
     final = compliance.finalize_generated_answer(raw, top)
     _print(
@@ -187,6 +181,82 @@ def test_real_stream_generation_with_seed_context(seed_chunks, monkeypatch):
     answer, citations = final
     assert citations and all(c.snippet for c in citations)
     assert answer.rstrip().endswith(compliance.get_disclaimer_text())
+
+
+# ------------------------------------- full pipeline: stage events (contract v1.4)
+def test_real_stream_answer_emits_stage_events():
+    """Real end-to-end stream: meta → stage×3 (exact contract wording) → delta* → done."""
+    question = "易方达纯债债券A的基金代码和基金类型是什么？"
+    events = list(stream_answer(question, user_id="worker-b", conversation_id="stage-verify"))
+    result = events[-1]["result"]
+    types = [e["type"] for e in events]
+    stage_events = [e for e in events if e["type"] == "stage"]
+    _print(
+        "real-stream-stage-events",
+        {
+            "question": question,
+            "event_types": types,
+            "stages": stage_events,
+            "intent": result.intent,
+            "refused": result.refused,
+            "refusal_type": result.refusal_type,
+            "citations": [c.chunk_id for c in result.citations],
+            "latency_ms": result.latency_ms,
+            "trace_id": result.trace_id,
+            "answer_preview": result.answer[:200],
+        },
+    )
+    assert types[0] == "meta"
+    assert types[-1] == "done"
+    assert [e["stage"] for e in stage_events] == STAGE_ORDER
+    for event in stage_events:
+        assert set(event.keys()) == {"type", "stage", "message"}
+        assert event["message"] == STAGE_MESSAGES[event["stage"]]
+    first_delta = types.index("delta")
+    assert all(i < first_delta for i, t in enumerate(types) if t == "stage")
+    assert result.refused is False, result.answer
+    assert result.intent == "product_qa"
+    assert result.citations
+    assert result.answer.count(compliance.get_disclaimer_text()) == 1
+
+
+def test_real_stream_no_evidence_path_still_emits_stage_events():
+    """No-evidence path keeps the stage hints of the phases it actually entered."""
+    question = "易方达货币A的基金代码、管理费和托管费分别是多少？"
+    events = list(stream_answer(question, user_id="worker-b", conversation_id="stage-verify"))
+    result = events[-1]["result"]
+    types = [e["type"] for e in events]
+    stage_events = [e for e in events if e["type"] == "stage"]
+    stage_names = [e["stage"] for e in stage_events]
+    _print(
+        "real-stream-stage-events-no-evidence",
+        {
+            "question": question,
+            "event_types": types,
+            "stages": stage_events,
+            "intent": result.intent,
+            "refused": result.refused,
+            "refusal_type": result.refusal_type,
+            "citations": [c.chunk_id for c in result.citations],
+            "latency_ms": result.latency_ms,
+            "trace_id": result.trace_id,
+            "answer_preview": result.answer[:160],
+        },
+    )
+    assert types[0] == "meta"
+    assert types[-1] == "done"
+    assert stage_names[:1] == ["retrieving"]
+    assert stage_names == [s for s in STAGE_ORDER if s in stage_names]
+    for event in stage_events:
+        assert set(event.keys()) == {"type", "stage", "message"}
+        assert event["message"] == STAGE_MESSAGES[event["stage"]]
+    if "delta" in types:
+        first_delta = types.index("delta")
+        assert all(i < first_delta for i, t in enumerate(types) if t == "stage")
+    if result.refused and result.refusal_type == "no_evidence" and "delta" not in types:
+        # rejected by the evidence judge → generation was never entered
+        assert stage_names == ["retrieving", "reranking"]
+    assert result.answer.count(compliance.get_disclaimer_text()) == 1
 
 
 # ------------------------------------------------------ real Milvus / Mongo
@@ -221,12 +291,13 @@ def test_real_pipeline_without_corpus_degrades_to_no_evidence():
         stats = client.get_collection_stats(settings.CHUNKS_COLLECTION)
         if int(stats.get("row_count", 0)) > 0:
             pytest.skip("种子语料已导入，完整链路见 test_integration_pipeline.py")
-    events = list(stream_answer("天弘余额宝货币市场基金的管理费是多少？"))
+    events = list(stream_answer("易方达货币A的基金代码是什么？"))
     result = events[-1]["result"]
     _print(
         "real-pipeline-no-corpus",
         {
             "event_types": [e["type"] for e in events],
+            "stages": [e["stage"] for e in events if e["type"] == "stage"],
             "intent": result.intent,
             "refused": result.refused,
             "refusal_type": result.refusal_type,
@@ -236,6 +307,7 @@ def test_real_pipeline_without_corpus_degrades_to_no_evidence():
         },
     )
     assert events[0]["type"] == "meta" and events[0]["intent"] == "product_qa"
+    assert [e["stage"] for e in events if e["type"] == "stage"] == ["retrieving"]
     assert result.refused is True
     assert result.refusal_type == "no_evidence"
     assert result.citations == []
@@ -252,7 +324,6 @@ def test_real_langfuse_trace():
             {
                 "configured": False,
                 "trace_id": None,
-                "host_reachable": None,
                 "note": "LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY / LANGFUSE_TRACE_URL_TEMPLATE 仍为占位符，跳过真实 trace",
             },
         )

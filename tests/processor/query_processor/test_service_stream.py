@@ -33,6 +33,27 @@ from .helpers import ADVICE, DISCLAIMER, GUARANTEE, NO_EVIDENCE, OUT_OF_SCOPE, S
 
 QUESTION = "天弘余额宝货币市场基金的管理费是多少？"
 
+# Contract v1.4 stage events (contracts/api.md §2.2 / §3.4)
+STAGE_RETRIEVING = {"type": "stage", "stage": "retrieving", "message": "正在检索知识库…"}
+STAGE_RERANKING = {"type": "stage", "stage": "reranking", "message": "正在重排相关资料…"}
+STAGE_GENERATING = {"type": "stage", "stage": "generating", "message": "大模型生成中…"}
+ALL_STAGES = [STAGE_RETRIEVING, STAGE_RERANKING, STAGE_GENERATING]
+
+
+def _stages(events) -> list[dict]:
+    return [e for e in events if e.get("type") == "stage"]
+
+
+def _assert_stages_between_meta_and_delta(events, expected: list[dict]) -> None:
+    types = [e["type"] for e in events]
+    assert types[0] == "meta"
+    assert _stages(events) == expected
+    stage_positions = [i for i, t in enumerate(types) if t == "stage"]
+    delta_positions = [i for i, t in enumerate(types) if t == "delta"]
+    if delta_positions:
+        assert all(p < delta_positions[0] for p in stage_positions), "stage must precede first delta"
+    assert 0 < min(stage_positions)
+
 
 def _collect(question, **kwargs):
     return list(stream_answer(question, **kwargs))
@@ -73,6 +94,7 @@ def _assert_common_result_fields(result: AnswerResult):
 def test_early_exit_keyword_sequence(env, question, intent, body, refused, refusal_type):
     events = _collect(question)
     assert [e["type"] for e in events] == ["meta", "delta", "done"]
+    assert _stages(events) == []  # early-exit refusals emit no stage events
     assert events[0] == {
         "type": "meta",
         "intent": intent,
@@ -100,6 +122,7 @@ def test_early_exit_via_llm_out_of_scope_and_small_talk(env):
     env.intent_response = {"intent": "out_of_scope", "reason": "天气"}
     events = _collect("今天北京的天气怎么样？")
     assert [e["type"] for e in events] == ["meta", "delta", "done"]
+    assert _stages(events) == []
     assert events[0]["refused"] is True
     result = events[-1]["result"]
     assert result.intent == "out_of_scope" and result.refusal_type == "out_of_scope"
@@ -110,6 +133,7 @@ def test_early_exit_via_llm_out_of_scope_and_small_talk(env):
 
     env.intent_response = {"intent": "small_talk", "reason": "问候"}
     events = _collect("你好，请介绍一下你自己。")
+    assert _stages(events) == []
     assert events[0] == {
         "type": "meta",
         "intent": "small_talk",
@@ -141,6 +165,7 @@ def test_normal_product_qa_full_chain(env):
     types = [e["type"] for e in events]
     assert types[0] == "meta"
     assert types[-1] == "done"
+    _assert_stages_between_meta_and_delta(events, ALL_STAGES)
     deltas = [e["text"] for e in events if e["type"] == "delta"]
     assert len(deltas) >= 1
     assert "".join(deltas) == "本基金的管理费为0.30%[2]，托管费为0.07%[1]。"
@@ -194,6 +219,7 @@ def test_prompt_context_is_built_from_top_chunks_for_generation(env):
 def test_zero_valid_citation_replaces_done_result(env):
     env.stream_pieces = ["本基金的管理费为0.30%。", "（没有任何引用）"]
     events = _collect(QUESTION)
+    _assert_stages_between_meta_and_delta(events, ALL_STAGES)
     deltas = "".join(e["text"] for e in events if e["type"] == "delta")
     assert deltas == "本基金的管理费为0.30%。（没有任何引用）"
     assert events[0]["refused"] is False  # meta unchanged
@@ -218,7 +244,10 @@ def test_invalid_citation_only_also_replaced(env):
 def test_judge_false_returns_no_evidence_without_generation(env):
     env.judge_response = {"sufficient": False, "reason": "片段未直接回答"}
     events = _collect(QUESTION)
-    assert [e["type"] for e in events] == ["meta", "done"]
+    # No-evidence path (judge) keeps the stages of the phases it entered:
+    # retrieving + reranking, but not generating.
+    assert [e["type"] for e in events] == ["meta", "stage", "stage", "done"]
+    _assert_stages_between_meta_and_delta(events, [STAGE_RETRIEVING, STAGE_RERANKING])
     result = events[-1]["result"]
     _assert_common_result_fields(result)
     assert result.answer == f"{NO_EVIDENCE}\n\n> {DISCLAIMER}"
@@ -240,7 +269,9 @@ def test_judge_exception_fails_open_and_generates(env):
 def test_zero_recall_returns_no_evidence_without_rerank(env):
     env.milvus.hits = [[]]
     events = _collect(QUESTION)
-    assert [e["type"] for e in events] == ["meta", "done"]
+    # 0 recall: only the retrieving stage was entered before the no-evidence exit.
+    assert [e["type"] for e in events] == ["meta", "stage", "done"]
+    _assert_stages_between_meta_and_delta(events, [STAGE_RETRIEVING])
     result = events[-1]["result"]
     assert result.refused is True and result.refusal_type == "no_evidence"
     assert result.answer == f"{NO_EVIDENCE}\n\n> {DISCLAIMER}"
@@ -252,14 +283,20 @@ def test_zero_recall_returns_no_evidence_without_rerank(env):
 
 def test_collection_missing_returns_no_evidence(env):
     env.milvus.has = False
-    result = _collect(QUESTION)[-1]["result"]
+    events = _collect(QUESTION)
+    assert [e["type"] for e in events] == ["meta", "stage", "done"]
+    _assert_stages_between_meta_and_delta(events, [STAGE_RETRIEVING])
+    result = events[-1]["result"]
     assert result.refused is True and result.refusal_type == "no_evidence"
     assert result.answer == f"{NO_EVIDENCE}\n\n> {DISCLAIMER}"
 
 
 def test_rerank_failure_degrades_and_uses_rrf_scores(env):
     env.rerank_exc = RuntimeError("dashscope unavailable")
-    result = _collect(QUESTION)[-1]["result"]
+    events = _collect(QUESTION)
+    # reranking is emitted before the rerank call even though the call degrades.
+    _assert_stages_between_meta_and_delta(events, ALL_STAGES)
+    result = events[-1]["result"]
     assert result.refused is False
     assert len(result.citations) == 2
     # degraded order follows rrf_score desc: d1:0000 (0.031) then d1:0001 (0.029)
@@ -377,13 +414,20 @@ def test_embedding_failure_raises_embedding_unavailable(env):
     assert exc_info.value.code == EMBEDDING_UNAVAILABLE
     assert exc_info.value.message.startswith("向量编码失败：")
     assert all(e["type"] != "done" for e in collected)
+    # meta + retrieving stage were emitted before the embedding failure
+    assert [e["type"] for e in collected] == ["meta", "stage"]
+    assert _stages(collected) == [STAGE_RETRIEVING]
 
 
 def test_milvus_failure_raises_milvus_unavailable(env):
     env.milvus.search_exc = ConnectionError("milvus down")
+    collected: list[dict] = []
     with pytest.raises(RetrievalPipelineError) as exc_info:
-        _collect(QUESTION)
+        for event in stream_answer(QUESTION):
+            collected.append(event)
     assert exc_info.value.code == MILVUS_UNAVAILABLE
+    assert [e["type"] for e in collected] == ["meta", "stage"]
+    assert _stages(collected) == [STAGE_RETRIEVING]
 
 
 def test_generation_failure_midstream_keeps_prior_deltas(env):
@@ -395,8 +439,144 @@ def test_generation_failure_midstream_keeps_prior_deltas(env):
         for event in stream_answer(QUESTION):
             collected.append(event)
     assert exc_info.value.code == GENERATION_FAILED
-    assert [e["type"] for e in collected] == ["meta", "delta"]
-    assert collected[1]["text"] == "部分回答"
+    assert [e["type"] for e in collected] == ["meta", "stage", "stage", "stage", "delta"]
+    assert _stages(collected) == ALL_STAGES
+    assert collected[-1]["text"] == "部分回答"
+
+
+# ------------------------------------------------ stage events (contract v1.4)
+def _strip_latency(result: AnswerResult) -> dict:
+    data = dict(result.__dict__)
+    data.pop("latency_ms", None)
+    return data
+
+
+def test_stage_messages_match_contract_literals():
+    from processor.query_processor.events import STAGE_MESSAGES
+
+    assert STAGE_MESSAGES == {
+        "retrieving": "正在检索知识库…",
+        "reranking": "正在重排相关资料…",
+        "generating": "大模型生成中…",
+    }
+    # The ellipsis must be the single-character U+2026, not three dots.
+    for message in STAGE_MESSAGES.values():
+        assert message.endswith("\u2026") and "..." not in message
+
+
+def test_stage_emission_exception_is_swallowed(env, monkeypatch):
+    """A raising emit_stage in any node must not change events or the answer."""
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("stage boom")
+
+    monkeypatch.setattr(c_retrieve, "emit_stage", boom)
+    monkeypatch.setattr(d_rerank, "emit_stage", boom)
+    monkeypatch.setattr(f_generate, "emit_stage", boom)
+
+    events = _collect(QUESTION)
+    types = [e["type"] for e in events]
+    assert types[0] == "meta"
+    assert types[-1] == "done"
+    assert "stage" not in types
+    assert [e["text"] for e in events if e["type"] == "delta"] == [
+        "本基金的管理费为0.30%[2]",
+        "，托管费为0.07%[1]。",
+    ]
+    result = events[-1]["result"]
+    _assert_common_result_fields(result)
+    assert result.refused is False
+    assert result.model == "qwen3.8-flash"
+    assert [c.chunk_id for c in result.citations] == ["d1:0001", "d1:0000"]
+    assert result.answer == f"本基金的管理费为0.30%[2]，托管费为0.07%[1]。\n\n> {DISCLAIMER}"
+
+
+def test_stage_writer_failure_drops_only_stage_events(env, monkeypatch):
+    """If only stage emission fails at the writer layer, meta/delta/done stay intact."""
+    from processor.query_processor import events as events_mod
+
+    original = events_mod.emit_event
+
+    def flaky(event):
+        if event.get("type") == "stage":
+            raise RuntimeError("writer rejected stage")
+        return original(event)
+
+    monkeypatch.setattr(events_mod, "emit_event", flaky)
+    events = _collect(QUESTION)
+    types = [e["type"] for e in events]
+    assert types[0] == "meta"
+    assert types[-1] == "done"
+    assert "stage" not in types
+    result = events[-1]["result"]
+    assert result.refused is False
+    assert len(result.citations) == 2
+    assert result.answer == f"本基金的管理费为0.30%[2]，托管费为0.07%[1]。\n\n> {DISCLAIMER}"
+
+
+@pytest.mark.parametrize(
+    "bad_event",
+    [
+        {"type": "stage", "stage": "unknown_stage", "message": "未知阶段"},
+        {"type": "stage", "stage": "retrieving", "message": ""},
+        {"type": "stage", "stage": "retrieving"},
+        {"type": "stage"},
+        {"type": "weird", "text": "ignored"},
+        "not-a-dict",
+        None,
+    ],
+)
+def test_malformed_or_unknown_custom_events_are_dropped(env, monkeypatch, bad_event):
+    """Service-level guard: only well-formed meta/delta/contract-stage pass through."""
+    from processor.query_processor import events as events_mod
+
+    original = events_mod.emit_event
+
+    def corrupting(event):
+        if event.get("type") == "stage" and event.get("stage") == "retrieving":
+            return original(bad_event) if isinstance(bad_event, dict) else None
+        return original(event)
+
+    monkeypatch.setattr(events_mod, "emit_event", corrupting)
+    events = _collect(QUESTION)
+    assert all(e["type"] != "stage" or e["stage"] != "retrieving" for e in events)
+    # protocol intact: meta first, deltas stream, done last with full result
+    assert events[0]["type"] == "meta"
+    assert events[-1]["type"] == "done"
+    assert [e["type"] for e in events] == ["meta", "stage", "stage", "delta", "delta", "done"]
+    result = events[-1]["result"]
+    assert _strip_latency(result) == _strip_latency(answer_question(QUESTION))
+
+
+def test_stage_events_do_not_change_answer_citations_or_compliance(env, monkeypatch):
+    baseline = _strip_latency(answer_question(QUESTION))
+
+    monkeypatch.setattr(c_retrieve, "emit_stage", lambda *a, **k: True)
+    monkeypatch.setattr(d_rerank, "emit_stage", lambda *a, **k: True)
+    monkeypatch.setattr(f_generate, "emit_stage", lambda *a, **k: True)
+    suppressed = _strip_latency(_collect(QUESTION)[-1]["result"])
+    assert suppressed == baseline
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("stage boom")
+
+    monkeypatch.setattr(c_retrieve, "emit_stage", boom)
+    monkeypatch.setattr(d_rerank, "emit_stage", boom)
+    monkeypatch.setattr(f_generate, "emit_stage", boom)
+    failing = _strip_latency(_collect(QUESTION)[-1]["result"])
+    assert failing == baseline
+
+
+def test_stage_events_not_emitted_on_early_exit_but_present_for_no_evidence(env):
+    # early exit: refusal / small talk → no stage events required
+    early = _collect("推荐一只基金")
+    assert _stages(early) == []
+
+    # no-evidence: stage events reflect the phases actually entered
+    env.milvus.hits = [[]]
+    no_ev = _collect(QUESTION)
+    assert _stages(no_ev) == [STAGE_RETRIEVING]
+    assert no_ev[-1]["result"].refusal_type == "no_evidence"
 
 
 def test_langfuse_failure_does_not_affect_answer(env, monkeypatch):
