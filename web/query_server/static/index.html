@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FinRAG CS · 智能客服</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/common/base.css">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="query-page">
+  <header class="topbar">
+    <div class="topbar-left">
+      <button class="icon-button sidebar-toggle" id="sidebar-toggle" type="button"
+              aria-label="打开会话列表" aria-controls="sidebar" aria-expanded="false">
+        <span aria-hidden="true">☰</span>
+      </button>
+      <span class="brand-mark" aria-hidden="true">FR</span>
+      <a class="brand-name" href="/">FinRAG CS · 智能客服</a>
+      <span class="topbar-divider" aria-hidden="true"></span>
+      <span class="current-section">智能问答</span>
+    </div>
+    <nav class="topbar-actions" aria-label="账户导航">
+      <span id="admin-nav"></span>
+      <span class="user-summary" id="user-summary"></span>
+      <button class="topbar-button" id="logout-button" type="button">退出登录</button>
+    </nav>
+  </header>
+
+  <div class="workspace">
+    <button class="sidebar-backdrop" id="sidebar-backdrop" type="button"
+            aria-label="关闭会话列表" hidden></button>
+    <aside class="sidebar" id="sidebar" aria-label="会话侧栏">
+      <button class="btn btn-primary new-conversation" id="new-conversation" type="button">
+        ＋ 新建对话
+      </button>
+      <div class="sidebar-heading">历史对话</div>
+      <div class="conversation-list" id="conversation-list"></div>
+      <div class="conversation-empty" id="conversation-empty" hidden>还没有会话</div>
+    </aside>
+
+    <main class="chat-main">
+      <section class="filter-bar" aria-label="检索筛选">
+        <label class="filter-field" for="filter-product-type">
+          <span>产品类型</span>
+          <select id="filter-product-type">
+            <option value="">全部</option>
+            <option value="现金管理类">现金管理类</option>
+            <option value="固收类">固收类</option>
+            <option value="混合类">混合类</option>
+            <option value="权益类">权益类</option>
+            <option value="其他">其他</option>
+          </select>
+        </label>
+        <label class="filter-field" for="filter-risk-level">
+          <span>风险等级</span>
+          <select id="filter-risk-level">
+            <option value="">全部</option>
+            <option value="R1">R1</option>
+            <option value="R2">R2</option>
+            <option value="R3">R3</option>
+            <option value="R4">R4</option>
+            <option value="R5">R5</option>
+            <option value="未知">未知</option>
+          </select>
+        </label>
+        <button class="clear-filters" id="clear-filters" type="button">清除筛选</button>
+        <span class="filter-summary" id="filter-summary">当前未限制产品类型和风险等级</span>
+      </section>
+
+      <section class="messages" id="messages" aria-label="对话消息" aria-live="polite">
+        <div class="empty-state" id="empty-state">
+          <div class="empty-icon" aria-hidden="true">FR</div>
+          <h1>您好，我是金融产品智能客服</h1>
+          <p>
+            我可以基于知识库为您查询银行理财与公募基金产品的费率、风险等级、投资范围、申赎规则等信息，
+            所有回答均附来源与免责声明。
+          </p>
+          <div class="example-grid" aria-label="示例问题">
+            <button class="example-question" type="button"
+                    data-question="天弘余额宝货币市场基金的管理费和托管费是多少？">
+              天弘余额宝货币市场基金的管理费和托管费是多少？
+            </button>
+            <button class="example-question" type="button"
+                    data-question="易方达蓝筹精选混合型证券投资基金的申购费和赎回费是多少？">
+              易方达蓝筹精选混合型证券投资基金的申购费和赎回费是多少？
+            </button>
+            <button class="example-question" type="button"
+                    data-question="建信理财嘉鑫(稳利)固收类封闭式产品2026年第722期的风险等级和投资范围是什么？">
+              建信理财嘉鑫(稳利)固收类封闭式产品2026年第722期的风险等级和投资范围是什么？
+            </button>
+            <button class="example-question" type="button"
+                    data-question="华夏上证科创板50成份交易型开放式指数基金的运作费率和风险等级是多少？">
+              华夏上证科创板50成份交易型开放式指数基金的运作费率和风险等级是多少？
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <form class="composer" id="composer">
+        <label class="sr-only" for="question-input">请输入问题</label>
+        <textarea id="question-input" rows="1" maxlength="1001"
+                  placeholder="请输入您想了解的产品问题，例如：XX 基金的管理费是多少？"></textarea>
+        <button class="btn btn-primary send-button" id="send-button" type="submit" disabled>发送</button>
+      </form>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/static/markdown.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
