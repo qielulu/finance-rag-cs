@@ -158,12 +158,14 @@ def test_derive_product_name(raw, filename, expected):
 
 def test_extract_rule_metadata_returns_six_keys():
     meta = cm.extract_rule_metadata(SAMPLE_MD, "易方达蓝筹精选混合型证券投资基金-产品资料概要更新-20261130.pdf")
-    internal = meta.pop("_risk_basis")
+    internal = {k: meta.pop(k) for k in ("_risk_basis", "_date_basis", "_catalog")}
     assert set(meta.keys()) == set(cm.METADATA_KEYS)
     assert meta["product_type"] == "混合类"
     assert meta["risk_level"] == "R4"
     assert meta["source_type"] == "fund_summary"
-    assert internal is not None
+    assert internal["_risk_basis"] is not None
+    assert internal["_date_basis"] is None
+    assert internal["_catalog"] is False
 
 
 # --------------------------------------------------------------------- node: merge / LLM
@@ -214,15 +216,15 @@ def test_metadata_node_rule_priority_over_llm(monkeypatch):
     meta = out["metadata"]
     assert events == [("metadata", 40, "正在抽取文档元数据")]
     assert list(meta.keys()) == list(cm.METADATA_KEYS)
-    # LLM fills title / product_name
+    # LLM fills title; the rule-derived full fund name is kept over the LLM's answer
     assert meta["title"] == "LLM 标题"
-    assert meta["product_name"] == "LLM 产品名"
+    assert meta["product_name"] == "易方达蓝筹精选混合型证券投资基金"
     # rules win for product_type / risk_level / source_type
     assert meta["product_type"] == "混合类"
     assert meta["risk_level"] == "R4"
     assert meta["source_type"] == "fund_summary"
-    # rule had no date -> LLM date accepted
-    assert meta["effective_date"] == "2026-01-02"
+    # rule hit from filename date (-20261130) wins over the LLM date
+    assert meta["effective_date"] == "2026-11-30"
     # inference warning present
     assert any("风险等级未在文中明确标注" in w for w in out["warnings"])
     # LLM called with light model + prompt contains filename and excerpt
@@ -301,7 +303,8 @@ def test_metadata_node_llm_invalid_enums_fall_back_with_warning(monkeypatch):
     assert meta["product_type"] == "混合类"
     assert meta["risk_level"] == "R4"
     assert meta["source_type"] == "fund_summary"
-    assert meta["effective_date"] == ""
+    # rule date from filename wins; invalid LLM date is ignored
+    assert meta["effective_date"] == "2026-11-30"
     assert meta["title"] == "易方达蓝筹精选混合型证券投资基金基金产品资料概要（更新）"
     assert any("非法" in w for w in out["warnings"])
 
@@ -336,3 +339,284 @@ def test_ensure_h1_helper():
     assert cm.ensure_h1("正文", "标题") == "# 标题\n\n正文"
     assert cm.ensure_h1("# 已有\n\n正文", "标题") == "# 已有\n\n正文"
     assert cm.ensure_h1("  正文", "标题") == "# 标题\n\n正文"
+
+
+# --------------------------------------------------------------------- RW-002 v2: regressions
+def test_product_name_full_fund_name_not_overridden_by_share_class_short_name(monkeypatch):
+    md = (
+        "# 易方达纯债债券型证券投资基金（易方达纯债债券A）\n\n"
+        "# 基金产品资料概要更新\n\n编制日期：2026年11月27日\n\n送出日期：2026年11月30日\n\n"
+        "基金类型：债券型\n\n<table><tr><td>基金简称</td><td>易方达纯债债券</td></tr>"
+        "<tr><td>下属基金简称</td><td>易方达纯债债券A</td></tr></table>"
+    )
+    llm = {
+        "title": "易方达纯债债券型证券投资基金（易方达纯债债券A）",
+        "product_name": "易方达纯债债券A",
+        "product_type": "固收类",
+        "risk_level": "R2",
+        "effective_date": "2026-11-27",
+        "source_type": "fund_summary",
+    }
+    out, _events, _minio, _calls = run_node(monkeypatch, md, filename="易方达纯债债券A-基金产品资料概要更新-20261130.pdf", llm=llm)
+    meta = out["metadata"]
+    assert meta["product_name"] == "易方达纯债债券型证券投资基金"
+    assert meta["product_type"] == "固收类"
+    assert meta["risk_level"] == "R2"
+    # rule date (送出日期) wins over LLM date
+    assert meta["effective_date"] == "2026-11-30"
+    # truncated LLM title is replaced by the more complete rule title
+    assert meta["title"] == "易方达纯债债券型证券投资基金（易方达纯债债券A）基金产品资料概要更新"
+
+
+def test_product_name_llm_used_when_rule_is_not_a_full_fund_name(monkeypatch):
+    md = "# 产品说明书\n\n这是一份没有基金全称的说明文档正文内容，用于测试 LLM 补全。"
+    llm = {"title": "产品说明书", "product_name": "某稳健产品", "product_type": "其他", "risk_level": "未知", "effective_date": None, "source_type": "other"}
+    out, _events, _minio, _calls = run_node(monkeypatch, md, filename="说明.pdf", llm=llm)
+    assert out["metadata"]["product_name"] == "某稳健产品"
+
+
+def test_effective_date_llm_used_when_rule_has_no_document_date(monkeypatch):
+    md = "# 某产品\n\n这是一段没有日期的说明文本内容，用于测试 LLM 日期兜底。"
+    llm = {"title": "某产品", "product_name": "某产品", "product_type": "其他", "risk_level": "未知", "effective_date": "2026-03-04", "source_type": "other"}
+    out, _events, _minio, _calls = run_node(monkeypatch, md, filename="某产品.pdf", llm=llm)
+    assert out["metadata"]["effective_date"] == "2026-03-04"
+
+
+def test_effective_date_chinese_numeral_report_dispatch_date():
+    text = "易方达货币市场基金\n\n2026 年第 3 季度报告\n\n报告送出日期：二〇二六年十月二十七日\n\n基金合同生效日 2005年2月2日"
+    assert cm.extract_effective_date(text, "易方达货币市场基金-2026年第3季度报告.pdf") == "2026-10-27"
+    date, basis = cm.extract_effective_date_with_basis(text, "易方达货币市场基金-2026年第3季度报告.pdf")
+    assert date == "2026-10-27" and basis is None
+
+
+def test_effective_date_chinese_numeral_variants():
+    assert cm.parse_cn_date("二〇二六年十月二十七日") == "2026-10-27"
+    assert cm.parse_cn_date("二〇二六年十一月三十日") == "2026-11-30"
+    assert cm.parse_cn_date("二〇二六年十二月十日") == "2026-12-10"
+    assert cm.parse_cn_date("二〇二六年一月一日") == "2026-01-01"
+    assert cm.parse_cn_date("二〇二六年十二月三十一日") == "2026-12-31"
+    assert cm.parse_cn_date("不是日期") is None
+
+
+def test_effective_date_filename_fallback_for_prospectus():
+    text = "# 易方达纯债债券型证券投资基金更新的招募说明书\n\n本基金基金合同于 2012 年 5 月 3 日正式生效。\n\n招募说明书正文……"
+    date, basis = cm.extract_effective_date_with_basis(text, "易方达纯债债券型证券投资基金-更新的招募说明书-20261130.pdf")
+    assert date == "2026-11-30" and basis is None
+
+
+def test_effective_date_falls_back_to_contract_date_with_warning(monkeypatch):
+    md = "# 某基金招募说明书\n\n本基金基金合同于 2015 年 6 月 1 日正式生效。\n\n正文内容足以通过清洗校验。"
+    out, _events, _minio, _calls = run_node(monkeypatch, md, filename="某基金招募说明书.pdf", llm={})
+    assert out["metadata"]["effective_date"] == "2015-06-01"
+    assert any("回退基金合同生效日" in w for w in out["warnings"])
+
+
+def test_effective_date_unknown_outputs_empty_string(monkeypatch):
+    md = "# 某基金说明书\n\n没有任何日期的说明文本内容，长度足够通过清洗与元数据检查。"
+    out, _events, _minio, _calls = run_node(monkeypatch, md, filename="某基金说明书.pdf", llm={})
+    assert out["metadata"]["effective_date"] == ""
+    assert not any("回退基金合同生效日" in w for w in out["warnings"])
+
+
+# ---- risk: real-corpus snippets (RW-002 v2 Item 2) ----
+def test_risk_prospectus_boilerplate_high_risk_not_r5():
+    text = (
+        "# 易方达纯债债券型证券投资基金更新的招募说明书\n\n"
+        "本基金不直接在二级市场买入股票、权证等权益类资产，也不参与一级市场新股申购和新股增发，"
+        "同时不参与可转换债券投资。\n\n"
+        "托管人内控：在全面控制的基础上，关注重要托管业务重要事项和高风险环节。\n"
+        "合格境内机构投资者托管（QDII）资格。\n"
+    )
+    risk, basis = cm.infer_risk_level(text, "易方达纯债债券型证券投资基金-更新的招募说明书-20261130.pdf", "固收类")
+    assert risk == "R2"
+    assert basis and "纯债" in basis
+
+
+def test_risk_equity_index_report_scope_keywords_not_r5():
+    # investment-scope / market-commentary mentions of 科创板/创业板/杠杆/商品 must not trigger R5
+    text = (
+        "# 易方达沪深 300 交易型开放式指数发起式证券投资基金联\n\n# 2026 年第 3 季度报告\n\n"
+        "创业板指在科技行情退潮下领跌。\n"
+        "本基金可投资科创板股票，并利用股指期货的杠杆作用，另有商品消费相关表述。\n"
+        "易方达中证海外中国互联网50(QDII-ETF) 为本公司旗下其他基金。\n"
+        "<table><tr><td>基金简称</td><td colspan=\"3\">易方达沪深300ETF联接</td></tr></table>"
+    )
+    risk, basis = cm.infer_risk_level(
+        text,
+        "易方达沪深300ETF联接基金-2026年第3季度报告.pdf",
+        "权益类",
+        title="易方达沪深300交易型开放式指数发起式证券投资基金联接基金2026年第3季度报告",
+        product_name="易方达沪深300交易型开放式指数发起式证券投资基金联接基金",
+    )
+    assert risk == "R4"
+    assert basis == "产品类型为权益类"
+
+
+def test_risk_consumer_equity_report_r4():
+    text = (
+        "# 易方达消费行业股票型证券投资基金\n\n2026 年第 3 季度报告\n\n"
+        "代表成长风格的创业板指数跌 27.80%，私人部门继续去杠杆。"
+        "报告期末持有可转债 205,763,250 元。\n"
+        "<table><tr><td>基金简称</td><td>易方达消费行业股票</td></tr></table>"
+    )
+    risk, basis = cm.infer_risk_level(
+        text,
+        "易方达消费行业股票型证券投资基金-2026年第3季度报告.pdf",
+        "权益类",
+        title="易方达消费行业股票型证券投资基金2026年第3季度报告",
+        product_name="易方达消费行业股票型证券投资基金",
+    )
+    assert risk == "R4"
+
+
+def test_risk_qdii_overseas_fund_r5():
+    text = (
+        "# 易方达中证海外中国互联网 50 交易型开放式指数证券投资基金\n\n2026 年第 3 季度报告\n\n"
+        "<table><tr><td>基金简称</td><td>易方达中证海外中国互联网50(QDII-ETF)</td></tr></table>"
+    )
+    risk, basis = cm.infer_risk_level(
+        text,
+        "易方达中国互联网50ETF-2026年第3季度报告.pdf",
+        "权益类",
+        title="易方达中证海外中国互联网50交易型开放式指数证券投资基金2026年第3季度报告",
+        product_name="易方达中证海外中国互联网50交易型开放式指数证券投资基金",
+    )
+    assert risk == "R5"
+    assert basis and "R5" not in basis
+
+
+def test_risk_fixed_income_enhanced_and_convertible_bond_funds_are_r3():
+    jian = "本基金的投资范围包括可转换债券(含分离型可转换债券)、股票、权证等权益类品种。"
+    for text, filename in (
+        ("易方达增强回报债券型证券投资基金", "易方达增强回报债券A-基金产品资料概要更新-20261130.pdf"),
+        (jian, "易方达安心回报债券A-基金产品资料概要更新-20261130.pdf"),
+        ("报告期末持有可转债 5,145,195 元。", "易方达安心回报债券型证券投资基金-2026年第3季度报告.pdf"),
+    ):
+        risk, _basis = cm.infer_risk_level(text, filename, "固收类")
+        assert risk == "R3", filename
+
+
+def test_risk_pure_bond_fund_consistent_r2():
+    pure = "本基金不参与可转换债券投资，也不直接在二级市场买入股票。"
+    for text, filename in (
+        ("", "易方达纯债债券A-基金产品资料概要更新-20261130.pdf"),
+        (pure, "易方达纯债债券型证券投资基金-2026年第3季度报告.pdf"),
+        (pure + "关注高风险环节", "易方达纯债债券型证券投资基金-更新的招募说明书-20261130.pdf"),
+    ):
+        risk, _basis = cm.infer_risk_level(text, filename, "固收类")
+        assert risk == "R2", filename
+
+
+def test_risk_explicit_high_risk_statement_still_r5():
+    risk, basis = cm.infer_risk_level("本产品属于高风险品种。", "某产品.pdf", "其他")
+    assert risk == "R5" and basis
+    risk, _ = cm.infer_risk_level("本基金为高风险等级产品。", "某基金.pdf", "混合类")
+    assert risk == "R5"
+
+
+# ---- catalogue / capability self-built markdown (RW-002 v2 Item 3) ----
+CATALOG_MD = (
+    "# 易方达基金智能客服 · 产品目录与能力说明\n\n"
+    "> 本目录由本知识库依据公开披露的基金产品资料概要整理。风险等级为本知识库标注口径（R1 低风险 ～ R5 高风险）。\n\n"
+    "| 序号 | 产品名称（基金全称） | 份额简称 | 产品类型 | 风险等级 | 已收录资料 |\n"
+    "| --- | --- | --- | --- | --- | --- |\n"
+    "| 1 | 易方达货币市场基金 | 易方达货币A | 现金管理类 | R1 | 招募说明书、产品资料概要 |\n"
+    "| 8 | 易方达中证海外中国互联网50交易型开放式指数证券投资基金 | 易方达中国互联网50ETF | 权益类（QDII 指数） | R5 | 招募说明书 |\n"
+)
+
+
+def test_catalog_document_rule_outputs_manifest_values():
+    meta = cm.extract_rule_metadata(CATALOG_MD, "易方达基金智能客服-产品目录与能力说明.md")
+    assert meta["product_name"] == "易方达基金产品目录"
+    assert meta["product_type"] == "其他"
+    assert meta["risk_level"] == "未知"
+    assert meta["source_type"] == "other"
+    assert meta["effective_date"] == ""
+    assert meta["title"] == "易方达基金智能客服产品目录与能力说明"
+    assert meta["_catalog"] is True
+    assert meta["_risk_basis"] is None
+
+
+def test_catalog_document_detected_by_filename_or_h1():
+    assert cm.is_catalog_document("# 随便的标题\n\n正文", "某公司-产品目录.md")
+    assert cm.is_catalog_document("# 智能客服能力说明\n\n正文", "notes.md")
+    assert not cm.is_catalog_document("# 易方达货币市场基金\n\n正文", "易方达货币市场基金-2026年第3季度报告.pdf")
+
+
+def test_catalog_metadata_node_skips_llm_and_uses_rule_values(monkeypatch):
+    out, events, minio, llm_calls = run_node(
+        monkeypatch,
+        CATALOG_MD,
+        filename="易方达基金智能客服-产品目录与能力说明.md",
+        llm={"product_name": "易方达基金智能客服", "product_type": "现金管理类", "risk_level": "R1", "source_type": "fund_prospectus"},
+    )
+    meta = out["metadata"]
+    assert llm_calls == []  # LLM not consulted for self-built catalogue docs
+    assert meta == {
+        "title": "易方达基金智能客服产品目录与能力说明",
+        "product_name": "易方达基金产品目录",
+        "product_type": "其他",
+        "risk_level": "未知",
+        "effective_date": "",
+        "source_type": "other",
+    }
+    assert out["warnings"] == []
+    assert events == [("metadata", 40, "正在抽取文档元数据")]
+    assert minio.puts[0]["key"] == "markdown/doc-42/normalized.md"
+
+
+# ---- title / name repair from real MinerU heading artifacts ----
+def test_title_joined_from_split_h1_fragments():
+    md = "# 易方达货币市场基金（易方达货币A）基金产品资料\n\n# 概要更新\n\n编制日期：2026年11月16日"
+    assert cm.extract_title(md, "x.pdf") == "易方达货币市场基金（易方达货币A）基金产品资料概要更新"
+
+
+def test_title_and_product_name_repair_truncated_heading_from_body():
+    md = (
+        "# 易方达沪深 300 交易型开放式指数发起式证券投资基金联\n\n# 2026 年第 3 季度报告\n\n"
+        "## §1 重要提示\n\n"
+        "易方达沪深 300交易型开放式指数发起式证券投资基金联接基金累计净值增长率与业绩比较基准收益率的历史走势对比图\n"
+    )
+    rules = cm.extract_rule_metadata(md, "易方达沪深300ETF联接基金-2026年第3季度报告.pdf")
+    assert rules["product_name"] == "易方达沪深300交易型开放式指数发起式证券投资基金联接基金"
+    assert rules["title"] == "易方达沪深300交易型开放式指数发起式证券投资基金联接基金2026年第3季度报告"
+
+
+def test_title_completed_from_filename_for_quarterly_report_with_h1_fund_name_only():
+    md = "# 易方达纯债债券型证券投资基金\n\n2026 年第 3 季度报告\n\n报告送出日期：二〇二六年十月二十七日"
+    rules = cm.extract_rule_metadata(md, "易方达纯债债券型证券投资基金-2026年第3季度报告.pdf")
+    assert rules["title"] == "易方达纯债债券型证券投资基金2026年第3季度报告"
+    assert rules["product_name"] == "易方达纯债债券型证券投资基金"
+    assert rules["effective_date"] == "2026-10-27"
+
+
+def test_product_name_normalizes_mineru_spaces():
+    assert cm.normalize_name_spaces("易方达中证海外中国互联网 50 交易型开放式指数证券投资基金") == "易方达中证海外中国互联网50交易型开放式指数证券投资基金"
+    assert cm.normalize_name_spaces("易方达增强回 报债券A") == "易方达增强回报债券A"
+
+
+def test_title_rule_full_name_preferred_over_llm_short_name_title(monkeypatch):
+    md = (
+        "# 易方达沪深 300 交易型开放式指数发起式证券投资基金联\n\n# 2026 年第 3 季度报告\n\n"
+        "## §1 重要提示\n\n"
+        "易方达沪深 300交易型开放式指数发起式证券投资基金联接基金累计净值增长率与业绩比较基准收益率的历史走势对比图\n"
+    )
+    llm = {
+        "title": "易方达沪深300ETF联接基金-2026年第3季度报告",
+        "product_name": "易方达沪深300ETF联接基金",
+        "product_type": "权益类",
+        "risk_level": "R4",
+        "effective_date": "2026-10-27",
+        "source_type": "periodic_report",
+    }
+    out, _events, _minio, _calls = run_node(monkeypatch, md, filename="易方达沪深300ETF联接基金-2026年第3季度报告.pdf", llm=llm)
+    meta = out["metadata"]
+    assert meta["product_name"] == "易方达沪深300交易型开放式指数发起式证券投资基金联接基金"
+    assert meta["title"] == "易方达沪深300交易型开放式指数发起式证券投资基金联接基金2026年第3季度报告"
+    assert meta["risk_level"] == "R4"
+    assert meta["effective_date"] == "2026-10-27"
+
+
+def test_title_unrelated_llm_title_still_wins(monkeypatch):
+    assert not cm._prefer_rule_title("LLM 标题", "易方达蓝筹精选混合型证券投资基金基金产品资料概要（更新）")
+    assert cm._prefer_rule_title("易方达沪深300ETF联接基金-2026年第3季度报告", "易方达沪深300交易型开放式指数发起式证券投资基金联接基金2026年第3季度报告")
