@@ -1,6 +1,6 @@
-# contracts/ui-spec.md — 页面与交互规格（v1.2）
+# contracts/ui-spec.md — 页面与交互规格（v1.3）
 
-> 冻结版本：**v1.2**（2026-12-21）。原生 HTML / CSS / JS（无前端框架、无构建步骤）。
+> 冻结版本：**v1.3**（2026-12-21，Phase 1 CR 裁决后修订：见 `CHANGELOG.md` v1.3）。原生 HTML / CSS / JS（无前端框架、无构建步骤）。
 > 共享样式 `web/common/static/base.css` 定义设计 tokens 与公共组件；页面自己的 `app.css` 只写页面特有布局，**必须**先引入 `/static/common/base.css`。
 > 安全底线：所有动态内容（文件名、标题、消息、引用、会话标题、报错文案）用 `textContent` / `createElement` 渲染；Markdown 渲染先整体转义再解析受限语法；**禁止**把用户输入或模型输出直接拼进 `innerHTML`。
 
@@ -83,7 +83,7 @@
 - 空列表文案：「暂无文档，请先上传或粘贴文本」。
 - 操作：
   - 查看 → 打开文档详情弹窗。
-  - 重新导入 → 确认后 `POST /api/documents/{doc_id}/reimport`；202 进入进度区并开始轮询；409 显示 `detail`。
+  - 重新导入 → **直接** `POST /api/documents/{doc_id}/reimport`（不弹二次确认；仅删除需二次确认，CR-002 裁定）；202 进入进度区并开始轮询；409 显示 `detail`。
   - 删除 → 二次确认弹窗（「确定删除《{filename}》？将同时清除其分块、向量与文件，不可恢复。」）；`DELETE /api/documents/{doc_id}`；成功刷新列表；409 显示 `detail`。
 
 ### 3.5 文档详情弹窗
@@ -100,19 +100,21 @@
 
 ## 4. 检索页（`web/query_server/static/`，user 与 admin，`:8002`）
 
+> 文案定稿以 `docs/prds/05-retrieval-server-agent-prd.md` §9 为准（CR-QS-02 裁定，v1.3）：如下条目与任务书逐字一致。
+
 ### 4.1 顶栏
-- 左：品牌「智能客服」+ 「智能问答」。
-- 右：admin 额外显示 `知识库导入 ↗`（`href="{links.import}/"`，同主机名免登录）；`{username} · 管理员|普通用户`；`退出`。
+- 左：品牌「FinRAG CS · 智能客服」+ 导航「智能问答」（激活）。
+- 右：admin 额外显示 `知识库导入 ↗`（`href="{links.import}/"`，同主机名免登录）；`{username} · {角色}`（管理员|普通用户）；`退出登录`。
 - **user 不渲染导入入口**（DOM 中不存在）。
 
 ### 4.2 布局
-- 左侧会话侧栏（默认宽 260px，可折叠）：`＋ 新建对话` 按钮；会话列表（标题、相对/短时间、删除按钮带二次确认）；当前会话高亮；空列表文案「暂无历史对话」。
+- 左侧会话侧栏（默认宽 260px，可折叠）：`＋ 新建对话` 主按钮；会话列表（标题单行省略、短时间如今天 `HH:mm` 否则 `MM-DD`、悬浮删除按钮，删除确认 `confirm("确定删除该会话？")`）；当前会话高亮；空列表文案「还没有会话」。
 - 右侧主区：筛选条 + 消息区 + 输入区。
-- 筛选条（输入框上方，始终可见）：`产品类型` 下拉（不限 / 现金管理类 / 固收类 / 混合类 / 权益类 / 其他）、`风险等级` 下拉（不限 / R1–R5 / 未知）、`清除` 链接；选择值在页面内保持（跨多轮提问），随每次提问作为 `filters` 发送（未选则不发该键）。
+- 筛选条（输入框上方，始终可见）：`产品类型` 下拉（全部 / 现金管理类 / 固收类 / 混合类 / 权益类 / 其他）、`风险等级` 下拉（全部 / R1–R5 / 未知）、`清除筛选`；「全部」不发该字段；选择值在页面生命周期内保持（跨多轮提问），刷新重置；随每次提问作为 `filters` 发送。
 
 ### 4.3 空状态（无消息时）
-- 欢迎语：「您好，我是 FinRAG CS 智能客服，可以为您查询银行理财与公募基金产品的费率、风险等级、投资范围、申赎规则等客观信息。」
-- 4 个示例问题按钮（点击填入输入框或直接发送；**定稿如下，基于 `data/seed/manifest.json` 真实产品**）：
+- 欢迎语：「您好，我是金融产品智能客服」；说明文案：「我可以基于知识库为您查询银行理财与公募基金产品的费率、风险等级、投资范围、申赎规则等信息，所有回答均附来源与免责声明。」
+- 4 个示例问题按钮（点击即发送；**定稿如下，基于 `data/seed/manifest.json` 真实产品**）：
   1. `天弘余额宝货币市场基金的管理费和托管费是多少？`
   2. `易方达蓝筹精选混合型证券投资基金的申购费和赎回费是多少？`
   3. `建信理财嘉鑫(稳利)固收类封闭式产品2026年第722期的风险等级和投资范围是什么？`
@@ -122,10 +124,10 @@
 - 用户消息：右对齐气泡（主色浅底/主色文字）；文本按纯文本渲染（保留换行）。
 - 助手消息：左对齐白色卡片（圆角 12px、边框、阴影），结构自上而下：
   1. 正文：Markdown 安全渲染（先整体 HTML 转义；支持段落、换行、标题、列表、加粗、行内代码、引用块；`[n]` 渲染为可点击引用芯片 `<button class="cite-chip">[n]</button>`，点击定位并高亮下方对应来源卡片）。
-  2. 来源卡片区（`citations` 非空时）：每张卡片显示 `[n] 文件名 · 产品名 · 章节 · 风险等级 · 片段`（snippet 截断展示 + title 全量），`data-index` 与引用芯片对应。
-  3. 底部工具行：拒答徽标（`investment_advice`→「投资建议」、`return_guarantee`→「收益承诺」、`no_evidence`→「无依据」、`out_of_scope`→「越界」、`refused=true` 且 `refusal_type=null`→「服务异常」；`small_talk` 与正常回答不显示徽标）、耗时（`latency_ms` 毫秒/秒）、赞/踩按钮（当前 `feedback` 高亮；点击 `POST /api/messages/{id}/feedback`，失败回滚并提示）、admin 且有 `trace_url` 时显示 `<a href="{trace_url}" target="_blank" rel="noopener">查看链路 ↗</a>`（**user 不渲染**）。
-  4. 免责声明：正文/话术自带或在底部以浅灰小字展示；服务端返回的 `content` 已含 `> 免责声明` 引用块时按 Markdown 渲染。
-- 流式期间：助手占位卡片逐字追加；发送按钮/输入区禁用；显示「正在思考…」直到首个 delta。
+  2. 来源卡片区（`citations` 非空时）：标题「参考来源（n）」；每条卡片显示 `[n]`、`filename`、`product_name`（与文件名不同时）、`section_path`、风险等级、`snippet`（截断展示 + title 全量），`data-idx` 与引用芯片对应；点击正文芯片滚动并高亮对应卡片（约 1.5s）。
+  3. 底部工具行：拒答徽标（`investment_advice`→「已拒答 · 投资建议」、`return_guarantee`→「已拒答 · 收益承诺」、`no_evidence`→「无依据 · 未作答」、`out_of_scope`→「越界问题 · 已拒答」、`refused=true` 且 `refusal_type=null`→「服务异常」；`small_talk` 与正常回答不显示徽标）、耗时「`耗时 {latency_ms/1000 保留 1 位}s`」、`赞` / `踩` 按钮（active 高亮当前 `feedback`；点击 `POST /api/messages/{id}/feedback`，失败提示并回滚）、admin 且有 `trace_url` 时显示 `<a href="{trace_url}" target="_blank" rel="noopener">查看链路 ↗</a>`（**user 不渲染**）。
+  4. 免责声明：正文/话术自带或在底部以引用块展示；服务端返回的 `content` 已含 `> 免责声明` 引用块时按 Markdown 渲染（不重复追加）。
+- 流式期间：助手占位卡片逐字追加累积文本（`[n]` 暂为普通文本）；发送按钮禁用并显示「生成中…」；输入区禁用；收到 `done` 后整体重渲染。
 - **流式解析**：`fetch('/api/chat/stream', {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin', body})` → 读 `response.body.getReader()`，`TextDecoder` 累积缓冲，按 `\n\n` 切分 SSE 帧，解析 `event:` 与 `data:`（多行 data 拼接）。处理：
   - `meta`：记录 `assistant_message_id`（供反馈按钮使用）；
   - `delta`：追加文本并触发 Markdown 增量渲染；
@@ -135,8 +137,8 @@
 - 刷新/切换会话：`GET /api/conversations/{id}/messages` 恢复消息、引用、拒答徽标、反馈状态、admin 的 `trace_url`。
 
 ### 4.5 输入区
-- 自适应多行文本框（`textarea`，`rows` 随内容增长，最大高度约 160px）；占位「请输入您想了解的产品问题，Enter 发送，Shift+Enter 换行」。
-- Enter 发送 / Shift+Enter 换行；发送按钮（流式期间禁用）；输入为空（去空白）不发送；>1000 字前端提示「问题过长（最多 1000 字）」。
+- 自适应多行文本框（`textarea`，约最多 5 行）；占位「请输入您想了解的产品问题，例如：XX 基金的管理费是多少？」。
+- Enter 发送 / Shift+Enter 换行；`发送` 按钮（流式期间禁用显示「生成中…」）；输入为空（去空白）不发送/禁用；>1000 字前端提示「问题过长（最多 1000 字）」。
 - 发送时若当前无 `conversation_id`：先 `POST /api/conversations` 新建（201）再发送；会话建立后刷新侧栏；首条问题后自动命名（后端负责，前端用 `done.conversation.title` 更新）。
 
 ### 4.6 响应式底线

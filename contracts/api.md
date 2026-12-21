@@ -1,6 +1,6 @@
-# contracts/api.md — 接口契约（v1.2）
+# contracts/api.md — 接口契约（v1.3）
 
-> 冻结版本：**v1.2**（2026-12-21）。基线：`docs/prds/00-master-prd.md` 第 6 章 + 附录 A；Worker PRD 02–05 的硬契约与本文件一致。
+> 冻结版本：**v1.3**（2026-12-21，Phase 1 CR 裁决后修订：见 `CHANGELOG.md` v1.3）。基线：`docs/prds/00-master-prd.md` 第 6 章 + 附录 A；Worker PRD 02–05 的硬契约与本文件一致。
 > 共享层实际签名以 `config/settings.py`、`utils/*.py`、`web/common/auth.py` 源码为准（本文件第 1 节摘要）；变更走 CR。
 
 ---
@@ -133,9 +133,9 @@ def ensure_collection() -> None: ...
 - 错误码全集：`UNSUPPORTED_FILE_TYPE` `EMPTY_FILE` `MINERU_SUBMIT_FAILED` `MINERU_UPLOAD_FAILED` `MINERU_PARSE_FAILED` `MINERU_TIMEOUT` `MINERU_UNSUPPORTED_FORMAT` `MINERU_ZIP_INVALID` `DECODE_FAILED` `EMPTY_CONTENT` `EMBEDDING_FAILED` `MILVUS_WRITE_FAILED` `MINIO_WRITE_FAILED` `MONGO_WRITE_FAILED` `INTERNAL_ERROR`。
 - 元数据 LLM 抽取失败不是致命错误：规则兜底 + `warnings`。
 - 写入范围：MinIO `markdown/{doc_id}/**`、Mongo `chunks`、Milvus `CHUNKS_COLLECTION`；**不写** `documents` / `import_tasks` / `users` / `conversations` / `messages`。
-- `delete_document(doc_id)` 幂等：删除 Mongo `chunks`（`doc_id`）、Milvus 该 `doc_id` 实体、MinIO `markdown/{doc_id}/`（含 images）；不删 `originals/{doc_id}/` 与 `documents`/`import_tasks`（由 import_server 负责）。
+- `delete_document(doc_id)` 幂等：删除 Mongo `chunks`（`doc_id`）、Milvus 该 `doc_id` 实体、MinIO `markdown/{doc_id}/`（含 images）与 `originals/{doc_id}/`（与 import_server 双保险、幂等无副作用）；不删 `documents`/`import_tasks`（由 import_server 负责）。**归属口径（CR-1 / CR-001 裁定）**：`originals/{doc_id}/` 的清理主责在 import_server（`DELETE /api/documents/{doc_id}` 在 `delete_document` 成功后调用 `delete_prefix(originals/{doc_id}/)`），`delete_document` 同时清理该前缀作为防御性兜底；两边均须幂等。
 - 分块参数：`CHUNK_SIZE=800`、`CHUNK_OVERLAP=120`、`CHUNK_MAX_SIZE=1200`（按标题结构分块，超长再切分）。
-- 元数据 6 键默认：`title`（文件名去扩展名或 H1）、`product_name`（默认同 title）、`product_type`（默认 `其他`）、`risk_level`（默认 `未知`）、`effective_date`（`YYYY-MM-DD` 或 `""`）、`source_type`（默认 `other`）。
+- 元数据 6 键默认：`title`（文件名去扩展名或 H1）、`product_name`（默认同 title）、`product_type`（默认 `其他`）、`risk_level`（默认 `未知`）、`effective_date`（`YYYY-MM-DD`；**未知统一为 `""`（空字符串），不使用 `null`**——LLM 返回 `null`/空串时归一为 `""`，documents/chunks/metadata 一致；CR-2 裁定）、`source_type`（默认 `other`）。
 - 文件类型路由：`pdf/doc/docx` → MinerU 云端 API v4（`MINERU_BASE_URL` + `MINERU_API_TOKEN`，异步批次轮询 `MINERU_POLL_INTERVAL_SECONDS`，总超时 `MINERU_TIMEOUT_SECONDS`；产物 `full.md` + `images/` 存 MinIO）；`md/txt` 直接解码（`utf-8-sig` → `gb18030`），失败 `DECODE_FAILED`。
 - `ensure_collection()`：调用 `utils.milvus_utils.ensure_chunks_collection()` + 在 Mongo `chunks` 幂等建索引 `(doc_id, chunk_index)`。
 
@@ -180,7 +180,7 @@ def stream_answer(question: str, history: list[dict] | None = None,
                   conversation_id: str | None = None) -> Iterator[dict]: ...
 ```
 
-- `history`：`[{"role":"user"|"assistant","content":str}]` 时间升序；工作流按 `HISTORY_MAX_TURNS` 截取最近 N 轮（2N 条）。`filters`：`{"product_type": str|None, "risk_level": str|None}`；非法值抛 `RetrievalPipelineError("INVALID_FILTER", ...)`；未知键忽略。
+- `history`：`[{"role":"user"|"assistant","content":str}]` 时间升序；工作流按 `HISTORY_MAX_TURNS` 截取最近 N 轮（2N 条）。`filters`：`{"product_type": str|None, "risk_level": str|None}`；非法值抛 `RetrievalPipelineError("INVALID_FILTER", ...)`；未知键忽略。**补充口径（Worker B 说明，v1.3 确认）**：`filters` 中值为空字符串 `""` 视为未设置（等同 `None`，不抛错）；非字符串或枚举外值抛 `INVALID_FILTER`。
 - `question` 规范化 `" ".join(question.split())`，长度 1–1000，否则 `INVALID_QUESTION`。
 - `stream_answer` 事件（有序 dict）：
   - `{"type":"meta","intent":str,"rewritten_query":str,"refused":bool}`（首事件）
@@ -191,7 +191,7 @@ def stream_answer(question: str, history: list[dict] | None = None,
 - 基础设施级失败抛 `RetrievalPipelineError`：`INVALID_QUESTION` `INVALID_FILTER` `EMBEDDING_UNAVAILABLE` `MILVUS_UNAVAILABLE` `GENERATION_FAILED` `CONFIG_ERROR`。意图/改写/rerank/判定/Langfuse 失败按降级策略继续（意图失败兜底 `product_qa`；rerank 失败按 RRF 顺序取 Top N；Langfuse 失败 `trace_id=None`）。
 - 检索：`embed_query(rewritten_query)` → Milvus dense+sparse 各 `RECALL_TOP_K=30` → `RRFRanker(k=RRF_K=60)` 取 30 → Mongo `chunks` 取正文 → `rerank`（每文档截断 ≤2000 字符）取 `RERANK_TOP_N=5` → 无依据判定 → 生成。
 - 过滤：页面筛选 `product_type`/`risk_level` 与自动识别的 `product_name`（`documents.distinct("product_name", {"status":"completed"})` 匹配问题文本）以 `and` 组合进 Milvus expr。
-- Langfuse：`observability.py` 创建 trace `chat-answer`，记录 `intent / rewrite / milvus_search / rerank / judge / generation` 等 span；失败吞掉，返回 `trace_id=None`。**SDK 版本说明**：当前安装 `langfuse==5.3.0`（OTEL 风格），根 observation 通过 `lf.start_observation(name="chat-answer", input=...)` 创建，`trace_id` 取 `observation.trace_id`（不是 `.id`——`.id` 是 span id）；子 span 用 `observation.start_observation(...)` / `start_as_current_observation(...)`；结束 `observation.end()` + `lf.flush()`。
+- Langfuse：`observability.py` 创建 trace `chat-answer`，记录 `intent / rewrite / milvus_search / rerank / judge / generation` 等 span；失败吞掉，返回 `trace_id=None`。**启用条件（v1.3 确认）**：`LANGFUSE_HOST` + `LANGFUSE_PUBLIC_KEY` + `LANGFUSE_SECRET_KEY` 均非占位符即启用上报（不要求 `LANGFUSE_TRACE_URL_TEMPLATE`；该模板只在 query_server 拼 `trace_url` 时使用）。**SDK 版本说明**：当前安装 `langfuse==5.3.0`（OTEL 风格），根 observation 通过 `lf.start_observation(name="chat-answer", input=...)` 创建，`trace_id` 取 `observation.trace_id`（不是 `.id`——`.id` 是 span id）；子 span 用 `observation.start_observation(...)` / `start_as_current_observation(...)`；结束 `observation.end()` + `lf.flush()`。
 
 ---
 

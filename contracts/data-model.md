@@ -1,6 +1,6 @@
-# contracts/data-model.md — 数据模型契约（v1.2）
+# contracts/data-model.md — 数据模型契约（v1.3）
 
-> 冻结版本：**v1.2**（2026-12-21）。基线：`docs/prds/00-master-prd.md` 第 5 章、第 6 章、附录 A。
+> 冻结版本：**v1.3**（2026-12-21，Phase 1 CR 裁决后修订：见 `CHANGELOG.md` v1.3）。基线：`docs/prds/00-master-prd.md` 第 5 章、第 6 章、附录 A。
 > 变更必须走 CR（`docs/change-requests/<agent>.md`）→ supervisor 更新本文件 + `CHANGELOG.md`（版本 +0.1）。
 > 所有服务与工作流只通过 `config.settings.settings` 读取地址/库名/集合名/桶名，不硬编码。
 
@@ -105,7 +105,7 @@
 | `product_name` | str | `""` | 产品名 |
 | `product_type` | str | `其他` | 枚举 |
 | `risk_level` | str | `未知` | 枚举 |
-| `effective_date` | str | `""` | 生效/更新日期 `YYYY-MM-DD` 或 `""` |
+| `effective_date` | str | `""` | 生效/更新日期 `YYYY-MM-DD`；**未知统一为 `""`（空字符串，不使用 `null`；新建 queued 文档亦为 `""`）**——CR-2 裁定 |
 | `source_type` | str | `other` | 枚举 |
 | `chunk_count` | int | `0` | 当前文档 chunk 数 |
 | `created_by` | str | 必填 | username（admin） |
@@ -164,7 +164,7 @@
 |---|---|---|---|
 | `_id` | str | `uuid4().hex` | |
 | `user_id` | str | 必填 | username（归属校验） |
-| `title` | str | `新对话` | 首条用户消息后自动命名（≤ 30 字符，取首条问题压缩空白） |
+| `title` | str | `新对话` | 首条用户消息后自动命名：连续空白折叠为单空格；长度 > 24 → 取前 24 字符 + `…`，否则原样；后续消息不再改标题（CR-QS-01 裁定） |
 | `message_count` | int | 0 | 会话内消息总数（user + assistant） |
 | `created_at` | datetime(UTC) | now | |
 | `updated_at` | datetime(UTC) | now | 新消息/改标题时刷新 |
@@ -254,4 +254,4 @@
 | `messages` | — | — | 读写 | — |
 
 - `query_processor` 直接读 Mongo `chunks` / `documents`（共享 `utils.mongo_utils`），不经过 query_server。
-- `import_processor` 的 `delete_document(doc_id)` 负责清理 `chunks` + Milvus + MinIO `markdown/{doc_id}/`；`originals/{doc_id}/` 与 `documents`/`import_tasks` 由 import_server 删除（见 `api.md` 删除流程）。
+- `import_processor` 的 `delete_document(doc_id)` 负责清理 `chunks` + Milvus + MinIO `markdown/{doc_id}/`，并幂等兜底清理 `originals/{doc_id}/`；`originals/{doc_id}/` 的清理主责在 import_server（`DELETE /api/documents/{doc_id}` 在 `delete_document` 成功后调用 `delete_prefix(originals/{doc_id}/)`），`documents` / `import_tasks` 由 import_server 删除（CR-1 / CR-001 裁定，v1.3）。
