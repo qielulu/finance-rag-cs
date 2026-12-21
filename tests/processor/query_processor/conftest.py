@@ -60,8 +60,14 @@ _SETTING_DEFAULTS = {
 
 
 @pytest.fixture(autouse=True)
-def offline_settings(monkeypatch):
-    """Deterministic settings + tracing disabled for every test in this subtree."""
+def offline_settings(request, monkeypatch):
+    """Deterministic settings + tracing disabled for offline tests in this subtree.
+
+    Tests marked ``integration`` keep the real ``.env`` settings untouched.
+    """
+    if request.node.get_closest_marker("integration") is not None:
+        yield
+        return
     for key, value in _SETTING_DEFAULTS.items():
         monkeypatch.setattr(settings, key, value)
     observability.reset_observability()

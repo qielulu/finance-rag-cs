@@ -98,6 +98,9 @@ def _run_stream(question: str, history: list[dict] | None, filters: dict | None,
             result = event["result"]
             if saw_delta:
                 sys.stdout.write("\n")
+            elif result.answer:
+                # No delta was streamed (e.g. early exit / no-evidence): print the final answer first.
+                print(result.answer, flush=True)
             print(
                 f"[done] refused={result.refused} refusal_type={result.refusal_type} "
                 f"intent={result.intent} model={result.model} "
@@ -113,8 +116,6 @@ def _run_stream(question: str, history: list[dict] | None, filters: dict | None,
                     f"score={citation.score:.4f}",
                     flush=True,
                 )
-            if not saw_delta:
-                print(result.answer, flush=True)
     return EXIT_OK
 
 
