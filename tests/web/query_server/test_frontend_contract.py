@@ -36,6 +36,7 @@ def test_v14_brand_examples_and_scripts(repo_root, database, make_client):
     for script in (
         "/static/sse.js",
         "/static/retrieval-state.js",
+        "/static/citation-card.js",
         "/static/confirm-popover.js",
         "/static/markdown.js",
         "/static/app.js",
@@ -50,6 +51,7 @@ def test_v14_brand_examples_and_scripts(repo_root, database, make_client):
             "web/query_server/static/app.css",
             "web/query_server/static/sse.js",
             "web/query_server/static/retrieval-state.js",
+            "web/query_server/static/citation-card.js",
             "web/query_server/static/confirm-popover.js",
             "web/query_server/static/markdown.js",
             "web/query_server/static/favicon.svg",
@@ -58,6 +60,10 @@ def test_v14_brand_examples_and_scripts(repo_root, database, make_client):
     combined = "\n".join(path.read_text(encoding="utf-8") for path in static_files)
     for legacy in ("FinRAG", "FinRAG CS", ">FR<"):
         assert legacy not in combined
+
+    assert 'id="web-search-toggle"' in html
+    assert 'aria-pressed="false"' in html
+    assert "联网搜索" in html
 
 
 def test_no_native_confirm_or_alert_and_safe_rendering(repo_root):

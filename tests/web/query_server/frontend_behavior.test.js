@@ -7,6 +7,7 @@ const test = require("node:test");
 const STATIC_DIR = path.resolve(__dirname, "../../../web/query_server/static");
 const SSE = require(path.join(STATIC_DIR, "sse.js"));
 const Retrieval = require(path.join(STATIC_DIR, "retrieval-state.js"));
+const CitationCard = require(path.join(STATIC_DIR, "citation-card.js"));
 const Confirm = require(path.join(STATIC_DIR, "confirm-popover.js"));
 
 function flushPromises() {
@@ -136,7 +137,10 @@ class FakeElement {
   querySelector(selector) {
     const className = selector.startsWith(".") ? selector.slice(1) : null;
     for (const child of this.children) {
-      if (className && child.classList.contains(className)) return child;
+      const matches = className
+        ? child.classList.contains(className)
+        : child.tagName.toLowerCase() === selector.toLowerCase();
+      if (matches) return child;
       const found = child.querySelector(selector);
       if (found) return found;
     }
@@ -263,6 +267,17 @@ test("stage state maps known stages and ignores unknown payloads", () => {
     "大模型生成中…"
   );
   assert.equal(
+    Retrieval.stageMessage({
+      stage: "web_search",
+      message: "正在联网搜索…",
+    }),
+    "正在联网搜索…"
+  );
+  assert.equal(
+    Retrieval.stageMessage({ stage: "weather", message: "正在查询天气…" }),
+    "正在查询天气…"
+  );
+  assert.equal(
     Retrieval.stageMessage({ stage: "unknown", message: "不应显示" }),
     null
   );
@@ -284,10 +299,221 @@ test("refusal badges render for admin only", () => {
     { text: "已拒答 · 投资建议", tone: "warning" }
   );
   assert.deepEqual(
+    Retrieval.refusalBadge("admin", {
+      refused: true,
+      refusal_type: "return_guarantee",
+    }),
+    { text: "已拒答 · 收益承诺", tone: "warning" }
+  );
+  assert.deepEqual(
     Retrieval.refusalBadge("admin", { refused: true, refusal_type: null }),
-    { text: "服务异常", tone: "danger" }
+    null
+  );
+  assert.equal(
+    Retrieval.refusalBadge("admin", {
+      refused: true,
+      refusal_type: "out_of_scope",
+    }),
+    null
+  );
+  assert.equal(
+    Retrieval.refusalBadge("admin", {
+      refused: false,
+      refusal_type: null,
+      answer_source: "weather",
+    }),
+    null
   );
   assert.equal(Retrieval.refusalBadge("admin", { refused: false }), null);
+  for (const role of ["user", "admin"]) {
+    for (const message of [
+      { refused: false, refusal_type: null, answer_source: "weather" },
+      { refused: false, refusal_type: null, answer_source: "general" },
+      { refused: false, refusal_type: null, answer_source: "web" },
+      { refused: false, refusal_type: null, answer_source: "kb" },
+      {
+        refused: false,
+        refusal_type: null,
+        intent: "general_qa",
+        answer_source: "general",
+      },
+    ]) {
+      assert.equal(Retrieval.refusalBadge(role, message), null);
+    }
+  }
+});
+
+test("answer source labels distinguish tools, general answers, and refusals", () => {
+  assert.deepEqual(
+    Retrieval.answerSourceTag({ answer_source: "weather", refused: false }),
+    { source: "weather", text: "天气信息" }
+  );
+  assert.deepEqual(
+    Retrieval.answerSourceTag({ answer_source: "web", refused: false }),
+    { source: "web", text: "网页搜索" }
+  );
+  assert.deepEqual(
+    Retrieval.answerSourceTag({ answer_source: "general", refused: false }),
+    { source: "general", text: "通用回答" }
+  );
+  assert.deepEqual(Retrieval.answerSourceTag({ refused: false }), {
+    source: "kb",
+    text: "知识库回答",
+  });
+  assert.deepEqual(
+    Retrieval.answerSourceTag({
+      refused: true,
+      refusal_type: "no_evidence",
+    }),
+    { source: "refusal", text: "模型拒答" }
+  );
+  assert.equal(
+    Retrieval.answerSourceTag({ refused: true, refusal_type: null }),
+    null
+  );
+});
+
+test("chat request payload always carries an explicit web_search boolean", () => {
+  assert.deepEqual(
+    Retrieval.chatRequestPayload("conv-1", "问题", [], false),
+    {
+      conversation_id: "conv-1",
+      question: "问题",
+      filters: {},
+      web_search: false,
+    }
+  );
+  assert.deepEqual(
+    Retrieval.chatRequestPayload("conv-1", "问题", { risk_level: "R2" }, true),
+    {
+      conversation_id: "conv-1",
+      question: "问题",
+      filters: { risk_level: "R2" },
+      web_search: true,
+    }
+  );
+  assert.equal(
+    Retrieval.chatRequestPayload("conv-1", "问题", null).web_search,
+    false
+  );
+  const syncRequest = Retrieval.chatRequest(
+    "/api/chat",
+    "conv-1",
+    "同步问题",
+    {},
+    false
+  );
+  const streamRequest = Retrieval.chatRequest(
+    "/api/chat/stream",
+    "conv-1",
+    "流式问题",
+    { product_type: "固收类" },
+    true
+  );
+  assert.deepEqual(JSON.parse(syncRequest.options.body), {
+    conversation_id: "conv-1",
+    question: "同步问题",
+    filters: {},
+    web_search: false,
+  });
+  assert.deepEqual(JSON.parse(streamRequest.options.body), {
+    conversation_id: "conv-1",
+    question: "流式问题",
+    filters: { product_type: "固收类" },
+    web_search: true,
+  });
+});
+
+test("web and weather citation cards render untrusted fields safely", () => {
+  const documentRef = new FakeDocument();
+  const safeWeb = CitationCard.createSourceCard(
+    {
+      index: 1,
+      source: "web",
+      title: "易方达官网",
+      url: "https://www.efunds.com.cn/report?id=1",
+      hostname: "spoofed.example",
+      snippet: "网页摘要",
+    },
+    documentRef
+  );
+  assert.equal(safeWeb.dataset.idx, "1");
+  assert.equal(safeWeb.dataset.source, "web");
+  const link = safeWeb.querySelector(".source-file");
+  assert.equal(link.tagName, "A");
+  assert.equal(link.href, "https://www.efunds.com.cn/report?id=1");
+  assert.equal(link.target, "_blank");
+  assert.equal(link.rel, "noopener noreferrer");
+  assert.equal(safeWeb.querySelector(".source-hostname").textContent, "www.efunds.com.cn");
+
+  const unsafeWeb = CitationCard.createSourceCard(
+    {
+      index: 2,
+      source: "web",
+      title: '<img src=x onerror="window.__xss=1">',
+      url: "javascript:window.__xss=1",
+      hostname: "<script>alert(1)</script>",
+      snippet: '<svg onload="window.__xss=1">',
+    },
+    documentRef
+  );
+  assert.equal(unsafeWeb.querySelector("a"), null);
+  assert.equal(unsafeWeb.querySelector("img"), null);
+  assert.equal(unsafeWeb.querySelector("script"), null);
+  assert.equal(
+    unsafeWeb.querySelector(".source-file").textContent,
+    '<img src=x onerror="window.__xss=1">'
+  );
+  assert.equal(
+    unsafeWeb.querySelector(".source-snippet").textContent,
+    '<svg onload="window.__xss=1">'
+  );
+  assert.equal(Retrieval.safeHttpUrl("data:text/html,alert(1)"), null);
+  assert.equal(Retrieval.safeHttpUrl("javascript:alert(1)"), null);
+
+  const weather = CitationCard.createSourceCard(
+    {
+      index: 3,
+      source: "weather",
+      provider: "open-meteo",
+      title: "深圳市天气预报",
+      url: "https://open-meteo.com/",
+      snippet: "晴，18～25℃",
+    },
+    documentRef
+  );
+  const provider = weather.querySelector(".source-provider");
+  assert.equal(provider.textContent, "Open-Meteo");
+  assert.equal(provider.tagName, "A");
+  assert.equal(provider.rel, "noopener noreferrer");
+
+  const fallbackWeather = CitationCard.createSourceCard(
+    {
+      index: 4,
+      source: "weather",
+      provider: "wttr.in",
+      title: "备用天气",
+      url: "not-a-url",
+      snippet: "多云",
+    },
+    documentRef
+  );
+  assert.equal(fallbackWeather.querySelector(".source-provider").textContent, "wttr.in");
+  assert.equal(fallbackWeather.querySelector("a"), null);
+
+  const kb = CitationCard.createSourceCard(
+    {
+      index: 5,
+      filename: "产品概要.pdf",
+      product_name: "易方达货币A",
+      risk_level: "R1",
+      section_path: "费率",
+      snippet: "管理费",
+    },
+    documentRef
+  );
+  assert.equal(kb.dataset.source, "kb");
+  assert.equal(kb.querySelector(".source-file").textContent, "产品概要.pdf");
 });
 
 test("confirmation popover cancels by button, outside click, and Escape", () => {
