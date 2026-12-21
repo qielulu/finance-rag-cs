@@ -1,0 +1,252 @@
+"""Public entry points for the retrieval workflow.
+
+Contract (``contracts/api.md`` §2.2 / Worker B PRD §4)::
+
+    from processor.query_processor.service import (
+        answer_question, stream_answer, AnswerResult, Citation, RetrievalPipelineError,
+    )
+
+``answer_question`` and ``stream_answer`` share one implementation
+(``answer_question`` simply consumes ``stream_answer``'s ``done.result``).
+"""
+
+from __future__ import annotations
+
+import time
+from typing import Any, Iterator
+
+from config.settings import is_placeholder, settings
+from utils.logger import get_logger
+
+from . import compliance, observability
+from .compliance import REFUSAL_TYPES
+from .errors import (
+    CONFIG_ERROR,
+    GENERATION_FAILED,
+    INVALID_QUESTION,
+    RetrievalPipelineError,
+)
+from .graph import run_graph
+from .models import AnswerResult, Citation
+from .nodes.c_retrieve import validate_filters
+from .state import QueryState
+
+logger = get_logger(__name__)
+
+# Keys required at runtime for a retrieval-answer request (names only, never values).
+REQUIRED_RUNTIME_KEYS: tuple[str, ...] = (
+    "OPENAI_API_KEY",
+    "MILVUS_URL",
+    "MONGO_URL",
+    "BGE_M3_PATH",
+)
+
+MAX_QUESTION_CHARS = 1000
+MAX_ANSWER_TRACE_CHARS = 2000
+
+
+def normalize_question(question: Any) -> str:
+    """Collapse whitespace; require 1..1000 characters (``INVALID_QUESTION``)."""
+    if not isinstance(question, str):
+        raise RetrievalPipelineError(INVALID_QUESTION, "问题不能为空")
+    normalized = " ".join(question.split())
+    if not normalized:
+        raise RetrievalPipelineError(INVALID_QUESTION, "问题不能为空")
+    if len(normalized) > MAX_QUESTION_CHARS:
+        raise RetrievalPipelineError(
+            INVALID_QUESTION,
+            f"问题过长（最多 {MAX_QUESTION_CHARS} 字符，当前 {len(normalized)} 字符）",
+        )
+    return normalized
+
+
+def normalize_history(history: Any) -> list[dict]:
+    """Keep well-formed ``{role: user|assistant, content: str}`` entries only."""
+    if not isinstance(history, list):
+        return []
+    cleaned: list[dict] = []
+    for item in history:
+        if not isinstance(item, dict):
+            continue
+        role = item.get("role")
+        content = item.get("content")
+        if role not in ("user", "assistant"):
+            continue
+        if not isinstance(content, str) or not content.strip():
+            continue
+        cleaned.append({"role": role, "content": content})
+    return cleaned
+
+
+def trim_history(history: list[dict]) -> list[dict]:
+    """Keep the most recent ``HISTORY_MAX_TURNS`` turns (= 2N messages)."""
+    try:
+        turns = max(0, int(settings.HISTORY_MAX_TURNS or 0))
+    except (TypeError, ValueError):
+        turns = 0
+    max_messages = 2 * turns
+    if max_messages <= 0:
+        return []
+    return history[-max_messages:]
+
+
+def check_config() -> None:
+    """Raise ``CONFIG_ERROR`` listing missing key names (never values)."""
+    missing = [
+        key
+        for key in REQUIRED_RUNTIME_KEYS
+        if is_placeholder(getattr(settings, key, ""))
+    ]
+    if missing:
+        raise RetrievalPipelineError(CONFIG_ERROR, "缺少配置项：" + ", ".join(missing))
+
+
+def _build_result(state: dict[str, Any], trace: observability.Trace, started: float) -> AnswerResult:
+    refused = bool(state.get("refused"))
+    refusal_type = state.get("refusal_type") if refused else None
+    if refusal_type not in REFUSAL_TYPES:
+        refusal_type = None
+    citations = list(state.get("citations") or []) if not refused else []
+    answer = str(state.get("answer") or "")
+    # Final guard: every answer carries the disclaimer exactly once.
+    answer = compliance.normalize_answer(compliance.ensure_disclaimer(answer))
+    latency_ms = int(round((time.perf_counter() - started) * 1000))
+    return AnswerResult(
+        answer=answer,
+        refused=refused,
+        refusal_type=refusal_type,
+        citations=citations,
+        rewritten_query=str(state.get("rewritten_query") or state.get("question") or ""),
+        intent=str(state.get("intent") or "product_qa"),
+        trace_id=trace.trace_id,
+        latency_ms=latency_ms,
+        model=str(state.get("model") or "rule"),
+    )
+
+
+def _stream_impl(
+    question: str,
+    history: list[dict],
+    filters: dict,
+    user_id: str | None,
+    conversation_id: str | None,
+) -> Iterator[dict]:
+    started = time.perf_counter()
+    history_turns = len(history) // 2
+    trace = observability.start_trace(
+        question=question,
+        filters=filters,
+        history_turns=history_turns,
+        user_id=user_id,
+        conversation_id=conversation_id,
+    )
+    initial_state: QueryState = {
+        "question": question,
+        "history": history,
+        "filters": filters,
+        "user_id": user_id,
+        "conversation_id": conversation_id,
+        "warnings": [],
+        "trace": trace,
+    }
+    merged: dict[str, Any] = dict(initial_state)
+
+    try:
+        for mode, chunk in run_graph(initial_state):
+            if mode == "custom":
+                if isinstance(chunk, dict) and chunk.get("type") in ("meta", "delta"):
+                    yield chunk
+            elif mode == "updates":
+                if isinstance(chunk, dict):
+                    for update in chunk.values():
+                        if isinstance(update, dict):
+                            merged.update(update)
+    except RetrievalPipelineError as exc:
+        trace.finish_error(exc.code, exc.message)
+        raise
+    except Exception as exc:  # noqa: BLE001 - unexpected bug: still close the trace
+        trace.finish_error("UNEXPECTED_ERROR", f"{type(exc).__name__}: {exc}")
+        raise
+
+    result = _build_result(merged, trace, started)
+
+    top_chunks = [c for c in (merged.get("top_chunks") or []) if isinstance(c, dict)]
+    trace_metadata = {
+        "rewritten_query": result.rewritten_query,
+        "intent": result.intent,
+        "refused": result.refused,
+        "refusal_type": result.refusal_type,
+        "citations_count": len(result.citations),
+        "chunk_ids": [str(c.get("chunk_id") or "") for c in top_chunks],
+        "rerank_scores": [float(c.get("score") or 0.0) for c in top_chunks],
+        "citation_chunk_ids": [c.chunk_id for c in result.citations],
+    }
+    if merged.get("rerank_degraded"):
+        trace_metadata["rerank_degraded"] = True
+    trace.finish(
+        output={
+            "answer": result.answer[:MAX_ANSWER_TRACE_CHARS],
+            "refused": result.refused,
+            "refusal_type": result.refusal_type,
+        },
+        metadata=trace_metadata,
+    )
+    yield {"type": "done", "result": result}
+
+
+def stream_answer(
+    question: str,
+    history: list[dict] | None = None,
+    filters: dict | None = None,
+    user_id: str | None = None,
+    conversation_id: str | None = None,
+) -> Iterator[dict]:
+    """Stream ``meta`` → ``delta``* → ``done`` events (see PRD §4).
+
+    Question / filter / config validation happens eagerly (before the
+    iterator is returned) and raises ``RetrievalPipelineError``.
+    """
+    normalized_question = normalize_question(question)
+    validated_filters = validate_filters(filters)
+    check_config()
+    history_list = normalize_history(history)
+    trimmed_history = trim_history(history_list)
+    return _stream_impl(
+        normalized_question,
+        trimmed_history,
+        validated_filters,
+        str(user_id) if user_id is not None else None,
+        str(conversation_id) if conversation_id is not None else None,
+    )
+
+
+def answer_question(
+    question: str,
+    history: list[dict] | None = None,
+    filters: dict | None = None,
+    user_id: str | None = None,
+    conversation_id: str | None = None,
+) -> AnswerResult:
+    """Non-streaming convenience wrapper returning ``stream_answer``'s ``done.result``."""
+    result: AnswerResult | None = None
+    for event in stream_answer(
+        question,
+        history=history,
+        filters=filters,
+        user_id=user_id,
+        conversation_id=conversation_id,
+    ):
+        if event.get("type") == "done":
+            result = event.get("result")
+    if result is None:  # pragma: no cover - graph always yields done on success
+        raise RetrievalPipelineError(GENERATION_FAILED, "工作流未产出最终结果")
+    return result
+
+
+__all__ = [
+    "AnswerResult",
+    "Citation",
+    "RetrievalPipelineError",
+    "answer_question",
+    "stream_answer",
+]
