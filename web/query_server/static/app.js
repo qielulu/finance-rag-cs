@@ -44,6 +44,7 @@
   };
 
   var toastTimer = null;
+  var conversationConfirm = null;
 
   function ApiError(message, status, detail) {
     this.name = "ApiError";
@@ -147,6 +148,7 @@
   }
 
   function renderConversationList() {
+    if (conversationConfirm) conversationConfirm.close(false);
     els.conversationList.replaceChildren();
     els.conversationEmpty.hidden = state.conversations.length > 0;
 
@@ -191,7 +193,7 @@
       remove.setAttribute("aria-label", "删除会话：" + (conversation.title || "新对话"));
       remove.addEventListener("click", function (event) {
         event.stopPropagation();
-        deleteConversation(conversation);
+        conversationConfirm.open(remove, conversation);
       });
 
       row.appendChild(select);
@@ -291,36 +293,35 @@
     }
   }
 
-  async function deleteConversation(conversation) {
-    if (!window.confirm("确定删除该会话？")) return;
+  async function performDeleteConversation(conversation) {
     var deletingActive = conversation.id === state.activeConversationId;
-    try {
-      await api(
-        "/api/conversations/" + encodeURIComponent(conversation.id),
-        { method: "DELETE" }
-      );
-      if (deletingActive) {
-        state.streamToken += 1;
-        abortActiveStream();
-        resetStreamingState();
-        state.activeConversationId = null;
-        state.messages = [];
-      }
-      await refreshConversations(true);
-      if (deletingActive) {
-        if (state.conversations.length > 0) {
-          await selectConversation(state.conversations[0].id);
-        } else {
-          renderMessages();
-        }
-      }
-    } catch (error) {
-      if (error.status === 401) {
-        redirectToLogin();
-        return;
-      }
-      showToast(error.detail || "删除会话失败");
+    await api(
+      "/api/conversations/" + encodeURIComponent(conversation.id),
+      { method: "DELETE" }
+    );
+    if (deletingActive) {
+      state.streamToken += 1;
+      abortActiveStream();
+      resetStreamingState();
+      state.activeConversationId = null;
+      state.messages = [];
     }
+    await refreshConversations(true);
+    if (deletingActive) {
+      if (state.conversations.length > 0) {
+        await selectConversation(state.conversations[0].id);
+      } else {
+        renderMessages();
+      }
+    }
+  }
+
+  function showDeleteError(error) {
+    if (error.status === 401) {
+      redirectToLogin();
+      return;
+    }
+    showToast(error.detail || "删除会话失败");
   }
 
   function currentConversation() {
@@ -330,25 +331,15 @@
   }
 
   function refusalBadge(message) {
-    if (!message.refused) return null;
-    var labels = {
-      investment_advice: "已拒答 · 投资建议",
-      return_guarantee: "已拒答 · 收益承诺",
-      no_evidence: "无依据 · 未作答",
-      out_of_scope: "越界问题 · 已拒答",
-    };
+    var role = state.user ? state.user.role : null;
+    var config = window.FinRagRetrieval.refusalBadge(role, message);
+    if (!config) return null;
     var badge = document.createElement("span");
     badge.className = "badge";
-    if (
-      message.refusal_type === "no_evidence" ||
-      message.refusal_type === "out_of_scope" ||
-      message.refusal_type == null
-    ) {
-      badge.classList.add("badge-danger");
-    } else {
-      badge.classList.add("refusal-badge-warning");
-    }
-    badge.textContent = labels[message.refusal_type] || "服务异常";
+    badge.classList.add(
+      config.tone === "danger" ? "badge-danger" : "refusal-badge-warning"
+    );
+    badge.textContent = config.text;
     return badge;
   }
 
@@ -418,11 +409,8 @@
     } else if (pending) {
       var label = document.createElement("span");
       label.className = "pending-label";
-      label.textContent = "正在思考";
-      var dots = document.createElement("span");
-      dots.className = "pending-dots";
-      dots.setAttribute("aria-hidden", "true");
-      label.appendChild(dots);
+      label.setAttribute("role", "status");
+      label.textContent = message.progressMessage || "正在思考…";
       content.appendChild(label);
     } else {
       content.textContent = message.content || "";
@@ -443,7 +431,7 @@
       citations.forEach(function (citation) {
         var sourceCard = document.createElement("article");
         sourceCard.className = "source-card";
-        sourceCard.dataset.index = String(citation.index);
+        sourceCard.dataset.idx = String(citation.index);
         sourceCards[String(citation.index)] = sourceCard;
 
         var head = document.createElement("div");
@@ -678,23 +666,6 @@
     };
   }
 
-  function parseSseFrame(frame) {
-    if (!frame || !frame.trim()) return null;
-    var eventName = "message";
-    var dataLines = [];
-    frame.split(/\r?\n/).forEach(function (line) {
-      if (!line || line.startsWith(":")) return;
-      var colon = line.indexOf(":");
-      var field = colon === -1 ? line : line.slice(0, colon);
-      var value = colon === -1 ? "" : line.slice(colon + 1);
-      if (value.startsWith(" ")) value = value.slice(1);
-      if (field === "event") eventName = value;
-      if (field === "data") dataLines.push(value);
-    });
-    if (!dataLines.length) return null;
-    return { event: eventName, data: JSON.parse(dataLines.join("\n")) };
-  }
-
   function replacePending(pending, replacement) {
     var position = state.messages.indexOf(pending);
     if (position >= 0) {
@@ -708,20 +679,29 @@
     }
     var reader = response.body.getReader();
     var decoder = new TextDecoder("utf-8");
-    var buffer = "";
     var terminal = false;
 
-    async function handleFrame(frame) {
-      var parsed = parseSseFrame(frame);
+    function handleFrame(parsed) {
       if (!parsed || token !== state.streamToken) return;
-      var data = parsed.data;
+      var data =
+        parsed.data && typeof parsed.data === "object" ? parsed.data : {};
       if (parsed.event === "meta") {
         pending.id = data.assistant_message_id || null;
         return;
       }
-      if (parsed.event === "delta") {
-        pending.content += typeof data.text === "string" ? data.text : "";
+      if (parsed.event === "stage") {
+        var progress = window.FinRagRetrieval.stageMessage(data);
+        if (!progress || pending.content) return;
+        pending.progressMessage = progress;
         renderMessages();
+        return;
+      }
+      if (parsed.event === "delta") {
+        if (typeof data.text === "string" && data.text) {
+          pending.progressMessage = null;
+          pending.content += data.text;
+          renderMessages();
+        }
         return;
       }
       if (parsed.event === "done") {
@@ -743,6 +723,7 @@
           replacePending(pending, data.assistant_message);
         } else {
           pending.streaming = false;
+          pending.progressMessage = null;
           pending.content = data.detail || "服务暂时不可用，请稍后重试。";
           pending.localError = true;
         }
@@ -753,22 +734,14 @@
       }
     }
 
+    var parser = new window.FinRagSSE.Parser(handleFrame);
     while (true) {
       var read = await reader.read();
       if (read.done) break;
-      buffer += decoder.decode(read.value, { stream: true });
-      var boundary = /\r?\n\r?\n/.exec(buffer);
-      while (boundary) {
-        var frame = buffer.slice(0, boundary.index);
-        buffer = buffer.slice(boundary.index + boundary[0].length);
-        await handleFrame(frame);
-        boundary = /\r?\n\r?\n/.exec(buffer);
-      }
+      parser.feed(decoder.decode(read.value, { stream: true }));
     }
-    buffer += decoder.decode();
-    if (buffer.trim()) {
-      await handleFrame(buffer);
-    }
+    parser.feed(decoder.decode());
+    parser.finish();
     if (!terminal) {
       throw new Error("连接中断");
     }
@@ -786,8 +759,13 @@
     var token = ++state.streamToken;
     state.streaming = true;
     updateComposerState();
-    var pending = null;
-    var displayedError = false;
+    var userMessage = localMessage("user", question);
+    var pending = localMessage("assistant", "");
+    pending.streaming = true;
+    pending.progressMessage = "正在思考…";
+    state.messages.push(userMessage, pending);
+    clearInput();
+    renderMessages();
 
     try {
       if (!state.activeConversationId) {
@@ -799,13 +777,6 @@
       }
 
       var conversationId = state.activeConversationId;
-      var userMessage = localMessage("user", question);
-      pending = localMessage("assistant", "");
-      pending.streaming = true;
-      state.messages.push(userMessage, pending);
-      clearInput();
-      renderMessages();
-
       state.streamController = new AbortController();
       var response = await fetch("/api/chat/stream", {
         method: "POST",
@@ -835,9 +806,9 @@
           showToast(detail);
         }
         pending.streaming = false;
+        pending.progressMessage = null;
         pending.content = detail;
         pending.localError = true;
-        displayedError = true;
         renderMessages();
         return;
       }
@@ -845,9 +816,13 @@
     } catch (error) {
       if (error && error.name === "AbortError") return;
       if (token !== state.streamToken) return;
-      if (pending && !displayedError) {
+      if (pending) {
         pending.streaming = false;
-        pending.content = "连接中断，请检查服务后重试";
+        pending.progressMessage = null;
+        pending.content =
+          error instanceof ApiError
+            ? error.detail || "请求失败，请稍后重试"
+            : "连接中断，请检查服务后重试";
         pending.localError = true;
         renderMessages();
       }
@@ -937,6 +912,12 @@
   }
 
   async function initialize() {
+    conversationConfirm = window.FinRagConfirm.createConfirmPopover({
+      documentRef: document,
+      windowRef: window,
+      onConfirm: performDeleteConversation,
+      onError: showDeleteError,
+    });
     bindEvents();
     updateFilterSummary();
     updateComposerState();

@@ -4,10 +4,11 @@
 >
 > 实现提交：`96b0431`（应用与页面）、`c3a1dfa`（离线与集成测试）。本文档和 CR 单独提交。
 > 主仓同步：`origin/main` `db8bcbc` 已包含 Worker B、种子语料导入结果及 CR-QS-01/02 裁定。
+> v1.4 同步：`origin/main` `6d8e143` 已包含「易方达单公司」契约、共享登录页品牌与新语料。
 
 ## 1. 交付摘要
 
-已交付 `web/query_server` FastAPI 应用和原生 HTML/CSS/JS 检索页，完整复用 `web/common/auth.py` 与共享登录页。会话、消息、历史截取、自动命名、反馈、归属校验、同步问答及 SSE 代理均由本服务实现，只有 admin 会在 Message JSON 中取得 `trace_url`，user 恒为 `null`。适配层只在入口按 `WORKFLOW_MODE` 选择 mock/real；mock 全流程已通过真实 uvicorn + Mongo + 无头浏览器验证。同步 `origin/main` 后，真实 Worker B、种子语料、BGE/Milvus/百炼与 Langfuse 已全部接通，真实 integration 测试 `2 passed`，管理员真实 `trace_id`/`trace_url` 已取得。
+已交付 `web/query_server` FastAPI 应用和原生 HTML/CSS/JS 检索页，完整复用 `web/common/auth.py` 与共享登录页。会话、消息、历史截取、自动命名、反馈、归属校验、同步问答及 SSE 代理均由本服务实现，只有 admin 会在 Message JSON 中取得 `trace_url`，user 恒为 `null`。适配层只在入口按 `WORKFLOW_MODE` 选择 mock/real；mock 全流程已通过真实 uvicorn + Mongo + 无头浏览器验证。同步 `origin/main` 后，真实 Worker B、种子语料、BGE/Milvus/百炼与 Langfuse 已全部接通，真实 integration 测试 `2 passed`，管理员真实 `trace_id`/`trace_url` 已取得。契约 v1.4 的检索页品牌、示例问题、admin-only 拒答徽标、增量 `stage` 解析和锚定确认气泡也已完成，详见 §4.5。
 
 ## 2. 文件清单
 
@@ -31,8 +32,11 @@ web/query_server/
     ├── index.html                    # 检索页结构、共享登录/角色门禁承载
     ├── app.css                       # 检索页布局、对话/来源卡片、窄屏抽屉
     ├── app.js                        # 初始化、会话、筛选、SSE ReadableStream、反馈与安全 DOM 渲染
+    ├── sse.js                        # 可跨分片/CRLF 的增量 SSE 帧解析器
+    ├── retrieval-state.js            # stage 文案与 admin-only 拒答徽标纯状态
+    ├── confirm-popover.js            # 锚定触发按钮的非模态确认气泡
     ├── markdown.js                   # 仅用 DOM API 的受限 Markdown 渲染器
-    └── favicon.svg                   # 避免浏览器默认 favicon 404 的轻量图标
+    └── favicon.svg                   # 使用「易」标记的品牌图标
 
 tests/web/query_server/
 ├── conftest.py                       # 临时内存 Mongo 替身、认证依赖替身、SSE 解析助手
@@ -42,6 +46,8 @@ tests/web/query_server/
 ├── test_chat_stream.py               # SSE 顺序、最终答案落库、异常、前置校验与角色 trace_url
 ├── test_feedback.py                  # 本人 assistant 限制、400/404、幂等与 up/down 切换
 ├── test_adapters.py                  # mock 行为和合成 real service 对象转换
+├── test_frontend_contract.py         # v1.4 品牌、示例、安全边界与 Node 行为测试入口
+├── frontend_behavior.test.js         # stage 分片、角色徽标、确认气泡取消/确认/失败恢复
 └── test_real_integration.py          # 条件 skip 的真实同步/SSE/反馈/管理员 trace 集成脚本
 
 docs/reports/query-server.md           # 本交付报告
@@ -168,6 +174,34 @@ REAL_TRACE_URL=http://192.168.10.50:3000/project/cmxx5cdp90006qk07jj79v05f/trace
 
 该用例真实调用管理员检索问答并断言：`trace_id` 非空、`trace_url` 非空且包含同一 `trace_id`；同一消息对 user 响应仍为 `trace_url=null`。确定性单测还覆盖模板为空、`trace_id` 为空、user 角色和 admin 角色替换等分支。此前“Worker B 缺失时同步 503 不落消息、SSE 落错误助手消息”的故障注入能力仍由离线测试保留，但不再是当前环境阻塞。
 
+### 4.5 契约 v1.4 检索页体验改进
+
+同步 `origin/main` `6d8e143` 后完成以下页面内改动：
+
+- 页面 `<title>`、顶栏、品牌 Logo、空状态和欢迎语统一为「易方达基金智能客服」；Logo 使用「易」字标记；页内不再出现 `FinRAG CS`、`FinRAG`、`FR`。
+- 4 条示例问题全部替换为契约 v1.4 定稿的易方达产品问题，并移除天弘余额宝、建信理财、华夏科创50等旧语料产品。
+- 拒答徽标通过纯状态函数按角色门控：user 不创建任何徽标 DOM，admin 保留投资建议、收益承诺、无依据、越界和服务异常徽标；正文、免责声明、引用/来源和反馈不受影响。
+- 新增独立增量 SSE 解析器：`TextDecoder` 解码后的文本可跨任意分片，正确识别 `\r\n\r\n`、多行 `data:`、注释和尾帧；`stage` 数据只在等待区更新进度，不追加到 `content`。
+- 等待文案：发送时立即显示「正在思考…」；已知 `stage` 映射为「正在检索知识库…」「正在重排相关资料…」「大模型生成中…」；首个 `delta` 后进入正文；`done`/`error` 清除进度；未知 event/stage 静默忽略。
+- 删除会话改用 fixed 定位、锚定删除按钮的小气泡，不使用 `window.confirm()` 或 `window.alert()`；取消按钮、外部 pointerdown、Esc 均可关闭，提交中禁用并显示「删除中…」，失败恢复按钮并 toast；不创建全屏遮罩。
+
+自动化结果：
+
+```text
+$ uv run pytest tests/web/query_server -m "not integration" -q
+................................                                 [100%]
+32 passed, 2 deselected in 1.14s
+
+$ node --test tests/web/query_server/frontend_behavior.test.js
+6 passed
+```
+
+Node 行为测试实际覆盖：跨分片/CRLF `stage` 帧、未知事件、未知 stage、user/admin 徽标差异、确认按钮取消、外部点击、Esc、提交禁用、成功关闭、失败恢复。pytest 还锁定 v1.4 品牌、4 条示例、禁止旧产品文案、无原生 confirm/alert、无 `innerHTML`/`EventSource`。
+
+mock 8102 无头浏览器自查通过：新品牌和示例正确；发送瞬间显示「正在思考…」；用浏览器内可控流跨 UTF-8/CRLF 分片推送三阶段后，进度按 `retrieving → reranking → generating` 更新，首个 delta 替换进度且 stage 文案未进入正文；未知 stage/event 无影响；普通用户真实拒答消息无徽标，管理员真实拒答显示「已拒答 · 收益承诺」；正常回答的引用、反馈、刷新恢复及会话切换正常；确认气泡取消、外部点击、Esc、确认删除和 390px 视口边界通过；控制台错误为 0。
+
+**v1.4 `stage` 端到端边界**：前端接收、解析、显示和兼容回退均已实现并验证，但当前 `origin/main` `6d8e143` 的真实链路尚未产出 `stage`：Worker B 的 `processor/query_processor/events.py`/`service.py` 仍只定义 `meta/delta/done`，同时 query-server 既有的 `services/workflow_adapter.py` 与 `services/chat.py` 也只转换/代理 `meta/delta/done`。因此实际 mock/real 请求目前会按兼容路径持续显示「正在思考…」直到首个 delta，不会显示三阶段。打通真实阶段需要后续修改上述 Worker B 文件以及 query-server 两个 SSE 编排文件；这些路径不在本次“仅 static/tests/main title/report”授权范围内，本次未越权修改，列为待授权联调项。
+
 ## 5. 契约偏差与 CR
 
 未修改任何契约或共享层。Worker D 提交的两项 CR 已由 Supervisor 在主仓 `db8bcbc` 裁定为 APPROVED，契约已更新，本实现原本即符合裁定，无需返工：
@@ -186,14 +220,16 @@ REAL_TRACE_URL=http://192.168.10.50:3000/project/cmxx5cdp90006qk07jj79v05f/trace
 - [x] **自动命名与计数**：同步、流式正常和流式错误路径均增加正确 `message_count`；首条折叠空白，25 字截 24 + `…`，恰好 24 字不加省略号。
 - [x] **同步问答**：成功落两条并返回完整 Message；空/超长/非法筛选 400、非本人会话 404；工作流异常 503 且不写消息。
 - [x] **SSE 代理**：头与帧格式正确；正常 `meta → delta* → done`，事务以 `done.result.answer` 落库；异常发 `error` 并落错误助手消息；`next` 在线程中执行，不阻塞事件循环。
+- [x] **v1.4 `stage` 前端协议**：分片/CRLF 解析、三阶段文案、首个 delta 清理、done/error 清理、未知值忽略及无 stage 回退已通过 Node 与浏览器验证；上游真实阶段产出/转发缺口见 §4.5。
 - [x] **历史截取**：按时间升序取最近 `HISTORY_MAX_TURNS*2` 条，只映射 role/content；单测确认不含当前问题，流式在保存新用户消息前完成截取。
 - [x] **拒答、错误与引用字段**：拒答/错误标记、空引用、错误正文、intent/rewrite/trace/latency/feedback 默认值与完整 Citation 字段均有测试；真实 `return_guarantee` 拒答与 mock 拒答均通过。
 - [x] **trace_url 门控**：统一 `serialize_message`；admin 有 trace_id 且模板非空才拼接，user 恒 null，trace_id 原样保留；模板/ID 空时为 null。真实管理员 URL 证据见 §4.4。
 - [x] **反馈**：仅本人 assistant 可改；非法值 400、他人/user 消息/不存在 404；同值幂等、up↔down 可切换，刷新状态恢复。
-- [x] **检索页完整交互**：初始化、角色门禁、会话新建/切换/删除确认、筛选保持、欢迎示例、流式解码、`done` 整体替换、引用芯片/来源卡、拒答徽标、耗时、赞踩、admin trace 外链、错误提示与刷新恢复均已实现；浏览器自测覆盖主要路径。
+- [x] **检索页完整交互**：初始化、角色门禁、会话新建/切换/删除气泡确认、筛选保持、易方达欢迎示例、流式解码、`done` 整体替换、引用芯片/来源卡、耗时、赞踩、admin trace 外链、错误提示与刷新恢复均已实现；浏览器自测覆盖主要路径。
+- [x] **v1.4 品牌与徽标**：页面 title、顶栏、Logo、欢迎语和示例全量切换为易方达口径；user 拒答徽标 DOM 不存在，admin 保留完整徽标，其他回答内容不变。
 - [x] **视觉与可访问性**：复用共享 tokens；桌面和 820/390 宽度无横向溢出；输入区可用；Enter/Shift+Enter 语义、禁用态、`aria-label`/`aria-pressed` 和抽屉均已落地。
 - [x] **mock/real 适配**：mock 页面和全部 API 在真实进程跑通；合并 main 后，真实 Worker B、语料、BGE/Milvus/百炼、同步/SSE/反馈与 Langfuse 管理员链路全部跑通，集成 `2 passed`。
-- [x] **测试与所有权**：离线 28 项通过，真实集成 2 项通过；改动路径仅 `web/query_server/**`、`tests/web/query_server/**`、本报告和 Worker D CR。
+- [x] **测试与所有权**：本次 v1.4 离线测试 `32 passed`，其中 Node 行为测试 `6 passed`；真实集成历史结果 `2 passed`。本次改动路径仅 `web/query_server/static/**`、`tests/web/query_server/**`、`web/query_server/main.py` 与 `docs/reports/query-server.md`。
 - [x] **数据与安全边界**：服务层只访问 `conversations`/`messages`，鉴权由共享层读 `users`；未改 contracts/config/utils/web.common/pyproject/.env/docs.prds/data.seed；无直接 Milvus/BGE/MinerU/Langfuse SDK，前端无密钥、无 `innerHTML`、无 `EventSource`。
 - [x] **提交与推送**：实现、测试分别小步提交；文档提交后推送 `origin/feat/query-server`。
 
@@ -201,6 +237,7 @@ REAL_TRACE_URL=http://192.168.10.50:3000/project/cmxx5cdp90006qk07jj79v05f/trace
 
 - Worker B 只需按契约提供 `processor.query_processor.service.answer_question` 和 `stream_answer`；本服务按属性读取 `AnswerResult`/`Citation`，不会 `isinstance` 绑定 B 的类型。
 - 联调时请确认 `stream_answer` 的最后一个事件带 `done.result`。若正常结束却无 `done`，本服务按流式异常落错误助手消息。
+- v1.4 `stage`：前端已经可以消费契约帧；真实阶段还需要 Worker B 发出 `{"type":"stage",...}` 并让 query-server SSE 编排原样转发。当前上游未实现时页面自动回退到「正在思考…」，不会中断或污染正文。
 - 真实集成测试在 B、Mongo chunks 或 Langfuse 缺失时会条件 skip，不产生伪绿结果；本工作树真实环境已通过。ci/新环境复跑时设置 `RUN_REAL_INTEGRATION=1` 并运行测试文件。
 - mock 仅用于开发/自测，不包含检索、合规逻辑，也不写数据库；消息落库始终由 query_server 完成。
 - 开发页面使用非 8002 端口时，在进程环境中同步设置 `RETRIEVAL_BASE_URL`；不要把本地端口覆盖写入被追踪文件。

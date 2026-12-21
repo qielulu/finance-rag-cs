@@ -45,7 +45,7 @@ def create_app(*, startup_checks: bool = True) -> FastAPI:
         yield
 
     app = FastAPI(
-        title="FinRAG CS Query Server",
+        title="易方达基金智能客服",
         version="1.0.0",
         lifespan=lifespan,
     )

@@ -16,6 +16,8 @@ def test_health_and_shared_static_are_public(database, make_client):
     assert base_css.status_code == 200
     app_css = client.get("/static/app.css")
     assert app_css.status_code == 200
+    for asset in ("sse.js", "retrieval-state.js", "confirm-popover.js"):
+        assert client.get(f"/static/{asset}").status_code == 200
 
 
 def test_unauthenticated_page_and_conversation_gate(database):
@@ -25,7 +27,7 @@ def test_unauthenticated_page_and_conversation_gate(database):
     assert root.headers["location"] == "/login?service=query"
     login = client.get("/login")
     assert login.status_code == 200
-    assert "FinRAG CS · 登录" in login.text
+    assert "易方达基金智能客服 · 登录" in login.text
     conversation = client.get("/api/conversations")
     assert conversation.status_code == 401
     assert conversation.json() == {"detail": "未登录或登录已过期"}
@@ -39,8 +41,12 @@ def test_logged_in_login_redirects_and_page_has_no_user_import_link(database, ma
     assert login.headers["location"] == "/"
     page = client.get("/")
     assert page.status_code == 200
+    assert "<title>易方达基金智能客服</title>" in page.text
+    assert "您好，我是易方达基金智能客服" in page.text
     assert "/static/common/base.css" in page.text
     assert "/static/app.js" in page.text
+    assert "/static/sse.js" in page.text
+    assert "/static/confirm-popover.js" in page.text
     assert "知识库导入" not in page.text
 
 
@@ -52,3 +58,4 @@ def test_admin_nav_is_built_from_shared_me_links(database, make_client):
     assert payload["role"] == "admin"
     assert set(payload["links"]) == {"import", "retrieval"}
     assert "知识库导入" in client.get("/static/app.js").text
+    assert create_app(startup_checks=False).title == "易方达基金智能客服"

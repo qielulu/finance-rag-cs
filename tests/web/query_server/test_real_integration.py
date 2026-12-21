@@ -14,7 +14,7 @@ from web.query_server.main import create_app
 
 pytestmark = pytest.mark.integration
 
-PRODUCT_QUESTION = "天弘余额宝货币市场基金的管理费和托管费是多少？"
+PRODUCT_QUESTION = "易方达货币A的基金代码、管理费和托管费分别是多少？"
 
 
 def _require_real_stack() -> None:
@@ -128,7 +128,7 @@ def test_real_user_sync_sse_feedback_and_cleanup(real_client: TestClient):
             "/api/chat/stream",
             json={
                 "conversation_id": conversation_id,
-                "question": "易方达蓝筹精选混合型证券投资基金的申购费是多少？",
+                "question": "易方达蓝筹精选混合A的申购费是多少？",
             },
         ) as response:
             assert response.status_code == 200
