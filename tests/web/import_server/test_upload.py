@@ -56,7 +56,7 @@ def test_upload_success_creates_documents_tasks_and_schedules_jobs(
     assert first["product_name"] == "Report"
     assert first["product_type"] == "其他"
     assert first["risk_level"] == "未知"
-    assert first["effective_date"] is None
+    assert first["effective_date"] == ""
     assert first["source_type"] == "other"
     assert first["chunk_count"] == 0
     assert first["created_by"] == "admin"

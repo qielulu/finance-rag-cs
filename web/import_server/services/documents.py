@@ -336,7 +336,7 @@ def ingest(items: list[IngestItem], actor: str) -> list[dict]:
                     "product_name": stem,
                     "product_type": "其他",
                     "risk_level": "未知",
-                    "effective_date": None,
+                    "effective_date": "",
                     "source_type": "other",
                     "chunk_count": 0,
                     "created_by": actor,

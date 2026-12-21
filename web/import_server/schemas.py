@@ -100,7 +100,7 @@ def serialize_document_detail(doc: dict) -> dict:
         "file_size": int(doc.get("file_size", 0) or 0),
         "source": doc.get("source", ""),
         "sha256": doc.get("sha256", ""),
-        "effective_date": doc.get("effective_date"),
+        "effective_date": doc.get("effective_date") or "",
         "source_type": doc.get("source_type", "other"),
         "original_object_key": doc.get("original_object_key", ""),
         "md_object_key": doc.get("md_object_key"),

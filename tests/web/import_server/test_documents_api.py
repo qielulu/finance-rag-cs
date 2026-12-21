@@ -226,6 +226,42 @@ def test_document_detail_includes_error_object(
     assert data["latest_task_id"] == "t-fail"
 
 
+def test_document_detail_effective_date_is_always_string(
+    client, login, create_document
+):
+    create_document(
+        doc_id="d-queued-ed",
+        filename="queued-ed.md",
+        status="queued",
+        effective_date="",
+    )
+    create_document(
+        doc_id="d-completed-ed",
+        filename="completed-ed.md",
+        status="completed",
+        effective_date="2026-12-01",
+    )
+    create_document(
+        doc_id="d-legacy-null-ed",
+        filename="legacy-ed.md",
+        status="completed",
+        effective_date=None,
+    )
+    login(client)
+
+    queued = client.get("/api/documents/d-queued-ed").json()["document"]
+    assert queued["effective_date"] == ""
+    assert isinstance(queued["effective_date"], str)
+
+    completed = client.get("/api/documents/d-completed-ed").json()["document"]
+    assert completed["effective_date"] == "2026-12-01"
+    assert isinstance(completed["effective_date"], str)
+
+    legacy = client.get("/api/documents/d-legacy-null-ed").json()["document"]
+    assert legacy["effective_date"] == ""
+    assert isinstance(legacy["effective_date"], str)
+
+
 def test_chunks_pagination_ordering_and_missing_document(
     client, login, create_document, create_chunk
 ):

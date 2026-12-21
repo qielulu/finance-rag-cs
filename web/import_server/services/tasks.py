@@ -167,11 +167,14 @@ def _mark_completed(task_id: str, doc_id: str, result, finished_at, elapsed_ms: 
     meta_update = {}
     for key in METADATA_KEYS:
         if key in meta:
-            meta_update[key] = meta[key]
+            value = meta[key]
         elif key in current_doc:
-            meta_update[key] = current_doc[key]
+            value = current_doc[key]
         else:
-            meta_update[key] = METADATA_DEFAULTS[key]
+            value = METADATA_DEFAULTS[key]
+        if key == "effective_date" and value is None:
+            value = ""
+        meta_update[key] = value
 
     doc_update = {
         "status": "completed",
