@@ -1,0 +1,32 @@
+# --- Secrets / local env ---
+.env
+.env.*
+!.env.example
+
+# --- Python / tooling ---
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+build/
+dist/
+
+# --- Runtime temp / generated ---
+temp-files/
+scripts/.pids
+*.log
+
+# --- IDE / OS ---
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# --- Local model / cache (paths usually outside repo, keep safe) ---
+models/
+modelscope_cache/
+huggingface_cache/
