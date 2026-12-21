@@ -1,4 +1,4 @@
-/* Shared login page logic. Subtitle adapts to ?service=import|query. */
+/* Shared login page logic for 易方达基金智能客服. Subtitle adapts to ?service=import|query. */
 (function () {
   "use strict";
 

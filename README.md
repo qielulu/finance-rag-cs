@@ -1,7 +1,7 @@
-# FinRAG CS · 金融产品智能客服 RAG 系统
+# 易方达基金智能客服 · RAG 系统
 
-> 项目代号：`finance-rag-cs`　｜　文档基线：PRD **v1.2**（`docs/prds/`）　｜　契约：`contracts/` **v1.2**
-> 定位：作品集 / 面试演示级 demo。面向银行理财 / 公募基金产品咨询：管理员导入公告（PDF / Word / Markdown / TXT），经 MinerU 解析、清洗、元数据抽取、结构分块、本地 BGE-M3 向量化后入库；普通用户获得带引用、可拒答、有免责声明、可多轮追问、流式输出的回答。
+> 项目代号：`finance-rag-cs`　｜　文档基线：PRD **v1.2**（`docs/prds/`）　｜　契约：`contracts/` **v1.4**
+> 定位：作品集 / 面试演示级 demo，方向 C「易方达单公司」——面向**易方达基金 8 只产品**的智能客服：管理员导入产品公告（PDF / Word / Markdown / TXT），经 MinerU 解析、清洗、元数据抽取、结构分块、本地 BGE-M3 向量化后入库；普通用户获得带引用、可拒答、有免责声明、可多轮追问、流式输出的回答。界面品牌统一为「易方达基金智能客服」（仓库名/PRD 代号 `finance-rag-cs` 不变）。
 
 ## 1. 架构
 
@@ -43,10 +43,10 @@ finance-rag-cs/
 ├── web/import_server/                           # [Worker C] 导入服务端 + 导入页（:8001）
 ├── web/query_server/                            # [Worker D] 检索服务端 + 检索页（:8002）
 ├── tests/                                       # pytest；conftest.py 共享；各 worker 对应子树
-├── scripts/                                     # preflight.py / seed_users.py / check_health.py / start_all.ps1 / stop_all.ps1
-├── eval/                                        # questions.jsonl（25 题）/ run_eval.py / report.md/.json
-├── data/seed/                                   # 23 份种子语料 + manifest.json（9 个产品）
-├── contracts/                                   # data-model.md / api.md / ui-spec.md / CHANGELOG.md（v1.2 冻结）
+├── scripts/                                     # preflight.py / seed_users.py / reset_kb.py / check_health.py / start_all.ps1 / stop_all.ps1
+├── eval/                                        # questions.jsonl（25 题，易方达 8 只产品）/ run_eval.py / report.md/.json
+├── data/seed/                                   # 21 份种子语料 + manifest.json（8 只易方达产品 + 产品目录）
+├── contracts/                                   # data-model.md / api.md / ui-spec.md / CHANGELOG.md（v1.4）
 └── docs/                                        # prds/ reports/ change-requests/ rework/
 ```
 
@@ -62,7 +62,7 @@ finance-rag-cs/
 | 本地 BGE-M3 模型 | `BGE_M3_PATH` 指向完整模型目录（默认 `D:/2_study/ai全能开发/step3/大模型相关资料/bge-m3`） |
 | 公网凭据 | `MINERU_API_TOKEN`（mineru.net API 管理页）；百炼 key：进程环境变量 `QWEN_API_KEY` 或 `.env` 的 `OPENAI_API_KEY`（注意：TextReRank 也用该 key） |
 | Langfuse | `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` / `LANGFUSE_TRACE_URL_TEMPLATE`（project id 来自 Langfuse 项目设置）。未配置不影响问答，仅无 trace 与外链 |
-| 种子语料 | `data/seed/` 23 份文件 + `manifest.json`（已随仓库提供） |
+| 种子语料 | `data/seed/` 21 份文件 + `manifest.json`：8 只易方达基金产品（易方达货币 110006、易方达纯债 110037、易方达增强回报 110017、易方达安心回报 110027、易方达蓝筹精选 005827、易方达消费行业 110022、易方达沪深300ETF联接 110020、易方达中国互联网50ETF 513050）的 20 份公开 PDF + 1 份自建《易方达基金智能客服-产品目录与能力说明.md》 |
 
 > 数据隔离：新库 `finance_rag` / 新集合 `fin_chunks_v1` / 新桶 `finrag-kb`，与旧项目 `ragproject`（`kb001` / `kb_chunks` / `knowledge-base`）完全分开；不要做公网端口映射。
 
@@ -126,12 +126,12 @@ powershell -ExecutionPolicy Bypass -File scripts\stop_all.ps1
 
 ## 6. 演示步骤
 
-1. **管理员导入**：打开 `http://localhost:8001/` → admin 登录 → 点选/拖拽/Ctrl+V 或「粘贴文本」导入 `data/seed/` 中的公告（先导 1 份小文件，如 `天弘余额宝…产品资料概要…pdf`）→ 观察进度条（MinerU 解析 → 清洗 → 元数据 → 分块 → 向量化 → 入库）→ 完成后查看详情（元数据、MD 预览、chunk 列表）。
-2. **普通用户问答**：打开 `http://localhost:8002/` → user 登录 → 点示例问题或输入「天弘余额宝货币市场基金的管理费和托管费分别是多少？」→ 流式回答 + `[n]` 引用芯片 + 来源卡片 + 免责声明 + 赞/踩。
+1. **管理员导入**：打开 `http://localhost:8001/` → admin 登录（「易方达基金智能客服」导入工作台：上导入工作区、下全宽文档列表）→ 点选/拖拽/Ctrl+V 或「粘贴文本」导入 `data/seed/` 中的易方达公告（可先用 `易方达货币A-基金产品资料概要更新-20261118.pdf` 等小文件；`data/seed/` 中另留有 `易方达消费行业股票A-基金产品资料概要更新-20261130.pdf` 与 `易方达沪深300ETF联接A-基金产品资料概要更新-20261130.pdf` 两份供导入页手工测试）→ 观察进度条（MinerU 解析 → 清洗 → 元数据 → 分块 → 向量化 → 入库）→ 完成后查看详情（元数据、MD 预览、chunk 列表）。
+2. **普通用户问答**：打开 `http://localhost:8002/` → user 登录 → 点示例问题或输入「易方达货币A的基金代码、管理费和托管费分别是多少？」→ 等待中显示阶段进度，随后流式回答 + `[n]` 引用芯片 + 来源卡片 + 免责声明 + 赞/踩。
 3. **合规拒答**：问「推荐一只基金」→ 投资建议拒答；问「保本吗 / 稳赚吗」→ 收益承诺拒答；问知识库没有的问题 → 无依据话术；问天气 → 越界话术。
-4. **多轮追问**：先问某产品费率，再问「它的赎回费呢？」→ 改写后引用仍指向正确产品。
+4. **多轮追问**：先问「易方达蓝筹精选混合A的管理费是多少？」再问「它的赎回费呢？」→ 改写后引用仍指向正确产品。
 5. **筛选**：页面「产品类型」「风险等级」下拉生效；问题中提及已入库产品名时自动聚焦该产品。
-6. **管理员看链路**：admin 在检索页回答底部可见「查看链路 ↗」→ 打开 Langfuse 对应该次 trace（user 看不到入口）。
+6. **管理员看链路**：admin 在检索页回答底部可见「查看链路 ↗」→ 打开 Langfuse 对应该次 trace（user 看不到入口；普通用户界面不显示拒答徽标）。
 7. **回归评测**：`uv run python eval/run_eval.py` → 生成 `eval/report.md` / `eval/report.json`（25 题，指标阈值见 PRD 13.2）。
 
 ## 7. 常见问题

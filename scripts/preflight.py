@@ -591,11 +591,17 @@ def check_paths(rep: Report) -> None:
         actual = [p.name for p in (REPO_ROOT / "data" / "seed").iterdir() if p.is_file() and p.name != "manifest.json"]
         if missing_files:
             rep.add("seed_corpus", "FAIL", f"manifest 列出的文件缺失: {missing_files}")
-        elif len(items) != 23:
-            rep.add("seed_corpus", "WARN", f"manifest 条目数 {len(items)}（期望 23），目录文件数 {len(actual)}", blocking=False)
+        elif not items:
+            rep.add("seed_corpus", "FAIL", "manifest.items 为空")
         else:
             products = sorted({it.get("product_name", "") for it in items})
-            rep.add("seed_corpus", "PASS", f"manifest {len(items)} 条，目录 {len(actual)} 个文件齐全，{len(products)} 个产品")
+            extra = len(actual) - len(items)
+            note = f"（目录另有 {extra} 个未列入 manifest 的文件）" if extra else ""
+            rep.add(
+                "seed_corpus",
+                "PASS",
+                f"manifest {len(items)} 条，目录 {len(actual)} 个文件齐全，{len(products)} 个产品{note}",
+            )
     except Exception as exc:  # noqa: BLE001
         rep.add("seed_corpus", "FAIL", f"manifest 解析失败: {exc}")
 

@@ -3,6 +3,18 @@
 All contract changes go through a change request (`docs/change-requests/<agent>.md`) reviewed by the supervisor on `main`.
 Version bump: minor +0.1 per approved CR; frozen baseline entered at Phase 0.
 
+## v1.4 (2026-12-21) — 方向 C「易方达单公司」品牌统一与页面/SSE 修订
+
+- **方向变更**：项目方向改为「易方达基金智能客服」（单公司 · 8 只易方达产品 21 份语料，见 `data/seed/manifest.json` v2）；仓库名与 PRD 文档代号不变。
+- **`ui-spec.md`**：
+  - 新增 §0 品牌规范：界面品牌统一「易方达基金智能客服」，界面/标题/空态/欢迎语去掉 `FinRAG CS`/`FinRAG`/`FR`；Logo 用「易」或简洁图形；主题蓝色 tokens 不变；浏览器 title：登录页「易方达基金智能客服 · 登录」、导入页「易方达基金智能客服 · 导入工作台」、检索页「易方达基金智能客服」。
+  - 登录页品牌行/标题更新；导入页改为「上导入工作台、下全宽文档列表」单列纵向布局（视觉细节交 Worker C），删除确认不用原生 `confirm()`。
+  - 检索页：欢迎语/空态 Logo/4 条示例问题改为易方达 8 只产品；**拒答徽标仅 admin 渲染，user 不渲染**；等待中按 SSE `stage` 显示阶段进度；会话删除确认改为锚定触发按钮的小气泡确认（不用原生 `confirm()`）；流式解析支持 `stage` 并忽略未知 stage/event。
+- **`api.md`**：新增 SSE `stage` 事件（`event: stage`，`data: {"stage":"retrieving"|"reranking"|"generating","message":"正在检索知识库…"|"正在重排相关资料…"|"大模型生成中…"}`）；在对应阶段开始前发出、best-effort、不改变 meta/delta/done/error 语义、不落库、客户端忽略未知 stage/event。`stream_answer` 事件表同步新增 `{"type":"stage",...}`。
+- **`data-model.md`**：无结构变更，版本号随契约为 v1.4。
+- **共享层品牌**：`web/common/static/login.html`、`login.js`、`base.css` 注释更新为「易方达基金智能客服」（`auth.py` 无界面品牌引用，仅 cookie 名 `finrag_token` 按契约保留）；Worker C/D 页面文件的品牌/布局/交互改动由各自在新任务中完成。
+- **受影响返工/任务**：B（`stage` 事件）、C（导入页品牌与布局改版 + 测试品牌断言更新）、D（检索页品牌/阶段进度/user 隐藏拒答徽标/气泡确认 + 测试更新）、A（新语料元数据 RW-002 v2）。
+
 ## v1.3 (2026-12-21) — Phase 1 CR 裁决
 
 | CR | 提出人 | 内容摘要 | 裁决 | 影响文件 | 执行 |

@@ -1,6 +1,6 @@
-# contracts/data-model.md — 数据模型契约（v1.3）
+# contracts/data-model.md — 数据模型契约（v1.4）
 
-> 冻结版本：**v1.3**（2026-12-21，Phase 1 CR 裁决后修订：见 `CHANGELOG.md` v1.3）。基线：`docs/prds/00-master-prd.md` 第 5 章、第 6 章、附录 A。
+> 冻结版本：**v1.4**（2026-12-21，方向 C 修订：本文件数据模型无结构变更，仅随契约版本对齐；见 `CHANGELOG.md` v1.4）。基线：`docs/prds/00-master-prd.md` 第 5 章、第 6 章、附录 A。
 > 变更必须走 CR（`docs/change-requests/<agent>.md`）→ supervisor 更新本文件 + `CHANGELOG.md`（版本 +0.1）。
 > 所有服务与工作流只通过 `config.settings.settings` 读取地址/库名/集合名/桶名，不硬编码。
 

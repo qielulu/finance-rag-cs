@@ -1,6 +1,6 @@
-# contracts/api.md — 接口契约（v1.3）
+# contracts/api.md — 接口契约（v1.4）
 
-> 冻结版本：**v1.3**（2026-12-21，Phase 1 CR 裁决后修订：见 `CHANGELOG.md` v1.3）。基线：`docs/prds/00-master-prd.md` 第 6 章 + 附录 A；Worker PRD 02–05 的硬契约与本文件一致。
+> 冻结版本：**v1.4**（2026-12-21，方向 C「易方达单公司」修订：新增 SSE `stage` 阶段事件；见 `CHANGELOG.md` v1.4）。基线：`docs/prds/00-master-prd.md` 第 6 章 + 附录 A；Worker PRD 02–05 的硬契约与本文件一致。
 > 共享层实际签名以 `config/settings.py`、`utils/*.py`、`web/common/auth.py` 源码为准（本文件第 1 节摘要）；变更走 CR。
 
 ---
@@ -184,6 +184,7 @@ def stream_answer(question: str, history: list[dict] | None = None,
 - `question` 规范化 `" ".join(question.split())`，长度 1–1000，否则 `INVALID_QUESTION`。
 - `stream_answer` 事件（有序 dict）：
   - `{"type":"meta","intent":str,"rewritten_query":str,"refused":bool}`（首事件）
+  - `{"type":"stage","stage":"retrieving"|"reranking"|"generating","message":str}`（**v1.4 新增，可选/best-effort**：在对应阶段开始前发出；`retrieving`→「正在检索知识库…」、`reranking`→「正在重排相关资料…」、`generating`→「大模型生成中…」；发出失败或阶段被跳过不影响回答；早退拒答/闲聊不要求发出）
   - `{"type":"delta","text":str}`（仅文本增量）
   - `{"type":"done","result":AnswerResult}`（末事件）
 - 生成后若引用后处理判定无任何有效引用：`done.result` 整体替换为无依据拒答（`answer=REFUSAL_NO_EVIDENCE_TEXT`、`refused=true`、`refusal_type="no_evidence"`、`citations=[]`）；已发出的 delta 不撤回，服务端以 `done.result` 落库。
@@ -234,7 +235,7 @@ def stream_answer(question: str, history: list[dict] | None = None,
 | GET | `/api/conversations/{id}/messages` | 200 `{"conversation":{"id","title"}, "items":[Message...]}` 升序；不存在/非本人 404 `{"detail":"会话不存在"}` |
 | DELETE | `/api/conversations/{id}` | 200 `{"ok":true}`（删会话+消息）；非本人 404 |
 | POST | `/api/chat` | `{conversation_id, question, filters?}` → 200 `{"conversation_id","user_message":Message,"assistant_message":Message,"updated_title"}`；问题空 400 `{"detail":"问题不能为空"}`；>1000 字 400 `{"detail":"问题过长（最多 1000 字）"}`；filters 非法 400 `{"detail":"筛选条件不合法"}`；会话不存在 404；工作流/适配层异常 503 `{"detail":"服务暂时不可用，请稍后重试。"}`（不写消息） |
-| POST | `/api/chat/stream` | 请求同上；校验失败以普通 JSON 返回（不进入 SSE）；成功返回 `text/event-stream; charset=utf-8`（`Cache-Control: no-cache`、`X-Accel-Buffering: no`）。SSE 帧 `event: <name>\ndata: <json>\n\n`：`meta {"conversation_id","user_message_id","assistant_message_id"}` → `delta {"text"}`（逐增量）→ `done {"assistant_message": Message, "conversation": {"id","title","message_count","updated_at"}}`；异常 `error {"detail":"服务暂时不可用，请稍后重试。","assistant_message": Message}` 后关闭。助手落库正文必须用 `done.result.answer`（不能用 delta 拼接）。错误助手消息：`content="抱歉，服务暂时不可用，请稍后重试。"`、`refused=true`、`refusal_type=null`、`citations=[]` |
+| POST | `/api/chat/stream` | 请求同上；校验失败以普通 JSON 返回（不进入 SSE）；成功返回 `text/event-stream; charset=utf-8`（`Cache-Control: no-cache`、`X-Accel-Buffering: no`）。SSE 帧 `event: <name>\ndata: <json>\n\n`：`meta {"conversation_id","user_message_id","assistant_message_id"}` → `stage {"stage":"retrieving"\|"reranking"\|"generating","message":str}`（**v1.4，0..3 次，best-effort**）→ `delta {"text"}`（逐增量）→ `done {"assistant_message": Message, "conversation": {"id","title","message_count","updated_at"}}`；异常 `error {"detail":"服务暂时不可用，请稍后重试。","assistant_message": Message}` 后关闭。助手落库正文必须用 `done.result.answer`（不能用 delta 拼接）。错误助手消息：`content="抱歉，服务暂时不可用，请稍后重试。"`、`refused=true`、`refusal_type=null`、`citations=[]` |
 | POST | `/api/messages/{message_id}/feedback` | `{value:"up"\|"down"}` → 200 `{"ok":true,"feedback":value}`；其他值 400 `{"detail":"反馈值不合法"}`；仅本人 assistant 消息否则 404 `{"detail":"消息不存在"}` |
 
 **Message JSON（所有接口统一）**：
@@ -251,6 +252,19 @@ def stream_answer(question: str, history: list[dict] | None = None,
 
 - `trace_url`：仅当查看者为 admin 且 `msg.trace_id` 非空且 `LANGFUSE_TRACE_URL_TEMPLATE` 非空时 = `template.replace("{trace_id}", trace_id)`；user 恒 `null`；模板/`trace_id` 为空为 `null`。前端不接触任何 Langfuse key。
 - 时间输出 ISO 8601 UTC `Z`。
+
+### 3.4 SSE `stage` 阶段事件（v1.4 新增）
+
+- 帧格式沿用现有 SSE 编码：`event: stage\ndata: {"stage":"retrieving","message":"正在检索知识库…"}\n\n`（`ensure_ascii=False`）。
+- 取值与文案：
+
+| `stage` | `message` | 发送时机 |
+|---|---|---|
+| `retrieving` | `正在检索知识库…` | 检索（改写/向量编码/Milvus 混合检索）阶段开始前 |
+| `reranking` | `正在重排相关资料…` | 精排（rerank）阶段开始前；rerank 降级时仍可在调用前发出 |
+| `generating` | `大模型生成中…` | 流式生成调用开始前 |
+
+- **语义约束**：在 `meta` 之后、首个 `delta` 之前按阶段顺序发出（0–3 次）；**best-effort**——`stage` 发出失败、阶段被跳过（如 0 召回/无依据早退/规则拒答/闲聊）或客户端不识别，都不影响 `meta`/`delta`/`done`/`error` 的语义与回答结果；**不落库**（`messages` 不存 stage）；`query_server` 原样转发工作流 `{"type":"stage",...}` 事件为 `event: stage`；客户端**必须忽略未知的 stage 值或未知 event 名称**（向前兼容），不得因此中断流解析。
 
 ---
 
