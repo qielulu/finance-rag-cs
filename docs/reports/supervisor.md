@@ -258,3 +258,30 @@ uv run pytest tests/web/query_server/test_real_integration.py -m integration -v
 | v1.4-C | C | 导入页品牌「易方达基金智能客服」/「上导入工作台、下全宽文档列表」布局/title/logo/自定义确认；更新品牌断言测试 | TODO（契约 v1.4） |
 | v1.4-D | D | 检索页品牌/欢迎语/示例问题/等待阶段进度/普通用户隐藏拒答徽标/气泡确认；更新品牌断言测试 | TODO（契约 v1.4） |
 | 验收 | Supervisor | 重启服务（8001/8002）后 A1–D5 逐项取证、`eval/run_eval.py` 25 题、最终报告 | TODO |
+
+---
+
+# Phase 2 续：契约 v1.4 落地合并与复验（2026-12-21）
+
+## 1. B / C / D v1.4 合并
+
+`git fetch origin` 后逐个 `git diff --name-only main...origin/feat/<x>` 复核（均只含各自所有权路径）；按 B → C → D `--no-ff` 合并：
+
+| Worker | 分支 HEAD | 提交 | 合并 commit | 模块离线单测 |
+|---|---|---|---|---|
+| B · query-processor | `0fb4972` | `7b7a2fc` stage 事件（events/service/3 节点/cli + 测试）；`0fb4972` 报告 | `21b8b35` | **199 passed**（19 deselected） |
+| C · import-server | `24b32f2` | `ea9ceb2` 页面改版+品牌+自定义确认；`b1646e4` 断言同步；`24b32f2` 报告 | `c0f4568` | **84 passed**（2 deselected） |
+| D · query-server | `afa7937` | `460bd69` 品牌/示例/角色徽标/进度/气泡确认；`caff0c1` Node+pytest 测试；`afa7937` 报告 | `8f4d058` | **32 passed**（2 deselected，含 Node 行为测试 6） |
+
+- 全量离线 `pytest -m "not integration"`：**534 passed / 10 failed**（28 deselected）。10 个失败全部在 `tests/processor/import_processor/`（`test_seed_rules.py` 9 + `test_service.py` 1），属 RW-002 v2（Worker A 待返工），C/D 之前 2 个品牌断言失败已修复。
+
+## 2. v1.4 复验结论
+
+- **B · stage 事件**：`events.emit_stage` 定义固定 stage/message 常量；`c_retrieve`/`d_rerank`/`f_generate` 在对应阶段开始前发出 `retrieving` / `reranking` / `generating`；`service._normalize_custom_event` 仅转发合法 stage（未知/畸形静默丢弃）。真实 CLI `--stream`（新语料）输出顺序：`[meta] → [stage] retrieving 正在检索知识库… → [stage] reranking 正在重排相关资料… → [done]`（该次 judge 判定不足未进入生成，故无 `generating`，符合 B 报告「judge false → [retrieving, reranking]」口径）。离线 199 passed 覆盖 best-effort、畸形/未知丢弃、不改变答案/引用/合规/trace、不落库。**通过**。
+- **C · 导入页**：`index.html` title「易方达基金智能客服 · 导入工作台」、logo「易」、品牌「易方达基金智能客服」；页面结构为 `<section class="card workbench-card">`（上：导入工作台，内部左上传/右进度）→ `<section class="card list-card">`（下：全宽文档列表）；`app.css` 首行 `[hidden] { display: none !important; }` 修复空 `.form-errors` 粉色占位条常驻；表格 `table-layout: fixed` + 各列 `nowrap/ellipsis/title` + 操作列固定 200px 右对齐；删除使用自定义确认（无原生 `confirm()`）；84 passed。**通过**。
+- **D · 检索页**：title/brand「易方达基金智能客服」、4 条易方达示例问题、欢迎语；`retrieval-state.js::refusalBadge(role, message)` 仅 `role==="admin"` 时返回徽标（user DOM 不创建）；`stageMessage` 按 `STAGE_MESSAGES` 映射（未知返回 null）；`confirm-popover.js` 为锚定触发按钮的非模态气泡（外部点击/Esc 关闭、提交禁用、失败恢复），`app.js/index.html` 无 `window.confirm/alert`；32 passed（含 Node 行为测试 6：分片/CRLF stage 帧、未知事件/stage、角色徽标差异、气泡取消/成功/失败）。
+  - **发现的联调缺口（不阻断 v1.4 契约落地，转入 v1.5 D 任务）**：`web/query_server/services/workflow_adapter.py` 与 `services/chat.py` 仍只转换/代理 `meta/delta/done`，未把 B 的 `{"type":"stage"}` 序列化为 SSE `event: stage`；因此真实链路页面目前回退显示「正在思考…」直到首个 delta（D 报告 §4.5 已如实记录）。v1.5 D 任务需补齐 stage 转发（含新增 `weather`/`web_search` stage）。
+
+## 3. 复验中发现的新风险（记入进度文档）
+
+- **新语料全量 19 份（1252 chunks）后的检索召回问题**：真实提问「易方达货币A的基金代码、管理费和托管费分别是多少？」当前返回 `no_evidence`（`stage: retrieving → reranking`，judge `sufficient=false`，理由「仅有基金代码，未直接提供管理费和托管费」）。诊断：`hybrid_search` 召回 top30 中**不含**《易方达货币A-基金产品资料概要》的费用表 chunk（候选集里仅含产品目录中含「管理费」字样的 chunk）；rerank 后 top5 因此缺少费率原文。导入仅前 6 份文档时同一问题曾正常回答（0.15%/0.05%）。属检索召回/精排质量问题，转入 B 的 v1.5/优化与 eval 基线（RAGAS 定向优化），不替 B 改代码。

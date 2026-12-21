@@ -6,11 +6,11 @@
 
 | 项 | 值 |
 |---|---|
-| 最后更新时间 | 2026-12-21（Phase 2：B/C/D 增量合并、Langfuse 打通、方向 C 清库重导完成 / 契约 v1.4 已冻结） |
+| 最后更新时间 | 2026-12-21（Phase 2：B/C/D v1.4 已合并复验；契约 v1.4 落地；待契约 v1.5 外部工具与通用问答） |
 | 当前阶段 | **方向 C「易方达单公司」**（8 只易方达产品 + 产品目录，21 份语料）；Phase 2 集成验收进行中 |
-| main HEAD | 合并链：A `6904179` → B `449237f` → C `5204c56` → D `aafad4f` → B(P2) `7a46ab2` → C(P2) `7751bac` → D(P2) `b6f5e7c`；契约 v1.3 `421a094`、v1.4 及方向 C 收尾提交见 `git log -1` |
+| main HEAD | 合并链：A `6904179` → B `449237f` → C `5204c56` → D `aafad4f` → B(P2) `7a46ab2` → C(P2) `7751bac` → D(P2) `b6f5e7c` → B(v1.4) `21b8b35` → C(v1.4) `c0f4568` → D(v1.4) `8f4d058`；契约 v1.3 `421a094`、v1.4 `6dc1f59`；本轮收尾提交见 `git log -1` |
 | origin/main 同步状态 | 已推送 `origin/main`（推送遭遇 502 时重试并在 `docs/reports/supervisor.md` 记录；以 `git rev-parse HEAD origin/main` 一致为准） |
-| 一句话现状 | 四分支（含 Phase 2 增量）已合并；Langfuse 真实 trace/外链已打通（C7 关闭）；旧 23 份已清库，新语料 19/19 completed（1252 chunks，Milvus 1252 行）；契约 v1.4 品牌改为「易方达基金智能客服」并新增 SSE `stage`；待 B/C/D 按 v1.4 改页面/事件、A 按 RW-002 v2 返工、重启服务后验收与 eval |
+| 一句话现状 | 四分支（含 Phase 2 / v1.4）已合并；Langfuse 已打通（C7 关闭）；19 份易方达语料已入库（1252 chunks）；B 的 SSE `stage` 已实现、C/D 页面已按 v1.4 改版（D 前端可消费 stage，但 query_server SSE 转发 stage 仍待补）；全量离线 534 passed / 10 failed（均 A · RW-002 v2 待返工）；新发现全量语料下检索召回问题（待 B 优化） |
 
 ## 2. 环境与配置状态（只写键名与是否就绪，不含值）
 
@@ -32,9 +32,9 @@
 | Worker | 分支 | 分支 HEAD（最新评审） | 已 push | 越界文件 | 验收清单 | 合并状态 | 合并 commit | 报告 |
 |---|---|---|---|---|---|---|---|---|
 | A · import-processor | `feat/import-processor` | `07fe4d9`（待 RW-002 v2 返工） | ✅ | 无 | 原 23 份语料下 17/17；新语料下元数据偏差 + 离线单测 10 失败 → RW-002 v2 | ✅ 已合并 | `6904179` | `docs/reports/import-processor.md` |
-| B · query-processor | `feat/query-processor` | `febbded`（P2 已合并） | ✅ | 无 | 离线 178；真实组件/完整链路已验；待 v1.4 `stage` 事件 | ✅ 已合并 | `449237f` / P2 `7a46ab2` | `docs/reports/query-processor.md` |
-| C · import-server | `feat/import-server` | `5c05548`（P2 已合并） | ✅ | 无 | 离线 84；RW-001 RESOLVED→VERIFIED；待 v1.4 品牌/布局改版 | ✅ 已合并 | `5204c56` / P2 `7751bac` | `docs/reports/import-server.md` |
-| D · query-server | `feat/query-server` | `6b6edd0`（P2 已合并） | ✅ | 无 | 离线 28；真实集成 2 passed；待 v1.4 页面改版（进度/隐藏徽标/气泡确认） | ✅ 已合并 | `aafad4f` / P2 `b6f5e7c` | `docs/reports/query-server.md` |
+| B · query-processor | `feat/query-processor` | `0fb4972`（v1.4 已合并） | ✅ | 无 | 离线 **199**；v1.4 `stage` 事件已实现并复验（真实 CLI stream 顺序 `meta→retrieving→reranking`）；待 v1.5（通用/天气/联网/注入） | ✅ 已合并 | `449237f` / P2 `7a46ab2` / v1.4 `21b8b35` | `docs/reports/query-processor.md` |
+| C · import-server | `feat/import-server` | `24b32f2`（v1.4 已合并） | ✅ | 无 | 离线 **84**；RW-001 VERIFIED；v1.4 导入页改版/品牌/上工作台+下全宽列表/无空粉条/省略+操作列/自定义确认 已复验 | ✅ 已合并 | `5204c56` / P2 `7751bac` / v1.4 `c0f4568` | `docs/reports/import-server.md` |
+| D · query-server | `feat/query-server` | `afa7937`（v1.4 已合并） | ✅ | 无 | 离线 **32**（含 Node 6）；v1.4 品牌/示例/user 隐藏徽标/admin 保留/气泡确认/前端 stage 消费 已复验；**query_server SSE 转发 stage 未实现（待 v1.5）** | ✅ 已合并 | `aafad4f` / P2 `b6f5e7c` / v1.4 `8f4d058` | `docs/reports/query-server.md` |
 
 ## 4. 契约版本与 CR 裁决台账
 
@@ -69,9 +69,9 @@
 | 5 | 契约 v1.4 + 共享层品牌 | Supervisor | — | 编辑 `contracts/`、`web/common/static/*` | `CHANGELOG.md` v1.4；登录页品牌易方达 | DONE |
 | 6 | eval 25 题重写 + README 更新 | Supervisor | 新 manifest | `eval/questions.jsonl`、`README.md` | 14/3/2/4/1/1；覆盖 8 只产品 + 目录题 | DONE |
 | 7 | Worker A 返工 RW-002 v2 | Worker A | `git merge origin/main` | 修 `c_metadata.py` 规则 + 单测适配 + 重导入受影响文档 | 元数据与 manifest v2 一致；离线单测全绿；`RW-002 RESOLVED` | TODO |
-| 8 | Worker B：SSE `stage` 事件 | Worker B | `git merge origin/main`（契约 v1.4） | `processor/query_processor` 在 retrieving/reranking/generating 前发出 `{"type":"stage",...}`；测试 | 事件按契约发出/best-effort；不改变 meta/delta/done/error；离线单测全绿 | TODO |
-| 9 | Worker C：导入页改版（v1.4） | Worker C | `git merge origin/main` | 品牌「易方达基金智能客服」/title/logo；「上导入工作台、下全宽文档列表」；自定义删除确认；更新品牌断言测试 | 页面符合 ui-spec v1.4；离线单测全绿（含品牌断言） | TODO |
-| 10 | Worker D：检索页改版（v1.4） | Worker D | `git merge origin/main`；B 的 `stage` 事件合并后联调 | 品牌/欢迎语/示例问题；等待中显示 `stage` 进度；user 不渲染拒答徽标（admin 保留）；会话删除锚定小气泡确认（不用原生 confirm）；忽略未知 stage/event；转发 `stage`（若 query_server 需要）；更新品牌断言测试 | 页面符合 ui-spec v1.4；离线单测全绿；SSE `stage` 在页面可见 | TODO |
+| 8 | Worker B：SSE `stage` 事件（v1.4） | Worker B | `git merge origin/main`（契约 v1.4） | `processor/query_processor` 在 retrieving/reranking/generating 前发出 `{"type":"stage",...}`；测试 | 事件按契约发出/best-effort；不改变 meta/delta/done/error；离线单测全绿 | DONE（`21b8b35`，199 passed） |
+| 9 | Worker C：导入页改版（v1.4） | Worker C | `git merge origin/main` | 品牌「易方达基金智能客服」/title/logo；「上导入工作台、下全宽文档列表」；自定义删除确认；更新品牌断言测试 | 页面符合 ui-spec v1.4；离线单测全绿（含品牌断言） | DONE（`c0f4568`，84 passed） |
+| 10 | Worker D：检索页改版（v1.4） | Worker D | `git merge origin/main`；B 的 `stage` 事件合并后联调 | 品牌/欢迎语/示例问题；等待中显示 `stage` 进度；user 不渲染拒答徽标（admin 保留）；会话删除锚定小气泡确认（不用原生 confirm）；忽略未知 stage/event；转发 `stage`（若 query_server 需要）；更新品牌断言测试 | 页面符合 ui-spec v1.4；离线单测全绿；SSE `stage` 在页面可见 | DONE（`8f4d058`，32 passed）；**遗留：query_server 转发 stage 待 v1.5** |
 | 11 | 重启 8001/8002（当前为旧进程）并集成验收 A1–D5 | Supervisor | 7–10 合并；用户同意重启其旧进程 | `scripts/stop_all.ps1` / `start_all.ps1` 或按 README | 24 项验收逐项有证据 | TODO |
 | 12 | Supervisior 复验 RW-002 v2 并重导受影响文档 | Supervisor | Worker A RESOLVED | 重新导入受影响文档并复核 Mongo/Milvus | `VERIFIED`；chunks/Milvus 一致 | TODO |
 | 13 | 跑 `eval/run_eval.py`（25 题） | Supervisor | 服务以新代码运行、19 份语料已入库 | `uv run python eval/run_eval.py` | 指标达 PRD 13.2 阈值；`eval/report.md/.json` | TODO |
@@ -83,7 +83,8 @@
 |---|---|---|---|---|
 | ~~R-1~~ | Langfuse 占位符 | — | 用户 | ✅ **已关闭**（用户已填 key；preflight auth_check=True；真实 trace 已验证；C7 关闭） |
 | R-2 | RW-002 v2：新语料元数据偏差（product_name 3、risk_level 4、目录 md 4 键、effective_date 8） | 页面筛选（权益类/R4、固收类/混合类）与产品名自动聚焦、元数据展示；已入库数据需重导受影响文档 | Worker A | 按 `docs/rework/import-processor.md` 修复 + supervisor 重导复核 |
-| R-3 | 契约 v1.4 页面/事件改动未落地（B `stage`、C 导入页改版、D 检索页改版） | 品牌与交互验收（示例/进度/隐藏徽标/气泡确认）未通过 | B/C/D | 各自按任务清单 8–10 完成并 push，supervisor 合并复验 |
+| R-3 | 契约 v1.4 页面/事件改动未落地 | ~（已基本关闭）D 的 query_server SSE 尚未转发 `stage`，真实链路页面只显示「正在思考…」直到首个 delta | D | v1.5 任务中补齐 stage 转发（含 weather/web_search stage）；B 已发出、D 前端已能消费 |
+| R-3b | 新语料全量后检索召回问题：「易方达货币A的基金代码、管理费和托管费」hybrid top30 不含概要费用表 chunk → judge 判不足 → `no_evidence` | eval/验收可答题可能误拒；影响 Q01 等费率题 | B（优化） | 提高召回/融合或查询改写/精排策略；纳入 eval 基线（RAGAS 定向优化 backlog） |
 | R-4 | 离线单测当前 12 failed（10 A 旧语料/Langfuse 隔离 + 2 C/D 旧品牌断言） | `pytest -m "not integration"` 非全绿 | A/C/D | A（RW-002 v2）/C/D（v1.4 任务）修复后恢复全绿 |
 | R-5 | 8001/8002 仍为用户早前启动的旧进程（旧代码/旧语料内存态） | 页面展示旧品牌/旧行为；最终验收不可用旧进程 | 用户 / Supervisor | 重启两服务（suprevisor 在验收前征得同意或由用户重启） |
 | R-6 | 首次检索含 BGE 冷加载（约 7–10s）；admin 首次真实请求总耗时约 30s（含冷加载+生成），热态约 8s | 冷启动首请求延迟高于 P95 ≤ 8s 目标 | Supervisor | eval 在服务常驻预热后测量；报告中如实说明口径 |
@@ -97,9 +98,9 @@
 | preflight | ✅ `verdict: OK`（`PASS=26 / INFO=4 / BLOCKED=0 / FAIL=0`） | `docs/reports/preflight.json`；含 Langfuse auth_check=True 与最小 trace |
 | Langfuse 真实 trace（B 测试） | ✅ 1 passed | `trace_id=58ad777c29a9cd762832bd4f8998c059` |
 | Langfuse admin 外链（query_server 真实 SSE） | ✅ admin 有 `trace_url`；user `trace_url=null` | `trace_id=6ccf0b0c6444b4c7142d2c1519fa307c`（admin）；`5e72e120320fb3b3ae66acb507f81b51`（user） |
-| 离线单测 · 合并 Phase 2 后（品牌改动前） | 509 passed / 10 failed（26 deselected） | 10 项均为 A 的 `test_seed_rules.py`/`test_service.py`（新语料/Langfuse 配置）→ RW-002 v2 |
-| 离线单测 · 品牌改动后（当前 main） | **507 passed / 12 failed**（26 deselected） | 另 +2 项 C/D 旧品牌断言（契约 v1.4 待 C/D 更新） |
-| 离线单测 · 分模块（Phase 2 合并后） | B 178 / C 84 / D 28 passed | A 230 passed 为旧语料时期；新语料下待 RW-002 v2 |
+| 离线单测 · v1.4 合并后（当前 main） | **534 passed / 10 failed**（28 deselected） | 10 项均为 A 的 `test_seed_rules.py`(9)/`test_service.py`(1)（新语料/Langfuse 配置）→ RW-002 v2；C/D 品牌断言已修复 |
+| 离线单测 · 分模块（v1.4 合并后） | B 199 / C 84 / D 32 passed | A 待 RW-002 v2 后恢复全绿 |
+| 真实 CLI stream（B stage） | ✅ `[meta] → [stage] retrieving → [stage] reranking → [done]` | 该次 judge 判不足未生成；顺序/兼容由 199 项离线测试覆盖 |
 | 真实集成 · B 完整链路 | 分支报告已验（Phase 2，旧语料）；新语料下待 B 复跑 | 命令见 supervisor.md / 任务 8 后复跑 |
 | 真实集成 · C | 分支报告 2 passed（旧语料 real 联调）；新语料 19 份导入已由 supervisor 实测通过 | RW-001 VERIFIED |
 | 真实集成 · D | 分支报告 2 passed（旧语料 + Langfuse 管理员链路） | 新语料下验收时复跑 |
