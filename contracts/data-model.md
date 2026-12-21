@@ -1,0 +1,257 @@
+# contracts/data-model.md — 数据模型契约（v1.2）
+
+> 冻结版本：**v1.2**（2026-12-21）。基线：`docs/prds/00-master-prd.md` 第 5 章、第 6 章、附录 A。
+> 变更必须走 CR（`docs/change-requests/<agent>.md`）→ supervisor 更新本文件 + `CHANGELOG.md`（版本 +0.1）。
+> 所有服务与工作流只通过 `config.settings.settings` 读取地址/库名/集合名/桶名，不硬编码。
+
+## 1. 通用约定
+
+### 1.1 命名空间（数据隔离）
+
+| 存储 | 命名空间 | 值 | 不触碰（旧项目 ragproject） |
+|---|---|---|---|
+| MongoDB | 数据库 | `MONGO_DB_NAME=finance_rag` | `kb001` |
+| Milvus | collection | `CHUNKS_COLLECTION=fin_chunks_v1` | `kb_chunks`、`kb002_chunks` 等 |
+| MinIO | bucket | `MINIO_BUCKET_NAME=finrag-kb` | `knowledge-base` |
+
+- 永不自动 drop 已存在的 Milvus collection / Mongo 集合 / MinIO 桶；删除只按本项目 `doc_id` / `_id` / 前缀操作。
+
+### 1.2 ID 规范
+
+| 实体 | `_id` 形态 | 生成方 |
+|---|---|---|
+| `users` | `username` 字符串 | seed |
+| `documents` | `doc_id` = `uuid4().hex`（32 位小写十六进制） | import_server（CLI 可用 `cli-<12hex>`） |
+| `import_tasks` | `task_id` = `uuid4().hex` | import_server |
+| `chunks` | `{doc_id}:{chunk_index:04d}`（如 `a1b2…:0000`，长度 ≤ 37） | import_processor |
+| `conversations` | `uuid4().hex` | query_server |
+| `messages` | `uuid4().hex` | query_server |
+| Milvus `chunk_id` | 与 Mongo `chunks._id` 完全相同 | import_processor |
+
+### 1.3 时间与序列化
+
+- 存储：Mongo 中使用 BSON `datetime`，一律 **UTC**（`utils.mongo_utils` 的客户端 `tz_aware=True`；写入使用 `datetime.now(timezone.utc)`）。
+- 输出：HTTP JSON 中输出 **ISO 8601 UTC 带 `Z`**，如 `2026-12-21T09:30:00Z`（可选毫秒 `…:00.123Z`）；Mongo 读出的时间统一经 `iso_z(dt)` 转换（naive 视为 UTC）。
+- 所有 `_id` 在 HTTP JSON 中字段名去掉下划线：文档/任务 `doc_id` / `task_id`，会话 `id`，消息 `id`；Mongo 原始 `_id` 不直接暴露为 `_id`。
+- `chunks`: `created_at`；`documents`/`import_tasks`/`conversations`/`messages`/`users`: `created_at`，按表另有 `updated_at` / `started_at` / `finished_at`。
+
+### 1.4 枚举（全局唯一口径）
+
+| 枚举 | 取值 |
+|---|---|
+| `product_type` | `现金管理类` · `固收类` · `混合类` · `权益类` · `其他` |
+| `risk_level` | `R1` · `R2` · `R3` · `R4` · `R5` · `未知` |
+| `source_type` | `fund_prospectus` · `fund_summary` · `fund_contract` · `periodic_report` · `wealth_manual` · `risk_disclosure` · `other` |
+| `documents.status` | `queued` · `converting` · `cleaning` · `metadata` · `chunking` · `embedding` · `indexing` · `completed` · `failed` |
+| `import_tasks.status` | `queued` · `running` · `completed` · `failed` |
+| `import_tasks.stage` | `queued` · `converting` · `cleaning` · `metadata` · `chunking` · `embedding` · `indexing` · `completed` |
+| `file_type` | `pdf` · `docx` · `doc` · `md` · `txt` |
+| `role`（users） | `admin` · `user` |
+| `intent` | `product_qa` · `investment_advice` · `return_guarantee` · `small_talk` · `out_of_scope` |
+| `refusal_type` | `investment_advice` · `return_guarantee` · `no_evidence` · `out_of_scope` · `null` |
+| `messages.role` | `user` · `assistant` |
+| `feedback` | `up` · `down` · `null` |
+
+- 元数据 `product_type` 非法/无法判断 → `其他`；`risk_level` 无法判断 → `未知`；`source_type` 无法判断 → `other`。
+- 页面筛选器只允许枚举内值；`filters` 中的非法值由 `query_processor` 抛 `INVALID_FILTER`（查询参数非法时 query_server 返回 422/400，见 `api.md`）。
+
+### 1.5 索引归属
+
+| 集合 | 索引 | 创建方 |
+|---|---|---|
+| `users` | `username` 唯一（name `uniq_username`） | import_server（lifespan）与 `scripts/seed_users.py` 均幂等创建 |
+| `documents` | `filename_norm` 唯一；`updated_at` desc；`status` | import_server |
+| `import_tasks` | `doc_id` asc + `created_at` desc；`status` | import_server |
+| `chunks` | `(doc_id asc, chunk_index asc)` | import_processor（`ensure_collection()` / f_index 节点） |
+| `conversations` | `(user_id asc, updated_at desc)` | query_server |
+| `messages` | `(conversation_id asc, created_at asc)` | query_server |
+
+> Mongo 集合由首个写入方创建；`import_processor` 只写 `chunks`（+ 建其索引）+ MinIO `markdown/{doc_id}/**` + Milvus；**不写** `documents` / `import_tasks` / `users` / `conversations` / `messages`。
+> `query_processor` 只读 `chunks` / `documents` / Milvus；**不写**任何 Mongo 集合。
+
+---
+
+## 2. MongoDB 集合
+
+数据库 `MONGO_DB_NAME`（`finance_rag`）。`*` 表示可缺省/默认值。
+
+### 2.1 `users`
+
+| 字段 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `username` | str | 必填 | 唯一；`admin` / `user` 可被 `SEED_*` 覆盖 |
+| `password_hash` | str | 必填 | bcrypt（`$2b$…`），由 `web.common.auth.hash_password` 生成 |
+| `role` | str | 必填 | `admin` \| `user` |
+| `created_at` | datetime(UTC) | now | |
+
+- `scripts/seed_users.py` 用 `$setOnInsert` upsert：已存在用户不重置密码；输出不打印密码/哈希。
+
+### 2.2 `documents`
+
+| 字段 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `_id` | str | `doc_id` | `uuid4().hex` |
+| `filename` | str | 必填 | 原始/显示文件名（去路径，限长 ≤ 200 字符） |
+| `filename_norm` | str | 必填 | 归一化名（去路径、trim、连续空白折叠、小写）；**唯一**；同名覆盖判定用 |
+| `file_type` | str | 必填 | `pdf` \| `docx` \| `doc` \| `md` \| `txt` |
+| `file_size` | int | 必填 | 原始字节数（>0，≤ `MAX_UPLOAD_MB*1024*1024`） |
+| `sha256` | str | 必填 | 原始字节 SHA-256 hex |
+| `source` | str | 必填 | `upload` \| `paste` \| `reimport` |
+| `original_object_key` | str | 必填 | `originals/{doc_id}/original.{file_type}` |
+| `md_object_key` | str \| null | null | 完成后 `markdown/{doc_id}/normalized.md` |
+| `status` | str | `queued` | 见枚举；`completed` / `failed` 为终态 |
+| `error` | `{code, message}` \| null | null | 失败时 `{code: 错误码, message: 可读原因}`；成功后保持 null |
+| `title` | str | `""` | 文档标题 |
+| `product_name` | str | `""` | 产品名 |
+| `product_type` | str | `其他` | 枚举 |
+| `risk_level` | str | `未知` | 枚举 |
+| `effective_date` | str | `""` | 生效/更新日期 `YYYY-MM-DD` 或 `""` |
+| `source_type` | str | `other` | 枚举 |
+| `chunk_count` | int | `0` | 当前文档 chunk 数 |
+| `created_by` | str | 必填 | username（admin） |
+| `created_at` | datetime(UTC) | now | |
+| `updated_at` | datetime(UTC) | now | 任意状态更新时刷新 |
+
+- 上传/粘贴：先写 `documents`（`status=queued`）与 `import_tasks`（`queued`），再入队 BackgroundTask。
+- 导入完成/失败由 import_server 更新：`status`、`chunk_count`、`md_object_key`、元数据字段、`error`、`updated_at`。
+- 同名（`filename_norm` 相同）且存在进行中（`status` 非 `completed`/`failed`）文档 → 上传返回 409；同名已完成后再次上传 → 覆盖更新同一 `doc_id`（服务端复用旧文档记录、旧 chunk 被新导入整体替换，见 `api.md`）。
+
+### 2.3 `import_tasks`
+
+| 字段 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `_id` | str | `task_id` | `uuid4().hex` |
+| `doc_id` | str | 必填 | |
+| `status` | str | `queued` | `queued` \| `running` \| `completed` \| `failed` |
+| `stage` | str | `queued` | 当前阶段（见枚举） |
+| `progress` | int | 0 | 0–100 |
+| `message` | str | `""` | 当前阶段文案 |
+| `error` | `{code, message}` \| null | null | |
+| `trace_id` | str \| null | null | 导入工作流可选 trace |
+| `created_by` | str | 必填 | username |
+| `created_at` | datetime(UTC) | now | |
+| `started_at` | datetime(UTC) \| null | null | BackgroundTask 开始 |
+| `finished_at` | datetime(UTC) \| null | null | 终态 |
+| `duration_ms` | int \| null | null | 终态耗时 |
+
+- `GET /api/tasks/{task_id}` 的 `error` 形态：`null` 或 `{"code": str, "message": str}`；`trace_url` 仅 admin 且 task.trace_id 与 `LANGFUSE_TRACE_URL_TEMPLATE` 可用时非空，否则 `null`（与其他接口一致）。
+
+### 2.4 `chunks`（正文事实源）
+
+| 字段 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `_id` | str | `{doc_id}:{chunk_index:04d}` | 与 Milvus `chunk_id` 相同 |
+| `doc_id` | str | 必填 | |
+| `chunk_index` | int | 必填 | 0 起连续 |
+| `text` | str | 必填 | 分块正文（Markdown 片段，已清洗） |
+| `char_count` | int | 必填 | `len(text)` |
+| `section_path` | str | `""` | 章节路径，如 `产品费率 > 申购费` |
+| `product_name` | str | `""` | 冗余元数据 |
+| `product_type` | str | `其他` | 冗余元数据（筛选） |
+| `risk_level` | str | `未知` | 冗余元数据（筛选） |
+| `source_type` | str | `other` | 冗余元数据 |
+| `effective_date` | str | `""` | 冗余元数据 |
+| `filename` | str | 必填 | 冗余元数据（引用展示） |
+| `title` | str | `""` | 冗余元数据（引用展示） |
+| `created_at` | datetime(UTC) | now | |
+
+- 索引：`(doc_id asc, chunk_index asc)`。
+- 重导覆盖：新 chunk 用同一 `doc_id`、从 `chunk_index=0` 重新编号；先写新 chunk（或先删旧再写），最终该 `doc_id` 的 chunk 集合与新分块完全一致，不保留旧 `chunk_index` 之外的多余记录；Milvus 同 `doc_id` 的旧实体全部删除。
+
+### 2.5 `conversations`
+
+| 字段 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `_id` | str | `uuid4().hex` | |
+| `user_id` | str | 必填 | username（归属校验） |
+| `title` | str | `新对话` | 首条用户消息后自动命名（≤ 30 字符，取首条问题压缩空白） |
+| `message_count` | int | 0 | 会话内消息总数（user + assistant） |
+| `created_at` | datetime(UTC) | now | |
+| `updated_at` | datetime(UTC) | now | 新消息/改标题时刷新 |
+
+- 索引：`(user_id asc, updated_at desc)`。
+- 非本人会话一律视为不存在（404）。
+
+### 2.6 `messages`
+
+| 字段 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `_id` | str | `uuid4().hex` | |
+| `conversation_id` | str | 必填 | |
+| `user_id` | str | 必填 | username（冗余，归属校验） |
+| `role` | str | 必填 | `user` \| `assistant` |
+| `content` | str | 必填 | 消息正文（assistant 为最终 `AnswerResult.answer`） |
+| `citations` | list[dict] | `[]` | 见下；user 消息恒 `[]` |
+| `refused` | bool | `false` | |
+| `refusal_type` | str \| null | null | 枚举 |
+| `intent` | str \| null | null | 枚举；user 消息为 null |
+| `rewritten_query` | str \| null | null | user 消息为 null（可选存储，接口 Message JSON 不返回） |
+| `trace_id` | str \| null | null | |
+| `latency_ms` | int \| null | null | assistant 消息耗时；user 消息 null |
+| `feedback` | str \| null | null | `up` \| `down` \| null（仅 assistant 消息可被评分） |
+| `created_at` | datetime(UTC) | now | |
+
+`citations[]` 元素（与 `Citation` dataclass 对齐）：
+
+```json
+{"index": 1, "chunk_id": "a1b2...:0000", "doc_id": "a1b2...", "filename": "…", "title": "…",
+ "product_name": "…", "product_type": "固收类", "risk_level": "R2", "section_path": "…",
+ "snippet": "…", "score": 0.87}
+```
+
+- 索引：`(conversation_id asc, created_at asc)`。
+
+---
+
+## 3. Milvus
+
+- `MilvusClient(uri=MILVUS_URL, token=MILVUS_TOKEN or "")`，collection `CHUNKS_COLLECTION`（`fin_chunks_v1`）。
+- Schema（`auto_id=False`，`enable_dynamic_field=False`）：
+
+| 字段 | 类型 | 约束 / 索引 |
+|---|---|---|
+| `chunk_id` | VARCHAR(64) | 主键 |
+| `doc_id` | VARCHAR(64) | |
+| `product_name` | VARCHAR(128) | 可选过滤 |
+| `product_type` | VARCHAR(32) | 标量过滤 |
+| `risk_level` | VARCHAR(8) | 标量过滤 |
+| `dense_vector` | FLOAT_VECTOR(1024) | `AUTOINDEX`，metric `MILVUS_METRIC_TYPE`（`COSINE`） |
+| `sparse_vector` | SPARSE_FLOAT_VECTOR | `SPARSE_INVERTED_INDEX`，metric `IP`，params `{"inverted_index_algo": "DAAT_MAXSCORE", "normalize": true, "quantization": "none"}` |
+
+- 只存向量 + 过滤标量，**不存正文**；正文以 Mongo `chunks` 为准。
+- 幂等创建/加载由 `utils.milvus_utils.ensure_chunks_collection()` 提供（Phase 0 已在 pymilvus 3.0.5 实测建集合/插入/hybrid_search/delete 通过）。
+- 删除：`client.delete(collection_name=CHUNKS_COLLECTION, filter=f'doc_id == "{escape_milvus_string(doc_id)}"')`（按文档）；`delete_document(doc_id)` 同时清理 Mongo 与 MinIO。
+- 混合检索（query_processor）：dense `RECALL_TOP_K`（30）+ sparse 30（`utils.milvus_utils.build_hybrid_requests`）→ `RRFRanker(k=RRF_K=60)` → 取 30 条 `chunk_id` → Mongo 取正文 → `qwen3.7-text-rerank` 取 `RERANK_TOP_N=5`。
+- 过滤表达式：`product_type == "…" and risk_level == "…"`（仅非空项），字符串必须用 `escape_milvus_string` 转义；自动产品名过滤使用 `product_name == "…"`。
+
+---
+
+## 4. MinIO
+
+单桶 `MINIO_BUCKET_NAME`（`finrag-kb`），`MINIO_SECURE=false`。Key 规范：
+
+| Key | 内容 | 写入方 | 删除时机 |
+|---|---|---|---|
+| `originals/{doc_id}/original.{file_type}` | 管理员上传/粘贴的原始字节 | import_server | 删除文档 / 同名覆盖重导时替换 |
+| `markdown/{doc_id}/normalized.md` | 清洗、补齐 H1 后的规范化 Markdown（UTF-8，`text/markdown; charset=utf-8`） | import_processor | 删除文档 |
+| `markdown/{doc_id}/images/{name}` | MinerU 抽取的图片（`image_prefix(doc_id)`） | import_processor | 删除文档 |
+
+- 辅助函数（`utils.minio_utils`）：`original_key(doc_id, ext)`、`normalized_md_key(doc_id)`、`image_prefix(doc_id)`、`image_key(doc_id, name)`、`put_bytes(bucket, key, data, content_type)`、`get_bytes(bucket, key)`、`ensure_bucket()`、`list_prefix(bucket, prefix)`、`delete_prefix(bucket, prefix)`。
+- 删除文档：`delete_prefix(bucket, f"originals/{doc_id}/")` + `delete_prefix(bucket, f"markdown/{doc_id}/")`（含 images）。
+- 桶策略：不设置匿名读；一律经服务端读取。
+
+---
+
+## 5. 表/集合访问权限矩阵
+
+| 集合 | import_server | import_processor | query_server | query_processor |
+|---|---|---|---|---|
+| `users` | 建唯一索引；auth 读 | — | auth 读 | — |
+| `documents` | 读写 | —（仅 CLI 可不读） | 读（`distinct product_name` 在 processor 内直读 `documents`） | 读 |
+| `import_tasks` | 读写 | — | — | — |
+| `chunks` | 读（详情/删除） | 写（删旧+写新） | — | 读 |
+| `conversations` | — | — | 读写 | — |
+| `messages` | — | — | 读写 | — |
+
+- `query_processor` 直接读 Mongo `chunks` / `documents`（共享 `utils.mongo_utils`），不经过 query_server。
+- `import_processor` 的 `delete_document(doc_id)` 负责清理 `chunks` + Milvus + MinIO `markdown/{doc_id}/`；`originals/{doc_id}/` 与 `documents`/`import_tasks` 由 import_server 删除（见 `api.md` 删除流程）。

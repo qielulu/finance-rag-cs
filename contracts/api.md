@@ -1,0 +1,286 @@
+# contracts/api.md — 接口契约（v1.2）
+
+> 冻结版本：**v1.2**（2026-12-21）。基线：`docs/prds/00-master-prd.md` 第 6 章 + 附录 A；Worker PRD 02–05 的硬契约与本文件一致。
+> 共享层实际签名以 `config/settings.py`、`utils/*.py`、`web/common/auth.py` 源码为准（本文件第 1 节摘要）；变更走 CR。
+
+---
+
+## 1. 共享层对外接口（`config/` `utils/` `web/common/`）
+
+### 1.1 `config.settings`
+
+- `settings = Settings()` 单例；从仓库根 `.env`（`load_dotenv(..., override=False)`）与进程环境读取；字段名 = `.env` 键名（大小写一致），默认值与总 PRD 附录 A 一致。
+- `settings.WORKFLOW_MODE` 仅 `real` | `mock`，其他值在构造时报 `ValueError`。
+- 相对路径：`settings.md_root_dir` 返回按仓库根解析后的绝对 `Path`（不存在则自动 `mkdir`）；`settings.bge_m3_path_obj` 同理（只解析不创建）。
+- 必填校验：`settings.missing_required() -> list[str]`、`settings.validate_required(keys=None)` 抛 `MissingConfigError`（只含缺失键名，不含值）。必填键：`JWT_SECRET` `MONGO_URL` `MINIO_ENDPOINT` `MINIO_ACCESS_KEY` `MINIO_SECRET_KEY` `MINIO_BUCKET_NAME` `MILVUS_URL` `OPENAI_API_KEY` `MINERU_API_TOKEN` `BGE_M3_PATH`。
+  - **实现说明**：模块导入时不因占位符密钥抛异常（保证 `seed_users.py`、单测可运行）；应用启动/预检调用 `validate_required()`。占位符判定：空串、`replace-me`/`replace-with-*`/`replace-project-id`/`changeme`/`placeholder`、未展开的 `{var}`/`${VAR}`/`${{VAR}}`。
+- `settings.langfuse_configured() -> bool`：Langfuse 4 项均非占位符时为 True。
+- `settings.effective_disclaimer() -> str`：`DISCLAIMER_TEXT` 为空时回退 `DEFAULT_DISCLAIMER_TEXT`。
+- `OPENAI_API_KEY` 容错：若 `.env` 中写的是未展开的 `${QWEN_API_KEY}`/`${{QWEN_API_KEY}}`（dotenv 残留），settings 自动回退到进程环境变量 `QWEN_API_KEY`（不修改 `.env`）。
+- `LANGFUSE_TRACE_URL_TEMPLATE` 中的 `{{trace_id}}` 会被规范化为 `{trace_id}`。
+- 话术覆盖字段 `REFUSAL_ADVICE_TEXT` `REFUSAL_GUARANTEE_TEXT` `REFUSAL_NO_EVIDENCE_TEXT` `OUT_OF_SCOPE_TEXT` `SMALL_TALK_TEXT` 默认空串 → 使用第 4 节默认话术。
+
+### 1.2 `utils/logger.py`
+
+`get_logger(name="finrag") -> logging.Logger`（colorlog；级别来自 `LOG_LEVEL`）。
+
+### 1.3 `utils/mongo_utils.py`
+
+`get_mongo_client()`（单例，`tz_aware=True`，`serverSelectionTimeoutMS=5000`，首次调用 ping）、`get_db()`、`get_collection(name)`、`ping_mongo() -> bool`、`reset_mongo_client()`。
+
+### 1.4 `utils/minio_utils.py`
+
+`get_minio_client()`、`ensure_bucket(bucket=None) -> str`（不存在则创建，不 drop）、`bucket_name()`、`original_key(doc_id, ext)`、`normalized_md_key(doc_id)`、`image_prefix(doc_id)`、`image_key(doc_id, name)`、`put_bytes(bucket, key, data, content_type="application/octet-stream") -> str`、`get_bytes(bucket, key) -> bytes`、`object_exists(bucket, key) -> bool`、`list_prefix(bucket, prefix) -> list[str]`、`delete_prefix(bucket, prefix) -> int`。`bucket` 传 `None` 时用 `settings.MINIO_BUCKET_NAME`。
+
+### 1.5 `utils/milvus_utils.py`
+
+`get_milvus_client()`（`MilvusClient(uri=MILVUS_URL, token=MILVUS_TOKEN or "")` 单例）、`escape_milvus_string(value)`、`ensure_chunks_collection() -> str`（幂等建表+索引+load，不 drop；并发创建容错）、`build_hybrid_requests(dense_vector, sparse_vector, expr=None, limit=None)`（dense COSINE + sparse IP，各 `RECALL_TOP_K`）、`get_rrf_ranker()`（`RRFRanker(k=RRF_K)`）、`reset_milvus_client()`。
+
+### 1.6 `utils/embedding_utils.py`
+
+- `get_bge_m3_ef()`：懒加载单例 + `threading.Lock`；`BGEM3EmbeddingFunction(model_name=BGE_M3_PATH, device=BGE_DEVICE, use_fp16=BGE_FP16, batch_size=BGE_BATCH_SIZE)`；日志只记加载耗时/设备。
+- `embed_documents(texts: list[str]) -> dict`：`{"dense": list[list[float]], "sparse": list[dict[int, float]]}`；空输入返回 `{"dense": [], "sparse": []}`；dense 维度必须 == `EMBEDDING_DIM` 且有限，否则 `RuntimeError`；sparse 空 dict 补 `{0: 1e-6}`。
+- `embed_query(text: str) -> tuple[list[float], dict[int, float]]`：用 `encode_queries`。
+- 加载/编码失败抛 `RuntimeError`（含可行动提示）。
+
+### 1.7 `utils/llm_utils.py`（仅 `openai` SDK，OpenAI 兼容协议）
+
+- `get_openai_client()`：`OpenAI(api_key=OPENAI_API_KEY, base_url=OPENAI_API_BASE)` 单例；缺 key 抛 `RuntimeError`。
+- `chat(messages, model=None, temperature=None, max_tokens=None, timeout=60) -> str`；默认 `LLM_MODEL_ANSWER`、`LLM_TEMPERATURE`。
+- `chat_json(system, user, model=None, timeout=20, temperature=0.0) -> dict`：默认 `LLM_MODEL_LIGHT`；带 `response_format={"type":"json_object"}`（若端点不支持该参数自动去掉重试一次）；剥离 ```` ```json ```` 围栏后 `json.loads`；解析失败/顶层非 dict 抛 `ValueError`，API 失败向上抛（调用方兜底）。
+- `stream_chat(messages, model=None, temperature=None, max_tokens=900, timeout=60) -> Iterator[str]`：仅产出非空文本 delta；异常向上抛。
+- `strip_json_fence(text) -> str`。
+
+### 1.8 `utils/rerank_utils.py`
+
+`rerank(query: str, documents: list[str], top_n: int | None = None, instruct: str | None = None) -> list[dict]`：
+
+- 内部 `dashscope.TextReRank.call(model=TEXT_RERANK_MODEL, api_key=OPENAI_API_KEY, query=query, documents=documents, instruct=instruct or TEXT_RERANK_INSTRUCT, top_n=top_n or min(RERANK_TOP_N, len(documents)))`。
+- 返回按 `relevance_score` 降序的 `[{"index": 原下标, "relevance_score": float}]`，长度 ≤ top_n；空 documents 返回 `[]`。
+- `status_code != 200` / 解析异常 / 缺 `output.results` → `RuntimeError`（调用方降级为 RRF 顺序）。
+- **调用方负责把每个 document 截断到 ≤ 2000 字符**。
+
+### 1.9 `web/common/auth.py`
+
+```python
+@dataclass
+class CurrentUser:
+    username: str
+    role: str            # "admin" | "user"
+
+SHARED_STATIC_DIR: Path   # web/common/static
+LOGIN_HTML: Path          # web/common/static/login.html
+
+def hash_password(pw: str) -> str
+def verify_password(pw: str, pw_hash: str) -> bool
+def create_access_token(username: str, role: str) -> str      # HS256 payload {sub, role, iat, exp}
+def decode_access_token(token: str) -> dict | None
+def set_auth_cookie(response: Response, token: str) -> None   # HttpOnly; SameSite=Lax; Path=/; Max-Age=JWT_EXPIRE_MINUTES*60; 无 Domain; Secure=False
+def clear_auth_cookie(response: Response) -> None
+def get_current_user(request: Request) -> CurrentUser | None  # Cookie → JWT → 查 users 确认存在且 role 一致
+def get_optional_user(request: Request) -> CurrentUser | None
+def require_user(user=Depends(get_optional_user)) -> CurrentUser   # 无 → 401 {"detail":"未登录或登录已过期"}
+def require_admin(user=Depends(require_user)) -> CurrentUser        # 非 admin → 403 {"detail":"无权访问"}
+def build_links(role: str) -> dict   # admin: {"import": IMPORT_BASE_URL, "retrieval": RETRIEVAL_BASE_URL}; user: {}
+def home_url(role: str) -> str       # admin: IMPORT_BASE_URL.rstrip('/')+'/'; user: RETRIEVAL_BASE_URL.rstrip('/')+'/'
+def build_auth_router() -> APIRouter # POST /api/auth/login, POST /api/auth/logout, GET /api/auth/me
+```
+
+- 两个服务必须在同一主机名（默认 `localhost`）下访问，Cookie 才互通。
+- 各服务 `main.py` 必须：`app.include_router(build_auth_router())`；`app.mount("/static/common", StaticFiles(directory=SHARED_STATIC_DIR), name="common-static")`。
+- 登录页 `web/common/static/login.html` 引用 `/static/common/base.css` 与 `/static/common/login.js`；`?service=import` 显示副标题「知识库导入后台」，`?service=query` 显示「智能问答登录」（无参数显示默认副标题）。
+- 各服务 `GET /login` 行为：已登录时按角色 302（见第 3 节公共接口）；未登录 `FileResponse(LOGIN_HTML)`。建议重定向目标带 `?service=import|query`。
+
+---
+
+## 2. 工作流 Python 接口
+
+### 2.1 `processor.import_processor.service`
+
+```python
+@dataclass
+class ImportResult:
+    doc_id: str
+    status: Literal["completed", "failed"]
+    chunk_count: int = 0
+    md_object_key: str | None = None
+    metadata: dict = field(default_factory=dict)  # title, product_name, product_type, risk_level, effective_date, source_type
+    warnings: list[str] = field(default_factory=list)
+    error_code: str | None = None
+    error_message: str | None = None
+    duration_ms: int = 0
+    trace_id: str | None = None
+
+def run_import(doc_id: str, original_object_key: str, file_type: str, filename: str,
+               task_id: str, progress_cb: Callable[[str, int, str], None] | None = None) -> ImportResult: ...
+def delete_document(doc_id: str) -> None: ...
+def ensure_collection() -> None: ...
+```
+
+- `file_type ∈ {"pdf","docx","doc","md","txt"}`；`run_import` **阻塞执行**，业务失败不抛异常（返回 `status="failed"` + `error_code/error_message`；最外层兜底 `INTERNAL_ERROR`），`duration_ms` 必填。
+- `progress_cb(stage, progress, message)` 异常被吞掉；进度映射：
+
+| stage | progress | message 示例 |
+|---|---|---|
+| `converting` | 10 | `MinerU 解析中（{state}）` / `读取 MD/TXT 文件` |
+| `cleaning` | 30 | `正在清洗与规范化 Markdown` |
+| `metadata` | 40 | `正在抽取文档元数据` |
+| `chunking` | 50 | `正在按章节结构分块` |
+| `embedding` | 55 → 85 | `正在生成向量（{done}/{total} 批）`（`55 + int(30*done/total)`） |
+| `indexing` | 90 → 98 | `正在写入分块存储与向量库`（Mongo 后 92，Milvus 后 98） |
+| 完成返回前 | 100 | `导入完成` |
+
+- 错误码全集：`UNSUPPORTED_FILE_TYPE` `EMPTY_FILE` `MINERU_SUBMIT_FAILED` `MINERU_UPLOAD_FAILED` `MINERU_PARSE_FAILED` `MINERU_TIMEOUT` `MINERU_UNSUPPORTED_FORMAT` `MINERU_ZIP_INVALID` `DECODE_FAILED` `EMPTY_CONTENT` `EMBEDDING_FAILED` `MILVUS_WRITE_FAILED` `MINIO_WRITE_FAILED` `MONGO_WRITE_FAILED` `INTERNAL_ERROR`。
+- 元数据 LLM 抽取失败不是致命错误：规则兜底 + `warnings`。
+- 写入范围：MinIO `markdown/{doc_id}/**`、Mongo `chunks`、Milvus `CHUNKS_COLLECTION`；**不写** `documents` / `import_tasks` / `users` / `conversations` / `messages`。
+- `delete_document(doc_id)` 幂等：删除 Mongo `chunks`（`doc_id`）、Milvus 该 `doc_id` 实体、MinIO `markdown/{doc_id}/`（含 images）；不删 `originals/{doc_id}/` 与 `documents`/`import_tasks`（由 import_server 负责）。
+- 分块参数：`CHUNK_SIZE=800`、`CHUNK_OVERLAP=120`、`CHUNK_MAX_SIZE=1200`（按标题结构分块，超长再切分）。
+- 元数据 6 键默认：`title`（文件名去扩展名或 H1）、`product_name`（默认同 title）、`product_type`（默认 `其他`）、`risk_level`（默认 `未知`）、`effective_date`（`YYYY-MM-DD` 或 `""`）、`source_type`（默认 `other`）。
+- 文件类型路由：`pdf/doc/docx` → MinerU 云端 API v4（`MINERU_BASE_URL` + `MINERU_API_TOKEN`，异步批次轮询 `MINERU_POLL_INTERVAL_SECONDS`，总超时 `MINERU_TIMEOUT_SECONDS`；产物 `full.md` + `images/` 存 MinIO）；`md/txt` 直接解码（`utf-8-sig` → `gb18030`），失败 `DECODE_FAILED`。
+- `ensure_collection()`：调用 `utils.milvus_utils.ensure_chunks_collection()` + 在 Mongo `chunks` 幂等建索引 `(doc_id, chunk_index)`。
+
+### 2.2 `processor.query_processor.service`
+
+```python
+class RetrievalPipelineError(Exception):
+    code: str
+    message: str
+
+@dataclass
+class Citation:
+    index: int              # 1-based 连续，与正文 [n] 对应
+    chunk_id: str
+    doc_id: str
+    filename: str
+    title: str
+    product_name: str
+    product_type: str
+    risk_level: str
+    section_path: str
+    snippet: str            # chunk 正文压缩空白后前 200 字符，超出加 "…"
+    score: float            # rerank relevance_score；降级时为 RRF 分数
+
+@dataclass
+class AnswerResult:
+    answer: str
+    refused: bool
+    refusal_type: Literal["investment_advice", "return_guarantee", "no_evidence", "out_of_scope", None]
+    citations: list[Citation]
+    rewritten_query: str
+    intent: str             # product_qa | investment_advice | return_guarantee | small_talk | out_of_scope
+    trace_id: str | None
+    latency_ms: int
+    model: str              # LLM_MODEL_ANSWER 值；规则话术/拒答/闲聊 = "rule"
+
+def answer_question(question: str, history: list[dict] | None = None,
+                    filters: dict | None = None, user_id: str | None = None,
+                    conversation_id: str | None = None) -> AnswerResult: ...
+def stream_answer(question: str, history: list[dict] | None = None,
+                  filters: dict | None = None, user_id: str | None = None,
+                  conversation_id: str | None = None) -> Iterator[dict]: ...
+```
+
+- `history`：`[{"role":"user"|"assistant","content":str}]` 时间升序；工作流按 `HISTORY_MAX_TURNS` 截取最近 N 轮（2N 条）。`filters`：`{"product_type": str|None, "risk_level": str|None}`；非法值抛 `RetrievalPipelineError("INVALID_FILTER", ...)`；未知键忽略。
+- `question` 规范化 `" ".join(question.split())`，长度 1–1000，否则 `INVALID_QUESTION`。
+- `stream_answer` 事件（有序 dict）：
+  - `{"type":"meta","intent":str,"rewritten_query":str,"refused":bool}`（首事件）
+  - `{"type":"delta","text":str}`（仅文本增量）
+  - `{"type":"done","result":AnswerResult}`（末事件）
+- 生成后若引用后处理判定无任何有效引用：`done.result` 整体替换为无依据拒答（`answer=REFUSAL_NO_EVIDENCE_TEXT`、`refused=true`、`refusal_type="no_evidence"`、`citations=[]`）；已发出的 delta 不撤回，服务端以 `done.result` 落库。
+- `answer_question` 与 `stream_answer` 共享逻辑，对同一输入结果一致（`latency_ms` 除外）。
+- 基础设施级失败抛 `RetrievalPipelineError`：`INVALID_QUESTION` `INVALID_FILTER` `EMBEDDING_UNAVAILABLE` `MILVUS_UNAVAILABLE` `GENERATION_FAILED` `CONFIG_ERROR`。意图/改写/rerank/判定/Langfuse 失败按降级策略继续（意图失败兜底 `product_qa`；rerank 失败按 RRF 顺序取 Top N；Langfuse 失败 `trace_id=None`）。
+- 检索：`embed_query(rewritten_query)` → Milvus dense+sparse 各 `RECALL_TOP_K=30` → `RRFRanker(k=RRF_K=60)` 取 30 → Mongo `chunks` 取正文 → `rerank`（每文档截断 ≤2000 字符）取 `RERANK_TOP_N=5` → 无依据判定 → 生成。
+- 过滤：页面筛选 `product_type`/`risk_level` 与自动识别的 `product_name`（`documents.distinct("product_name", {"status":"completed"})` 匹配问题文本）以 `and` 组合进 Milvus expr。
+- Langfuse：`observability.py` 创建 trace `chat-answer`，记录 `intent / rewrite / milvus_search / rerank / judge / generation` 等 span；失败吞掉，返回 `trace_id=None`。**SDK 版本说明**：当前安装 `langfuse==5.3.0`（OTEL 风格），根 observation 通过 `lf.start_observation(name="chat-answer", input=...)` 创建，`trace_id` 取 `observation.trace_id`（不是 `.id`——`.id` 是 span id）；子 span 用 `observation.start_observation(...)` / `start_as_current_observation(...)`；结束 `observation.end()` + `lf.flush()`。
+
+---
+
+## 3. HTTP 接口
+
+公共约定：JSON `ensure_ascii=False`；错误体 `{"detail": str}`（上传校验为 `{"detail","errors":[{filename, reason}]}`）。两个服务各自实现免登录的 `GET /api/health` → `{"status":"ok","service":"import-server"|"query-server"}`。
+
+### 3.1 公共鉴权（`build_auth_router()` 提供）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/login` | 共用登录页（各服务页面路由）；已登录：admin → 本服务首页（import_server `/`；query_server `/`）；user → 检索首页（`RETRIEVAL_BASE_URL/`）；未登录 200 `login.html` |
+| POST | `/api/auth/login` | `{username,password}` → 200 `{"user":{"username","role"},"home": home_url(role)}` 并 Set-Cookie；失败 401 `{"detail":"用户名或密码错误"}` |
+| POST | `/api/auth/logout` | 清 Cookie → 200 `{"ok":true}`（恒 200） |
+| GET | `/api/auth/me` | 200 `{"username","role","links":{...}}`（admin 含 `import`+`retrieval`，user `{}`）；未登录 401 `{"detail":"未登录或登录已过期"}` |
+
+### 3.2 导入服务 `http://localhost:8001`（除 `/login` `/api/health` `/api/auth/*` 外全部需 admin；未登录 401，user 403）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/` | 导入页；未登录 302 `/login`；user 302 `RETRIEVAL_BASE_URL/` |
+| GET | `/api/documents?page=&page_size=&status=&q=` | 200 `{"items":[{doc_id, filename, file_type, title, product_name, product_type, risk_level, status, chunk_count, error, file_size, updated_at}], "total", "page", "page_size"}`，按 `updated_at` 降序 |
+| POST | `/api/documents/upload` | multipart `files`（1–`MAX_FILES_PER_REQUEST`）→ 202 `{"items":[{doc_id, task_id, filename, status:"queued"}]}`；整批校验失败 400 `{"detail":"文件校验失败","errors":[{filename,reason}]}`（不创建文档）；同名进行中 409 `{"detail":"文档「{filename}」正在导入中，请稍后再试"}`；同名已完成 → 复用 `doc_id` 覆盖更新 |
+| POST | `/api/documents/paste` | `{filename?, content}` → 202 `{doc_id, task_id, filename, status:"queued"}`；空 400 `{"detail":"粘贴内容不能为空"}`；超长 400 `{"detail":"粘贴内容过长（最多 200000 字符）"}`；默认文件名 `粘贴文本-{YYYYMMDD-HHmmss}.md`；进行中同名 409 |
+| GET | `/api/documents/{doc_id}` | 200 `{"document":{doc_id, filename, file_type, title, product_name, product_type, risk_level, status, chunk_count, error, file_size, source, sha256, effective_date, source_type, original_object_key, md_object_key, created_by, created_at, updated_at}, "md_preview": "前 8000 字符或空串", "latest_task_id": str|null}`；不存在 404 `{"detail":"文档不存在"}` |
+| GET | `/api/documents/{doc_id}/chunks?page=&page_size=` | 200 `{"items":[{chunk_id, chunk_index, section_path, char_count, text}], "total", "page", "page_size"}`，按 `chunk_index` 升序；文档不存在 404 |
+| POST | `/api/documents/{doc_id}/reimport` | 202 `{doc_id, task_id, status:"queued"}`；不存在 404；进行中 409 `{"detail":"文档正在导入中，请稍后再试"}` |
+| DELETE | `/api/documents/{doc_id}` | 200 `{"ok":true}`；不存在 404；进行中 409；清理范围见 `data-model.md` §4/§5（含 MinIO originals+markdown、Milvus、chunks、documents、import_tasks） |
+| GET | `/api/tasks/{task_id}` | 200 `{task_id, doc_id, status, stage, progress, message, error, trace_id, trace_url, duration_ms}`；不存在 404 `{"detail":"任务不存在"}`；`trace_url` 仅 admin 且 trace_id/模板有效时非空 |
+
+校验规则：文件名去路径、≤120 字符；扩展名白名单 `.pdf .docx .doc .md .txt`；单文件 >0 且 ≤ `MAX_UPLOAD_MB`（20）；单次 ≤10 个；同批重名拒绝。500 通用文案不暴露堆栈。
+
+### 3.3 检索服务 `http://localhost:8002`（除 `/login` `/api/health` `/api/auth/*` 外全部需登录；未登录 401）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/` | 检索页；未登录 302 `/login?service=query` |
+| GET | `/api/conversations` | 200 `{"items":[{id, title, message_count, updated_at, created_at}]}`，仅本人，`updated_at` 降序 |
+| POST | `/api/conversations` | 201 `{id, title:"新对话", message_count:0, created_at, updated_at}` |
+| GET | `/api/conversations/{id}/messages` | 200 `{"conversation":{"id","title"}, "items":[Message...]}` 升序；不存在/非本人 404 `{"detail":"会话不存在"}` |
+| DELETE | `/api/conversations/{id}` | 200 `{"ok":true}`（删会话+消息）；非本人 404 |
+| POST | `/api/chat` | `{conversation_id, question, filters?}` → 200 `{"conversation_id","user_message":Message,"assistant_message":Message,"updated_title"}`；问题空 400 `{"detail":"问题不能为空"}`；>1000 字 400 `{"detail":"问题过长（最多 1000 字）"}`；filters 非法 400 `{"detail":"筛选条件不合法"}`；会话不存在 404；工作流/适配层异常 503 `{"detail":"服务暂时不可用，请稍后重试。"}`（不写消息） |
+| POST | `/api/chat/stream` | 请求同上；校验失败以普通 JSON 返回（不进入 SSE）；成功返回 `text/event-stream; charset=utf-8`（`Cache-Control: no-cache`、`X-Accel-Buffering: no`）。SSE 帧 `event: <name>\ndata: <json>\n\n`：`meta {"conversation_id","user_message_id","assistant_message_id"}` → `delta {"text"}`（逐增量）→ `done {"assistant_message": Message, "conversation": {"id","title","message_count","updated_at"}}`；异常 `error {"detail":"服务暂时不可用，请稍后重试。","assistant_message": Message}` 后关闭。助手落库正文必须用 `done.result.answer`（不能用 delta 拼接）。错误助手消息：`content="抱歉，服务暂时不可用，请稍后重试。"`、`refused=true`、`refusal_type=null`、`citations=[]` |
+| POST | `/api/messages/{message_id}/feedback` | `{value:"up"\|"down"}` → 200 `{"ok":true,"feedback":value}`；其他值 400 `{"detail":"反馈值不合法"}`；仅本人 assistant 消息否则 404 `{"detail":"消息不存在"}` |
+
+**Message JSON（所有接口统一）**：
+
+```json
+{"id":"…","role":"user|assistant","content":"…",
+ "citations":[{"index":1,"chunk_id":"…","doc_id":"…","filename":"…","title":"…",
+               "product_name":"…","product_type":"…","risk_level":"…",
+               "section_path":"…","snippet":"…","score":0.93}],
+ "refused":false,"refusal_type":null,"intent":"product_qa",
+ "trace_id":"abc123","trace_url":null,
+ "latency_ms":2410,"feedback":null,"created_at":"2026-12-21T07:30:00Z"}
+```
+
+- `trace_url`：仅当查看者为 admin 且 `msg.trace_id` 非空且 `LANGFUSE_TRACE_URL_TEMPLATE` 非空时 = `template.replace("{trace_id}", trace_id)`；user 恒 `null`；模板/`trace_id` 为空为 `null`。前端不接触任何 Langfuse key。
+- 时间输出 ISO 8601 UTC `Z`。
+
+---
+
+## 4. 合规话术默认值（代码常量，可由 `.env` 覆盖）
+
+| 常量 / env 键 | 默认文本 |
+|---|---|
+| `DISCLAIMER_TEXT` | `以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。` |
+| `REFUSAL_ADVICE_TEXT` | `抱歉，我不能提供投资建议、推荐具体产品或判断买卖时机。我可以为您查询产品说明书中的费率、风险等级、投资范围、申赎规则等客观信息；如需投资建议，请咨询持牌投资顾问。` |
+| `REFUSAL_GUARANTEE_TEXT` | `抱歉，我不能预测收益、承诺保本或保证收益，也不能提供此类说法。产品的风险等级、历史业绩与费率等客观信息，我可以基于知识库为您查询。` |
+| `REFUSAL_NO_EVIDENCE_TEXT` | `抱歉，当前知识库中未找到能够回答该问题的可靠依据，我不能凭推测作答。建议您换一种问法，或上传相关产品公告后再试。` |
+| `OUT_OF_SCOPE_TEXT` | `抱歉，我目前只支持银行理财与公募基金产品相关问题，例如产品费率、风险等级、投资范围、申购赎回规则等。` |
+| `SMALL_TALK_TEXT` | `您好，我是金融产品智能客服，可以为您查询银行理财与公募基金产品的费率、风险等级、投资范围、申赎规则等信息。请问想了解哪只产品？` |
+
+规则：所有回答末尾带免责声明（引用块 `> {DISCLAIMER_TEXT}`）；拒答/越界/无依据话术自带免责声明不重复追加；正常回答与闲聊由后处理补齐（若正文尚无免责声明）。`refused=true` 时 `citations=[]`。
+
+---
+
+## 5. 外部服务调用约定摘要
+
+| 服务 | 配置 | 约定 |
+|---|---|---|
+| MinerU API v4 | `MINERU_BASE_URL=https://mineru.net/api/v4` + `MINERU_API_TOKEN`（`Authorization: Bearer`） | `POST /file-urls/batch`（`files:[{name, data_id?, is_ocr?}]`, `model_version=MINERU_MODEL_VERSION`）→ 逐个 PUT 原始字节到返回 URL → 轮询 `GET /extract-results/batch/{batch_id}` 直到完成 → 下载 `full_zip_url` 解包 `full.md` + `images/`。超时 `MINERU_TIMEOUT_SECONDS`，轮询间隔 `MINERU_POLL_INTERVAL_SECONDS`。不把 token 写入日志。 |
+| 本地 BGE-M3 | `BGE_M3_PATH` `BGE_DEVICE=cuda:0` `BGE_FP16=True` `BGE_BATCH_SIZE=16` `EMBEDDING_DIM=1024` | 只能通过 `utils.embedding_utils`；按 `BGE_BATCH_SIZE` 分批。 |
+| DashScope LLM | `OPENAI_API_KEY` `OPENAI_API_BASE` `LLM_MODEL_ANSWER` `LLM_MODEL_LIGHT` `LLM_TEMPERATURE=0.1` | 只能通过 `utils.llm_utils`；元数据/意图/改写/判定用 `LLM_MODEL_LIGHT`，回答生成用 `LLM_MODEL_ANSWER`（流式）。 |
+| DashScope Rerank | `TEXT_RERANK_MODEL=qwen3.7-text-rerank` `TEXT_RERANK_INSTRUCT` `RERANK_TOP_N=5` | 只能通过 `utils.rerank_utils.rerank`；输入文档 ≤2000 字符由调用方截断；失败降级 RRF 顺序。 |
+| Langfuse | `LANGFUSE_HOST` `LANGFUSE_PUBLIC_KEY` `LANGFUSE_SECRET_KEY` `LANGFUSE_TRACE_URL_TEMPLATE` | 仅后端 SDK 上报；失败不影响主流程；`trace_id` 落库；`trace_url` 仅 admin 返回。 |
+
+---
+
+## 6. 环境变量契约
+
+完整键清单与默认值见仓库根 `.env.example` 与 `docs/prds/00-master-prd.md` 附录 A（二者键名一致，共 59 个键）。可选话术覆盖键：`REFUSAL_ADVICE_TEXT` `REFUSAL_GUARANTEE_TEXT` `REFUSAL_NO_EVIDENCE_TEXT` `OUT_OF_SCOPE_TEXT` `SMALL_TALK_TEXT`（`.env` 中未列出时默认空串）。

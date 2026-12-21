@@ -1,0 +1,179 @@
+{
+  "generated_at": "2026-12-21T09:21:14+00:00",
+  "verdict": "blocked",
+  "counts": {
+    "PASS": 21,
+    "BLOCKED": 4,
+    "INFO": 3
+  },
+  "results": [
+    {
+      "name": "env_file",
+      "status": "PASS",
+      "detail": ".env 存在（已 gitignored）",
+      "blocking": true
+    },
+    {
+      "name": "env_keys_parity",
+      "status": "PASS",
+      "detail": "59 个键与 .env.example 一致",
+      "blocking": true
+    },
+    {
+      "name": "env_required_keys",
+      "status": "BLOCKED",
+      "detail": "以下必填键缺失或仍为占位符（需用户补 .env）: JWT_SECRET, MINERU_API_TOKEN",
+      "blocking": true
+    },
+    {
+      "name": "langfuse_keys",
+      "status": "BLOCKED",
+      "detail": "Langfuse 凭据仍是占位符（不阻塞开发/问答，但验收 C7 需要）: LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_TRACE_URL_TEMPLATE",
+      "blocking": false
+    },
+    {
+      "name": "workflow_mode",
+      "status": "PASS",
+      "detail": "WORKFLOW_MODE=real",
+      "blocking": true
+    },
+    {
+      "name": "git_branch",
+      "status": "PASS",
+      "detail": "当前分支 main",
+      "blocking": true
+    },
+    {
+      "name": "git_commit",
+      "status": "PASS",
+      "detail": "已有提交: c043117 docs: update working directory path after repo move",
+      "blocking": true
+    },
+    {
+      "name": "git_ignore_env",
+      "status": "PASS",
+      "detail": ".env 已被 .gitignore 忽略",
+      "blocking": true
+    },
+    {
+      "name": "git_env_not_tracked",
+      "status": "PASS",
+      "detail": ".env 未被 git 跟踪",
+      "blocking": true
+    },
+    {
+      "name": "git_worktree",
+      "status": "INFO",
+      "detail": "未提交变更 13 项",
+      "blocking": false
+    },
+    {
+      "name": "vm_topology",
+      "status": "PASS",
+      "detail": "四件套均指向本机 VM 192.168.10.50（MILVUS_URL=192.168.10.50, MONGO_URL=192.168.10.50, MINIO_ENDPOINT=192.168.10.50, LANGFUSE_HOST=192.168.10.50）",
+      "blocking": true
+    },
+    {
+      "name": "cloud_dashscope_dns",
+      "status": "PASS",
+      "detail": "DashScope 主机 dashscope.aliyuncs.com 可解析",
+      "blocking": false
+    },
+    {
+      "name": "data_isolation",
+      "status": "PASS",
+      "detail": "新库 finance_rag / 新集合 fin_chunks_v1 / 新桶 finrag-kb（不触碰 kb001 / kb_chunks / knowledge-base）",
+      "blocking": true
+    },
+    {
+      "name": "path_bge_m3",
+      "status": "PASS",
+      "detail": "BGE_M3_PATH 存在: D:/2_study/ai全能开发/step3/大模型相关资料/bge-m3",
+      "blocking": true
+    },
+    {
+      "name": "path_md_root",
+      "status": "PASS",
+      "detail": "MD_ROOT_DIR 解析为 D:\\2_study\\ai全能开发\\step4\\finance-rag-cs\\temp-files（不存在时已自动创建）",
+      "blocking": true
+    },
+    {
+      "name": "seed_corpus",
+      "status": "PASS",
+      "detail": "manifest 23 条，目录 23 个文件齐全，9 个产品",
+      "blocking": true
+    },
+    {
+      "name": "path_mineru_cli",
+      "status": "INFO",
+      "detail": "MinerU 走云端 API，不要求本机 mineru CLI",
+      "blocking": false
+    },
+    {
+      "name": "path_bge_reranker",
+      "status": "INFO",
+      "detail": "旧项目 BGE_RERANKER_LARGE 不使用（新项目用 DashScope qwen3.7-text-rerank）",
+      "blocking": false
+    },
+    {
+      "name": "mongo",
+      "status": "PASS",
+      "detail": "ping 成功；读写 finance_rag.__preflight 并清理成功；库内现有集合=['users']；数据隔离: kb001 存在(旧库，未触碰)",
+      "blocking": true
+    },
+    {
+      "name": "minio",
+      "status": "PASS",
+      "detail": "连接成功；桶 finrag-kb 已存在；put/get/remove 探针通过；凭据有效",
+      "blocking": true
+    },
+    {
+      "name": "milvus",
+      "status": "PASS",
+      "detail": "pymilvus 3.0.5；临时集合建/插/hybrid_search(RRFRanker k=60)/delete 通过 (2 hits, 首条=p:0000)；fin_chunks_v1 尚未创建；数据隔离: kb_chunks 存在(旧集合，未触碰)",
+      "blocking": true
+    },
+    {
+      "name": "dashscope_llm[qwen3.8-flash]",
+      "status": "PASS",
+      "detail": "935ms，返回 2 字符",
+      "blocking": true
+    },
+    {
+      "name": "dashscope_rerank",
+      "status": "PASS",
+      "detail": "202ms，返回 2 条，scores=[0.4037, 0.3824]",
+      "blocking": true
+    },
+    {
+      "name": "bge_m3_torch",
+      "status": "PASS",
+      "detail": "python 3.11.18 / torch 2.11.0+cu128 / CUDA 12.8 / cuda_available=True / GPU=NVIDIA GeForce RTX 5060 Laptop GPU (8123 MiB)",
+      "blocking": true
+    },
+    {
+      "name": "bge_m3",
+      "status": "PASS",
+      "detail": "加载 9.21s，编码 2649ms；dense=1024 维有限，sparse=3 项；embed_query dense=1024 sparse=3 (37ms)；device=cuda:0 fp16=True 显存 peak_alloc=1094MiB peak_reserved=1110MiB",
+      "blocking": true
+    },
+    {
+      "name": "mineru",
+      "status": "BLOCKED",
+      "detail": "MINERU_API_TOKEN 未配置或仍为占位符",
+      "blocking": true
+    },
+    {
+      "name": "langfuse_host",
+      "status": "PASS",
+      "detail": "http://192.168.10.50:3000 可达 (/api/public/health 200)",
+      "blocking": true
+    },
+    {
+      "name": "langfuse_trace",
+      "status": "BLOCKED",
+      "detail": "Langfuse keys 仍为占位符，跳过 trace 发送（验收 C7 需用户补 key）",
+      "blocking": false
+    }
+  ]
+}
