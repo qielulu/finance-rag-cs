@@ -1,7 +1,8 @@
 # Rework 返工单 · query-server（Worker D）
 
 > 来源：Supervisor（`main`）　｜　提出日期：2026-12-22　｜　契约基线：v1.5.1
-> **状态：OPEN（P0，2026-12-22）— 阻断 8+8 冒烟与 25+25 全量评测**
+> **状态：✅ VERIFIED / CLOSED（2026-12-22；修复 `2614b41` 合并 `149479b`；`tests/web/query_server` 36 passed；8 工具/注入功能冒烟 8/8 + SSE `stage` / weather / web 引用 / `answer_source` / citations 落库与旧数据回退真实复验通过；详见 `docs/reports/query-server.md` §8 与 `docs/reports/supervisor.md`）**
+> 原状态：OPEN（P0，2026-12-22）— 曾阻断 8+8 冒烟与 25+25 全量评测。
 > **评测证据（旧后端，08:56–09:04）**：`eval/report.md` 基线 25 题 FAIL（answer_source 全 25 题 None、1 个请求错误）；`eval/tool_report.md` 2/25（仅 TI02/TI05 通过；TW01/TW02/TW06 返回「服务暂时不可用」；TS02/TS03/TS05 无 web 引用；25 题 answer_source 全 None）。根因即本单。
 > 背景：D 的 v1.5 提交（`6629ad5` / `e309e91` / `d608293`，合并 `eca1acc`）只覆盖 `web/query_server/static/**` 与测试；报告 §4.6「v1.5 后端联调边界」已如实说明后端未改。但 B v1.5 合并（`1fef36a`）后，query_server 后端与契约 v1.5 的 Message/SSE/请求不兼容，真实 HTTP 链路出现 **503 崩溃** 与字段丢失，必须补齐（均属 Worker D 所有权路径；supervisor 不代改）。
 

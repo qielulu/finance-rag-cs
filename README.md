@@ -185,11 +185,12 @@ uv run python eval/run_eval.py --suite full --tool-cases eval/tool_cases.jsonl  
 - 冒烟只记录不阻塞：`first_token_p95_ms`（延迟）、`retrieval_hit_rate`、`refusal_accuracy`、`citation_coverage`、`false_refusal_rate`；报告标题注明「功能冒烟（非最终评估）」。
 - 产物隔离：冒烟写 `eval/smoke_report.*`、`eval/tool_smoke_report.*`；`eval/report.*`、`eval/tool_report.*` 仅由 `--suite full` 写入（存档证据不被覆盖）。
 
-当前状态（2026-12-22 10:35）：
+当前状态（2026-12-22 11:35）：
 
-- 离线单测：`uv run pytest -m "not integration"` → **705 passed, 64 deselected**（0 failed）。
-- 8+8 功能冒烟（真实服务 8002，`WORKFLOW_MODE=real`）：**核心 8/8 + 工具/注入 8/8 全绿**（`eval/smoke_report.md/.json`、`eval/tool_smoke_report.md/.json`）；`answer_source`、多来源 citations、SSE `stage`（retrieving/reranking/generating/web_search/weather）、真实 `trace_id` 均已验证。
+- 离线单测：`uv run pytest -m "not integration"` → **705 passed, 78 deselected**（0 failed；集成用例默认 deselect）。
+- 8+8 功能冒烟（真实服务 8002，`WORKFLOW_MODE=real`）：**核心 8/8 + 工具/注入 8/8 全绿**（`eval/smoke_report.md/.json`、`eval/tool_smoke_report.md/.json`）；`answer_source`、多来源 citations、SSE `stage`（retrieving/reranking/generating/web_search/weather）、真实 `trace_id` 均已验证；O5 全量重导后已复跑，仍 16/16 全绿。
 - 服务演示入口：admin `http://localhost:8001/`（导入工作台）、user `http://localhost:8002/`（检索页）。
-- 数据口径提醒：O5 分块修复已合入代码，但库内仍为旧分块（19 文档 / 1252 chunks）；待按 `docs/reports/import-processor.md` O5 章节对 19 份文档统一重导（预计 1561 chunks）并复跑冒烟与 25+25 全量（`--suite full`）后再做 RAGAS/评估优化。
+- 数据状态（O5 后）：19 份文档已完成全量导入（reset + 官方 upload API，2026-12-22 11:00–11:21），Mongo `chunks` = **1561**（旧分块 1252 → 新分块 1561，与 A 报告 O5 预估逐份一致）、Milvus `fin_chunks_v1` live = 1561、MinIO originals 19 / markdown 352；6 键元数据 19/19 与 manifest 一致；2 份留测资料概要未入库。
+- 后续（留待优化阶段）：25+25 全量评测（`--suite full`）+ RAGAS 优化、Neo4j GraphRAG；backlog：O3 待选方案、O4 待做、O6。
 
 契约与数据模型见 `contracts/data-model.md`、`contracts/api.md`、`contracts/ui-spec.md`、`contracts/CHANGELOG.md`。
