@@ -1,0 +1,16 @@
+{
+  "created_at": "2026-12-22T07:59:32Z",
+  "source": "eval/phase2/core_questions.jsonl",
+  "exam_csv": "eval/phase2/exam25/exam_25.csv",
+  "exam_jsonl": "eval/phase2/exam25/exam_25.jsonl",
+  "records": 25,
+  "answerable_records": 14,
+  "reference_model": "qwen-plus",
+  "judge_model": "qwen3.8-flash",
+  "embedding": "local BGE-M3 (dense 1024)",
+  "reference_status_counts": {
+    "not_applicable": 11,
+    "ok": 14
+  },
+  "note": "qwen-plus reference answers are generated only for answerable rows from reference_contexts excerpts; curated ground_truth is kept for comparison. Non-answerable rows keep expected_behavior/refusal labels and are not scored by RAGAS."
+}
