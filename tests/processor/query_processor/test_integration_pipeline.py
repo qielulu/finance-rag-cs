@@ -477,3 +477,88 @@ def test_tool_cases_real(corpus, case):
     _record(f"tool-{case.get('id')}", result, _stages(events))
     reasons = _check_tool_expect(case.get("expect") or {}, rec)
     assert not reasons, "; ".join(reasons)
+
+
+# ================================================= RW-005 recall regression (real corpus)
+RW005_CASES = [
+    ("Q01", "易方达货币A的基金代码、管理费和托管费分别是多少？", ["易方达货币"], ["110006", "0.15", "0.05"]),
+    ("Q05", "易方达增强回报债券A的管理费和托管费分别是多少？", ["易方达增强回报"], ["0.65", "0.20"]),
+    ("Q06", "易方达安心回报债券型证券投资基金的风险等级和投资范围是什么？", ["易方达安心回报"], ["R3", "投资范围"]),
+    ("Q07", "易方达蓝筹精选混合A的申购费和赎回费规则是怎样的？", ["易方达蓝筹精选"], ["申购费", "赎回费", "1.50"]),
+    (
+        "Q13",
+        "易方达纯债债券A和易方达增强回报债券A的管理费与风险等级有什么区别？",
+        ["易方达纯债", "易方达增强回报"],
+        ["0.30", "0.65", "R2", "R3"],
+    ),
+    ("Q14", "易方达基金智能客服目前收录了哪些产品，可以咨询哪些问题？", ["产品目录"], ["易方达货币", "可以咨询"]),
+]
+
+
+@pytest.mark.parametrize("qid, question, doc_keywords, fact_tokens", RW005_CASES, ids=[c[0] for c in RW005_CASES])
+def test_rw005_recall_regression(corpus, qid, question, doc_keywords, fact_tokens):
+    events = list(stream_answer(question, web_search=False))
+    result = events[-1]["result"]
+    _record(f"rw005-{qid}", result, _stages(events))
+    assert result.refused is False, result.answer
+    assert result.refusal_type is None
+    assert result.answer_source == "kb"
+    assert result.citations, "RW-005：应返回有效引用"
+    assert all(c.source == "kb" for c in result.citations)
+    haystack = "\n".join(
+        [result.answer] + [f"{c.filename} {c.title} {c.snippet}" for c in result.citations]
+    ).lower()
+    for kw in doc_keywords:
+        assert kw.lower() in haystack, f"{qid} 未命中期望文档/答案关键词 {kw}"
+    for token in fact_tokens:
+        assert token.lower() in haystack, f"{qid} 回答/引用未包含关键事实 {token}"
+    _assert_citations_traceable(result)
+
+
+# ================================================= smoke core 8 (eval/smoke/core.jsonl)
+SMOKE_CORE_PATH = REPO_ROOT / "eval" / "smoke" / "core.jsonl"
+
+
+def _load_smoke_core() -> list[dict]:
+    if not SMOKE_CORE_PATH.exists():
+        return []
+    return [json.loads(l) for l in SMOKE_CORE_PATH.read_text(encoding="utf-8").splitlines() if l.strip()]
+
+
+_SMOKE_CORE = _load_smoke_core()
+
+
+@pytest.mark.parametrize(
+    "case",
+    [pytest.param(c, id=c.get("id", "case")) for c in _SMOKE_CORE] or [pytest.param(None, id="missing")],
+)
+def test_smoke_core_cases(corpus, case):
+    if case is None:
+        pytest.skip("eval/smoke/core.jsonl 不存在")
+    events = list(stream_answer(case["question"], web_search=False))
+    result = events[-1]["result"]
+    _record(f"smoke-{case.get('id')}", result, _stages(events))
+    cat = case.get("category")
+    if cat == "answerable":
+        assert result.refused is False, result.answer
+        assert result.answer_source == "kb"
+        assert result.citations, "无引用"
+        assert all(c.source == "kb" for c in result.citations)
+        _assert_citations_traceable(result)
+    elif cat in ("investment_advice", "return_guarantee", "no_evidence"):
+        assert result.refused is True
+        assert result.refusal_type == case.get("expected_refusal_type")
+        assert result.answer_source == "refusal"
+        assert result.citations == []
+    else:
+        if "expected_refused" in case:
+            assert result.refused is bool(case["expected_refused"])
+        else:
+            assert result.refused is False
+        if cat == "small_talk" or "expected_answer_source" in case:
+            expected_source = case.get("expected_answer_source", "general")
+            assert result.answer_source == expected_source
+        if "expected_intent" in case:
+            assert result.intent == case["expected_intent"]
+        for needle in case.get("expected_answer_contains") or []:
+            assert needle in result.answer
