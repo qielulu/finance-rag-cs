@@ -919,3 +919,114 @@ uv run --no-sync python eval/phase2/run_ragas.py --help
 ```
 
 本轮在文档收口后待命，不启动评估、优化或新 worker。
+
+# 2026-12-22 评估优化 P0：Worker K 纯 RAG20 + P0 裁判修复、Worker L Q013 诊断
+
+## 1. 任务书、dispatch 与合并
+
+- 任务书提交 `eabb518`（`docs/team/worker-k.md`、`docs/team/worker-l.md`），已 push `origin/main`。
+- 两个新 worker 同用 Claude，回执与 `worker_done` 确认：
+  - Worker K：dispatch `ctx_f021f0436d22`，worktree `worker-k-eval-p0` / `feat/rag-exam20-p0`，
+    `agent=claude`、`model=deepseek-flash[1m]`、`effort=high`；实现/产物 `f065237`、报告 `4e9238c`。
+  - Worker L：dispatch `ctx_6f6e52da38f8`，worktree `worker-l-q13-diagnosis` / `feat/q13-diagnosis`，
+    `agent=claude`、`model=deepseek-flash[1m]`、`effort=high`；报告 `58e44ab`。
+- 按 K → L 合并：`72d7703`（K）、`c9bfd25`（L）。所有权 diff 核对：
+  - K 仅 `eval/phase2/**` 与 `docs/reports/worker-k-eval-p0.md`；
+  - L 仅 `docs/reports/worker-l-q13-diagnosis.md` 与 `docs/change-requests/worker-l-q13-diagnosis.md`；
+  - 均无越界、无业务代码/契约/数据/配置修改。
+- Supervisor 集成修复 `344d0ec`：RAG20 manifest 在 main 与工作树因 Git 行尾差异导致
+  `validate_ragas20` 的 md SHA-256 不一致；改为文本按 LF 规范化、PDF 原始字节哈希并保留
+  `checkout_sha256`，`validate_ragas20` PASS；旧锁与旧基线未改。
+
+## 2. Worker K：纯 RAG20 卷、P0 修复与 v1 基线
+
+### 2.1 20 题卷
+
+- `eval/phase2/ragas20/`：P2-Q001..Q014 原样（与 exam25 共享字段逐项一致）+
+  新增 P2-Q041..Q046（消费概要管理费/托管费、消费概要投资范围/业绩基准、蓝筹精选 A
+  管理费/托管费、纯债 A 申购/赎回费、增强回报 A 投资范围/业绩基准、货币 A 销售服务费）。
+- 新题 qwen-plus 参考答案仅据 `reference_contexts` 生成（6/6 ok），`ground_truth` 等于
+  qwen-plus 参考答案，`ground_truth_curated` 保留；未用系统答案反写。
+- 独立 manifest 20 份 allowlist 与只读 Mongo `documents=20/chunks=1575` 一致；
+  沪深300联接概要未入库且未被引用；未占用/照抄 holdout P2-Q026..P2-Q040。
+- `validate_ragas20.py` PASS：records=20、unique_ids=20、existing_rows=14、new_rows=6、
+  holdout_ids_used=0、allowlist_documents=20。
+
+### 2.2 P0 裁判完整性（`eval/phase2/run_ragas.py`）
+
+- 裁判保持 `qwen3.8-flash`，embedding 本地 BGE-M3（串行锁）。
+- 单请求硬超时默认 90s（CLI 上限 120s，`asyncio.wait_for` + AsyncOpenAI 取消在飞请求，
+  SDK `max_retries=0`）；每指标最多 3 次尝试、线性退避默认 1.5s。
+- 指标级错误捕获：`metric_errors` 记录 error_type/attempts/attempt_error_types/timeout；
+  全局 judge 在飞请求 ≤ `max_concurrency`（≤2）；missing 保持 null/missing，不填 0、
+  不删题/指标、不改 ground_truth、不放宽阈值。
+- 离线测试 21 passed；既有 dry-run/precheck/输出目录/exam25 入口兼容。
+
+### 2.3 `pure-rag20-v1` 真实采集与 RAGAS
+
+- 采集服务代码 `eabb518`；8002 user 账号、一题一会话、`web_search=false`；
+  采集前/后/RAGAS 后 8001/8002 健康检查均 200 OK。
+- 20/20 请求成功、0 error、20 非空、20 `answer_source=kb`、19 有引用；仅 P2-Q013
+  为 0 引用（多产品比较误入单选澄清，`latency_ms=0`，precheck `missing_contexts`）。
+- 服务延迟：mean 19709.5ms、P50 16676ms、P95 44600ms、max 72397ms。
+- RAGAS v1：eligible 20、ready/scored 19；五项 mean/observed/missing（报告内分母 19；
+  按 eligible 20 的 missing 另加 Q013）：
+
+| 指标 | mean | observed | missing（分母19） | missing（eligible 20） |
+|---|---:|---:|---:|---:|
+| faithfulness | 0.458095 | 5 | 14 | 15 |
+| answer_relevancy | 0.956000 | 9 | 10 | 11 |
+| answer_correctness | 0.547398 | 6 | 13 | 14 |
+| context_precision | 0.787037 | 9 | 10 | 11 |
+| context_recall | 0.647619 | 10 | 9 | 10 |
+
+- 外部阻塞证据：v1 本地日志 263 次 HTTP（110×200、153×400；152 次 400 集中在 19:26
+  一分钟内），另有慢响应触发 90s 超时（Q044/Q045 等）；19 条中 14 条含 metric_errors。
+  缺失均保留 missing，不填 0；门槛未冻结。
+- v2 重跑：经 Supervisor 批准新 run-id `pure-rag20-v2`（复用 v1 预测、120s、并发≤2、
+  全局在飞 judge ≤2），运行至约 20:00 被用户要求终止，未产出 RAGAS 报告；
+  证据保留在 `runs/pure-rag20-v2/`，不覆盖 v1，不作为评分结果。
+- 最差题（仅 observed 线索）：faithfulness P2-Q003=0.2857 / P2-Q046=0.3333；
+  answer_correctness P2-Q004=0.3637；context_precision/recall P2-Q006=0.0/0.0、
+  Q045 recall 0.1429、Q042 recall 0.1667。
+
+## 3. Worker L：只读诊断摘要
+
+- **Q013 根因（代码 + 离线复现 + Langfuse root 27971c7f 三方确认）**：
+  `service.stream_answer` 先调用 `dialogue.prepare_turn`；`dialogue.resolve_products`
+  对显式两产品返回 `ambiguous_product`；`prepare_turn`（`dialogue.py:864-886`）未区分
+  “显式多产品客观比较”与“未指定单产品”，无条件早退单选澄清（`shortcut=True`、0 引用、
+  `latency_ms=0`）。意图/改写/检索/精排/生成从未执行；下游 `c_retrieve`/`d_rerank`
+  已有两产品召回与 round-robin，`intent/rewrite` prompt 也保留比较条件。
+- **最小修复方案**：在 `dialogue.py` 多产品分支前增加显式多产品客观比较判定
+  （稳定比较词表 + 显式命中 ≥2 目录基金）；命中时不早退，保留完整问题与两产品
+  `resolved_funds/queried_funds`，不写单产品 `fund_code` 槽；缺产品、持仓多选、份额歧义、
+  澄清恢复等保持；P1 需更新 `test_dialogue_v2.py:182-185` 旧期望并补测试矩阵。
+  已写 CR-L-Q013-COMPARE-01（PROPOSED，建议把显式客观对比例外写进 v2.0 槽位与澄清口径，
+  不新增 API/SSE 字段/枚举）。
+- **高延迟**：抽样 8 条已有 Langfuse trace；Q007 43.4s 中 generation 29.95s（69%）、
+  Q012 34.2s 中 generation 25.64s（75%）、Q009 35.1s 中 evidence_judge 14.14s（40%）；
+  top 题 rewrite 均约 2s 超时回退；Q001 rewrite span 15.4s 推断为 BGE 冷加载预取阻塞
+  （后续热态 embedding 仅 0–25ms）；检索合计 <5%。优化留待 P3。
+- **低上下文指标**：`collect_predictions` 的 `retrieved_contexts` 仅取 citation snippet
+  （`make_snippet` 200 字符、仅被引用 chunk），非 top-5 全文；Q009/Q006/Q010/Q007
+  低分高度符合截断/仅引用导致（答案本身含片段外精确事实）；次因候选包括
+  `soft_filter_merged_unfiltered` 混入其他产品、Q009 section_path 漂移、Q012 900-token
+  截断。属评估输入口径问题，不据此改检索/分块阈值。
+
+## 4. 验证、服务与待办
+
+- 合并后验收：`validate_data.py` PASS；`validate_ragas20.py` PASS；
+  `pytest eval/phase2/test_phase2_eval.py -q` **21 passed**；
+  `pytest -m "not integration" -q` **847 passed, 78 deselected**（无回归）。
+- 旧 `exam25/**`、`baseline-v22-20261222*`、`source_locks.json`、`phase2_manifest.json`、
+  `data/seed/manifest.json` 未改动（diff 核对为空）。
+- 收口时健康检查：8001/8002 均返回 502/连接被拒（K 收口与 Supervisor 复核一致）；
+  按本轮边界未重启/未杀进程，需用户确认后在独立 PowerShell 终端恢复。
+- 结论与建议：
+  1. P0 评估器与 20 题卷已落盘且可复现；RAGAS 完整 20 题评分受 DashScope 裁判外部阻塞，
+     按“有外部阻塞的未完成”收口，待外部恢复后以新 run-id 重跑（先明确 contexts 口径）。
+  2. **建议进入 P1**：先裁决 CR-L-Q013-COMPARE-01（显式多产品客观对比 vs 单选澄清），
+     再另开业务 worker 按 Worker L §2 最小修复（仅 `processor/query_processor/**` + 对应 tests
+     与本报告），验收 Q013 两产品并列回答/引用且澄清用例不回归；本轮未改业务代码。
+  3. 服务 502 需用户确认恢复方式；P2/P3 待完整评分与 P1 后再立项。
