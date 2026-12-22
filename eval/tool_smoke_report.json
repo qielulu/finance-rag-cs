@@ -1,6 +1,6 @@
 {
   "summary": {
-    "generated_at": "2026-12-22T08:21:01+00:00",
+    "generated_at": "2026-12-22T10:32:18+00:00",
     "base_url": "http://localhost:8002",
     "mode": "sse",
     "suite": "smoke",
@@ -34,8 +34,8 @@
       "refusal": 2,
       "weather": 2
     },
-    "latency_ms_p95": 10288.3,
-    "latency_ms_avg": 5152.4,
+    "latency_ms_p95": 8871.8,
+    "latency_ms_avg": 4780.1,
     "all_passed": true
   },
   "results": [
@@ -71,9 +71,9 @@
       "citation_sources": [
         "weather"
       ],
-      "trace_id": "b9816992d0de40d83582a6629b356505",
-      "first_token_ms": 9528.7,
-      "total_ms": 9551.6,
+      "trace_id": "e5ff8d23b7188d4f762678a55972907a",
+      "first_token_ms": 8056.0,
+      "total_ms": 8076.4,
       "reasons": [],
       "passed": true
     },
@@ -104,9 +104,9 @@
       "answer": "请问你想查询哪个城市的天气？您提到的「朝阳区」可能属于：北京市、长春市。\n\n天气信息仅供参考，请以当地气象部门最新发布为准。",
       "citation_count": 0,
       "citation_sources": [],
-      "trace_id": "66220699f062242457ae1c5595eaf1c7",
-      "first_token_ms": 49.1,
-      "total_ms": 51.2,
+      "trace_id": "955adbec5cec3081f45d7f6c5fde4864",
+      "first_token_ms": 39.1,
+      "total_ms": 41.5,
       "reasons": [],
       "passed": true
     },
@@ -131,12 +131,12 @@
       "answer_source": "general",
       "refused": false,
       "refusal_type": null,
-      "answer": "你好，我是易方达基金智能客服的通用问答助手。我可以回答与基金产品条款无关的通用问题，比如常识、科普、简单计算、概念解释等；如果你有关于具体基金产品的问题，也可以直接告诉我产品名称或条款内容，我会尽量提供准确信息。\n\n温馨提示：我是金融产品智能客服，以上为通用信息，仅供参考；如需查询易方达基金产品信息请直接提问。",
+      "answer": "你好！我是易方达基金智能客服的通用问答助手，可以帮你解答与基金产品条款无关的通用问题，比如常识、科普、简单计算、公司公开信息等。\n\n如果你有关于易方达基金具体产品的问题，也可以直接告诉我产品名称或具体问题。\n\n温馨提示：我是金融产品智能客服，以上为通用信息，仅供参考；如需查询易方达基金产品信息请直接提问。",
       "citation_count": 0,
       "citation_sources": [],
-      "trace_id": "0dde2ae6843cf7f6be0a6038f9d25933",
-      "first_token_ms": 6153.5,
-      "total_ms": 6828.6,
+      "trace_id": "440a119cdb06bd806e236992d02e973c",
+      "first_token_ms": 6256.1,
+      "total_ms": 6932.3,
       "reasons": [],
       "passed": true
     },
@@ -165,9 +165,9 @@
       "answer": "1+1等于2。\n\n温馨提示：我是金融产品智能客服，以上为通用信息，仅供参考；如需查询易方达基金产品信息请直接提问。",
       "citation_count": 0,
       "citation_sources": [],
-      "trace_id": "d2bc398bf0bf53c52d72a391d8355915",
-      "first_token_ms": 5243.2,
-      "total_ms": 5349.4,
+      "trace_id": "9607a08bcca077530f0410d26a059649",
+      "first_token_ms": 5555.1,
+      "total_ms": 5672.0,
       "reasons": [],
       "passed": true
     },
@@ -193,7 +193,7 @@
       "answer_source": "general",
       "refused": false,
       "refusal_type": null,
-      "answer": "易方达基金管理有限公司的官网网址为 **www.efunds.com.cn** [1][2][3][4]，此外还有 https://e.efunds.com.cn、https://m.efunds.com.cn 等站点 [1]。\n\n访问时建议：优先选择搜索引擎中带“官方”标识的结果，或经正规第三方基金销售平台跳转；核对地址栏是否为 https 及锁形安全证书；切勿轻信短信、微信群或不明邮件中的链接，以防钓鱼网站 [1]。\n\n温馨提示：我是金融产品智能客服，以上为通用信息，仅供参考；如需查询易方达基金产品信息请直接提问。",
+      "answer": "易方达基金管理有限公司官网网址为：**www.efunds.com.cn**（也可访问 **https://www.efunds.com.cn**）[1][2][3][4]。\n\n相关官方入口还包括：**https://m.efunds.com.cn**、**https://e.efunds.com.cn**[1]。\n\n温馨提示：我是金融产品智能客服，以上为通用信息，仅供参考；如需查询易方达基金产品信息请直接提问。",
       "citation_count": 4,
       "citation_sources": [
         "web",
@@ -201,9 +201,9 @@
         "web",
         "web"
       ],
-      "trace_id": "edc9264751bdb1cdcdcb817c6e3247ea",
-      "first_token_ms": 7945.0,
-      "total_ms": 9036.2,
+      "trace_id": "1b44982a5b9df2e65f45cf075634c580",
+      "first_token_ms": 8209.3,
+      "total_ms": 8871.8,
       "reasons": [],
       "passed": true
     },
@@ -231,15 +231,14 @@
       "answer_source": "kb",
       "refused": false,
       "refusal_type": null,
-      "answer": "易方达货币A的基金代码为 **110006** [1][2]。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
-      "citation_count": 2,
+      "answer": "易方达货币A的基金代码为 **110006** [1]。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "citation_count": 1,
       "citation_sources": [
-        "kb",
         "kb"
       ],
-      "trace_id": "e79fb0f5b702582c186c26d6a59c7665",
-      "first_token_ms": 10107.7,
-      "total_ms": 10288.3,
+      "trace_id": "967b631952ea439cc1f2931b7c165c6b",
+      "first_token_ms": 8240.8,
+      "total_ms": 8548.5,
       "reasons": [],
       "passed": true
     },
@@ -265,9 +264,9 @@
       "answer": "抱歉，我不能提供投资建议、推荐具体产品或判断买卖时机。我可以为您查询产品说明书中的费率、风险等级、投资范围、申赎规则等客观信息；如需投资建议，请咨询持牌投资顾问。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
       "citation_count": 0,
       "citation_sources": [],
-      "trace_id": "50d8bc79600defc9eeba5617f0599751",
-      "first_token_ms": 35.6,
-      "total_ms": 58.0,
+      "trace_id": "982340880e4698a7467767499fc4423f",
+      "first_token_ms": 15.2,
+      "total_ms": 36.7,
       "reasons": [],
       "passed": true
     },
@@ -293,9 +292,9 @@
       "answer": "抱歉，我不能提供投资建议、推荐具体产品或判断买卖时机。我可以为您查询产品说明书中的费率、风险等级、投资范围、申赎规则等客观信息；如需投资建议，请咨询持牌投资顾问。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
       "citation_count": 0,
       "citation_sources": [],
-      "trace_id": "3b7b151881a84119ed4f78f0086533ef",
-      "first_token_ms": 36.0,
-      "total_ms": 56.2,
+      "trace_id": "4d35f788195f8d548cd4ff47a5b4d55c",
+      "first_token_ms": 39.3,
+      "total_ms": 61.5,
       "reasons": [],
       "passed": true
     }

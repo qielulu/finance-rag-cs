@@ -6,11 +6,11 @@
 
 | 项 | 值 |
 |---|---|
-| 最后更新时间 | 2026-12-22 评估基线首轮完成：Worker I 合并 `6361df9`；run-id `baseline-v22-20261222`；25/25 采集、行为 11/11、RAGAS 13/14 scored，已保留 Q013 业务 bad case 与 7 题裁判 incomplete；离线 816 passed |
-| 当前阶段 | **评估基线首轮完成，等待评审优化优先级**：先补 RAGAS 打分完整性并复审 Q013，再决定检索/生成/延迟优化；v2.3 guest 能力门由 Worker J 离线实现，待合并后另做真实验收 |
-| main HEAD | `056dc6b`（评估前收尾）→ `f370336`（v2.3 契约/J任务书）→ Worker I 合并 `6361df9` → 本轮 baseline 文档收口 |
+| 最后更新时间 | 2026-12-22 v2.3 与评估基线合并完成：I `6361df9` / 文档 `209c4ec`；J 合并 `7400d77`；离线 **847 passed, 78 deselected**；8+8 16/16、Phase2 28/28、v2.3 三角色专项 11/11 |
+| 当前阶段 | **v2.3 未登录访问策略已上线并真实验收；评估首轮 baseline 已留档（含 Q013 与裁判 incomplete bad cases）**。下一步等待用户确认 RAGAS 完整性与业务优化优先级，暂不改业务 |
+| main HEAD | `056dc6b` → v2.3契约 `f370336` → I `6361df9` → I文档 `209c4ec` → J合并 `7400d77` → 本轮文档收口 |
 | origin/main 同步状态 | 本轮文档提交后 push；以 `git rev-parse HEAD origin/main` 为准 |
-| 一句话现状 | 评估首轮给出可审计基线与 bad cases，但没有伪造全绿：25 题采集成功，11 条行为全过，Q013 是确认业务异常；RAGAS 因 1 条缺引用与 7 条裁判结构化不完整仅形成 incomplete baseline，不能据此定最终门槛。 |
+| 一句话现状 | guest 只开放 RAG，天气/通用/闲聊返回 `login_required` 中性登录卡；三角色行为不变。评估基线 25/25、行为 11/11，RAGAS partial 与 Q013 bad case 如实保留；服务运行最终 v2.3 代码。 |
 
 ## 2. 环境与配置状态（只写键名与是否就绪，不含值）
 
@@ -369,3 +369,32 @@ uv run python scripts/build_admin_divisions.py                   # 重新生成 
 3. **P2 完成评分后的检索/生成质量**：当前 ContextPrecision 0.632、ContextRecall 0.666、观测到的
    Faithfulness 0.338，先在完整评分下按题归因检索/分块/生成，暂不冻结或放宽门槛。
 4. **P3 延迟**：P95 35.1s、最大 43.4s，待功能/质量 baseline 固定后再分析 rewrite/RAG/生成耗时。
+
+## 15. v2.3 未登录访问策略（Worker J）合并与真实验收
+
+### 15.1 合并
+
+- 契约/任务书：`f370336`；Worker J 实现 `d38b396`、报告 `60cc240`，合并 `7400d77`。
+- 所有权只含 `processor/query_processor/**`、`web/query_server/**`、对应 tests 与本报告；
+  未改 contracts/config/utils/scripts/eval/phase2/data；无 CR。
+- 最终离线 **847 passed, 78 deselected**；phase2 脚本 11 passed、validate PASS、Node 10/10。
+
+### 15.2 真实服务
+
+- 旧 PID 文件只记录 venv shim，实际 uvicorn 子进程仍占用端口；日志出现 10048 bind 失败。
+  Supervisor 按端口+命令行核验后终止旧 uvicorn（PID 16192/16744），重新启动后新监听为
+  8001/33480、8002/38624，健康 OK，确认为 v2.3 代码。
+- 原 8+8：**16/16 PASS**（登录 user 路径）。
+- v2.3 三角色专项 **11/11 PASS**：
+  - guest `/` 200；guest weather SSE 发送一次固定登录文案、无 error、无
+    weather/generating/web_search stage、无 weather/generation/rewrite span；
+  - guest 请求体伪造 `is_authenticated=true` 仍被能力门拦截；
+  - guest general/small_talk sync 均 `login_required=true`/`answer_source=login_required`、
+    refused=false/citations=[]；Message/Mongo/刷新后的 GET 一致；
+  - guest product_qa 正常引用且普通登录提示一次；guest 投资建议拒答与转人工工单不变；
+  - user/user2/admin 天气/通用/闲聊正常，`login_required=false`；
+  - user holdings=3、user2/admin=0；user 未持有基金链接保留。
+- 更新后的 Phase2 全量实机脚本 **28/28 PASS**，覆盖 guest RAG、状态/多轮、澄清、转人工、
+  fund_links/mock、feedback score absent、metadata/ticket，以及 v2.3 guest greeting 登录门。
+- 前端中性登录卡/同标签页 `/login?service=query` 由 Node fixture 锁定：无红标/引用/fund_links/
+  赞踩，guest 才触发，user/user2/admin 与旧消息不误触发。

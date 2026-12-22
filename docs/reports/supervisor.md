@@ -804,3 +804,43 @@ PASS；core=40 / tool=35 / functional=36 / corpus=19 / immutable locks=11
 4. 延迟（P3）：P95 35s 仅基线记录，等评分完整与质量修复后再优化 rewrite/RAG/生成耗时。
 
 本轮不修改业务代码，不冻结最终 RAGAS 门槛；等待用户确认优化优先级。
+
+# 2026-12-22 v2.3：Worker J 未登录访问策略合并与真实验收
+
+## 1. 契约与代码合并
+
+- v2.3 契约/Worker J 任务书提交 `f370336`；J dispatch `ctx_56705cb6348d`。
+- J 实现 `d38b396`、报告 `60cc240`，所有权只含 processor/query_server、对应 tests 与本报告；
+  Supervisor 复跑 processor 413、web 63、Node 10，无越界、无 CR。
+- I 基线先合入 `6361df9`、文档 `209c4ec`；随后 J 合入 `7400d77`，两路无冲突。
+- J 集成后全量离线 **847 passed, 78 deselected**；eval phase2 11 passed、validate PASS。
+
+## 2. v2.3 实现
+
+- workflow `is_authenticated: bool=True` 仅由服务端身份派生；raw 安全预检与意图分类后，
+  guest weather/general/small_talk 在 rewrite/工具/生成前规则短路。
+- AnswerResult/Message `login_required`、`answer_source=login_required`；固定文案
+  「登录后可使用天气查询、通用问答与闲聊等更多功能。请点击“去登录”继续。」，
+  refused=false/citations=[]/model=rule；能力门不发普通 guest 提示，避免重复。
+- SSE 保持 meta → 一次固定 delta → done，无 error/天气或生成 stage；Mongo、done、刷新一致。
+- 前端字段驱动中性登录卡片与同标签页 `/login?service=query`；无红标/引用/基金链接/反馈控件。
+- guest product_qa、拒答/no_evidence、handoff 与登录三角色全部保持原行为。
+
+## 3. 重启与真实验收
+
+- 合并后发现 PID 文件记录的是 venv shim，旧 uvicorn 子进程仍占用 8001/8002，导致新进程 bind
+  失败且健康检查命中旧代码。核验端口实际进程命令行后，只终止旧 uvicorn 16192/16744；
+  重启后监听 8001/33480、8002/38624，健康 OK，并确认响应含 J 字段。
+- 原 8+8：**16/16 PASS**。
+- v2.3 专项：**11/11 PASS**：
+  - guest weather/general/small_talk 固定 login 门，无工具/生成/rewrite span；
+  - guest body 伪造 is_authenticated 无效；SSE 无 error/仅固定 delta；Mongo/刷新字段一致；
+  - guest product RAG 正常且有普通提示；投资建议拒答、转人工工单不变；
+  - user/user2/admin 天气/通用/闲聊正常；holdings 与未持有基金链接不回归。
+- 更新 v2.3 断言后的 Phase2 全量实机脚本：**28/28 PASS**（含 guest RAG、状态、澄清、转人工、
+  fund_links、feedback 不写 score、metadata）。
+- Node 10/10 冻结登录卡结构、target、字段驱动、角色/旧消息兼容。
+
+## 4. 当前状态
+
+业务代码不继续修改，等待用户基于首轮评估 bad cases 确认优化优先级。服务运行 v2.3 最终代码。

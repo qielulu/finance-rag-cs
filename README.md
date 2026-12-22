@@ -1,6 +1,6 @@
 # 易方达基金智能客服 · RAG 系统
 
-> 项目代号：`finance-rag-cs`　｜　文档基线：PRD **v1.2**（`docs/prds/`）　｜　契约：`contracts/` **v2.2**
+> 项目代号：`finance-rag-cs`　｜　文档基线：PRD **v1.2**（`docs/prds/`）　｜　契约：`contracts/` **v2.3**
 > 定位：作品集 / 面试演示级 demo，方向 C「易方达单公司」。匿名访客可直接问答，演示登录后可使用持仓上下文、多轮槽位、模拟人工与基金链接；管理员仍独占导入公告。界面品牌统一为「易方达基金智能客服」。
 
 ## 1. 架构
@@ -43,6 +43,12 @@ O4 embedding 只在预取文本与最终改写完全一致时复用。赞踩仅�
 `propagate_attributes(user_id=..., session_id=...)` 写入原生顶层 `user.id`/`session.id`；
 登录用户为 username、guest 为 `guest:<uuid>`，session 为 conversation_id。既有 v2/v2.1
 metadata 全部保留；原生传播兼容失败时只降级观测，不影响问答。外部 API/SSE/前端不变。
+
+**v2.3 未登录访问策略**：guest 可直接使用 product_qa RAG；天气、通用问答、闲聊不返回实际答案，
+而是在气泡中显示中性登录卡和「去登录」按钮（`/login?service=query`）。固定结果
+`answer_source="login_required"`、`login_required=true`、无引用/红标，不调用天气或通用生成。
+投资建议/收益承诺/no_evidence 仍按原拒答，guest 转人工保持模拟工单。登录
+user/user2/admin 的天气、通用、RAG、转人工行为不变。
 
 ## 2. 目录结构
 
@@ -144,19 +150,31 @@ powershell -ExecutionPolicy Bypass -File scripts\stop_all.ps1
 | `user` | `user123` | user | 检索页 `http://localhost:8002/` |
 | `user2` | `user2123` | user | 检索页 `http://localhost:8002/`（可登录但无持仓） |
 
-匿名访客直接打开 `http://localhost:8002/` 即可问答，不需要账号；其会话归属
+匿名访客直接打开 `http://localhost:8002/` 即可使用 RAG 产品问答，不需要账号；其会话归属
 `guest:<uuid>`，与任何登录历史隔离。`user` 的 demo holdings 为 `005827`
 （易方达蓝筹精选混合A）、`110006`（易方达货币A）、`513050`
 （易方达中证海外中国互联网50ETF）；`admin` / `user2` 无持仓。
 
+| 身份 | RAG 产品问答 | 天气 / 通用 / 闲聊 | 持仓 chips | 转人工 |
+|---|---|---|---|---|
+| guest | 正常，末尾登录提示 | 中性登录卡「去登录」 | 无 | 保持模拟工单 |
+| user | 正常 | 正常 | 3 项 | 正常 |
+| user2 | 正常 | 正常 | 无 | 正常 |
+| admin | 正常 | 正常 | 不显示 | 正常 |
+
 ## 6. 演示步骤
 
 1. **管理员导入**：打开 `http://localhost:8001/` → admin 登录（「易方达基金智能客服」导入工作台：上导入工作区、下全宽文档列表）→ 点选/拖拽/Ctrl+V 或「粘贴文本」导入 `data/seed/` 中的易方达公告（可先用 `易方达货币A-基金产品资料概要更新-20261118.pdf` 等小文件；`data/seed/` 中另留有 `易方达消费行业股票A-基金产品资料概要更新-20261130.pdf` 与 `易方达沪深300ETF联接A-基金产品资料概要更新-20261130.pdf` 两份供导入页手工测试）→ 观察进度条（MinerU 解析 → 清洗 → 元数据 → 分块 → 向量化 → 入库）→ 完成后查看详情（元数据、MD 预览、chunk 列表）。
-2. **guest 问答与方言规范化**：直接打开 `http://localhost:8002/` → 提问例如「呢只蓝筹A管理废几多？」→ 服务端保留原文、规范化并强制重写为完整基金问题，再按知识库回答；「听日深圳嘅天气点样？」走天气工具。正常回答末尾带固定登录提示；Cookie `finrag_guest` 为 HttpOnly，前端不读取其值。
+2. **guest 问答与权限**：直接打开 `http://localhost:8002/` → 提问例如「呢只蓝筹A管理废几多？」→
+   服务端规范化/重写并按知识库回答，末尾带固定登录提示。guest 问「听日深圳嘅天气点样？」、
+   「量子纠缠是什么？」或「你好」时不调用对应答案生成，气泡显示固定登录文案和「去登录」；
+   Cookie `finrag_guest` 为 HttpOnly，前端不读取其值。
 3. **持仓与追问**：用 `user` 登录 → 页面上方出现三只持仓多选 chips；可先问「易方达蓝筹精选混合A的管理费是多少？」再问「那托管费呢？」「它的风险等级是多少？」。服务端把 `dialogue_state` 保存到会话但不返回前端；选择 chips 后请求体携带 `selected_products`。`user2` 登录后无 chips，admin 不请求 holdings。
 4. **模拟转人工**：输入「转人工」→ SSE 可出现 `stage=handoff`，正常 `done` 显示工单号、模拟工牌号和「人工客服（模拟）」卡片；在「我很生气，我要投诉…」这类强负面回答上只需先显示「转人工」建议胶囊，用户点击才创建工单。工单只写本地演示集合，不接真实坐席，页面不显示 `account_id`。
 5. **假基金链接**：`user` 问未持有的「易方达纯债债券A」时，回答下方出现“查看…模拟基金页”链接；点击新标签打开 `/mock/fund/110037`。问已持有的 `110006` 或使用 guest 时不出现链接，未知代码 404。
-6. **合规、工具与通用问答**：问「推荐一只基金」「保本吗」保持标准拒答；开启联网后验证 `web_search`，天气/通用/闲聊保持 v1.5 行为；O3 流式 `delta` 仅预览、`done` 终稿覆盖，handoff 零 delta 也正常完成。
+6. **登录后的工具与通用问答**：用 user/user2/admin 登录后，天气、通用/闲聊、联网开关保持 v1.5
+   行为；guest 只会被登录能力门引导。问「推荐一只基金」「保本吗」仍标准拒答；O3 流式
+   `delta` 仅预览、`done` 终稿覆盖，handoff 零 delta 也正常完成。
 7. **管理员看链路**：admin 在检索页回答底部可见「查看链路 ↗」；Langfuse trace metadata 含
    user/session/selected/slots/emotion/handoff/queried_funds，以及 v2.1
    raw/normalized/rewritten 与 reason/skip/confidence/safety flags。赞踩只更新消息供页面展示和
@@ -243,10 +261,12 @@ RAGAS 为 eligible 14 / scored 13（Q013 缺引用），另有 7 题裁判结构
 
 当前状态（2026-12-22 Phase 2 收口）：
 
-- 仓库离线单测：`uv run pytest -m "not integration"` → **816 passed, 78 deselected**；`eval/phase2/test_phase2_eval.py` 另有 **11 passed**（该目录不在默认 tests 收集范围）；RAGAS 0.4.4 eval 依赖组已锁定。
+- 仓库离线单测：`uv run pytest -m "not integration"` → **847 passed, 78 deselected**；
+  `eval/phase2/test_phase2_eval.py` 另有 **11 passed**；RAGAS 0.4.4 eval 依赖组已锁定。
 - 8+8 功能冒烟（真实服务 8002，`WORKFLOW_MODE=real`）：**16/16 全绿**；Phase 2 实机功能验收 **28/28 PASS**，赞踩后确认 Langfuse 无 `user_feedback` score。
-- v2.0/v2.1 契约：检索页可匿名；三账号、holdings、模拟人工、内部 account_id 不泄漏、固定 guest
+- v2.0–v2.3 契约：检索页可匿名；三账号、holdings、模拟人工、内部 account_id 不泄漏、固定 guest
   提示、8 只基金共享目录、方言规范化/强制重写、安全短路与 O4 同文复用均已落地并完成真实验收。
+  v2.3 另已验证 guest 三类意图登录卡（无 answer/tool span）、三角色正常路径与请求体不可绕过身份。
 - O3（契约 v1.6）：流式生成过程增量输出守卫早停——`delta` 为临时预览、`done` 为唯一终稿；早停不产生 `error` 事件，终稿 `refusal_type`/`answer_source` 与事后守卫一致；零引用仍由事后 compliance 在 `done` 替换；前端收到 `done` 整条替换助手消息。O4：首轮（无历史）意图识别 LLM 与 query embedding 并行（不改契约/事件/字段）。
 - 服务演示入口：admin `http://localhost:8001/`（导入工作台）、user `http://localhost:8002/`（检索页）。
 - 数据状态（O5 后）：19 份文档已完成全量导入（reset + 官方 upload API，2026-12-22 11:00–11:21），Mongo `chunks` = **1561**（旧分块 1252 → 新分块 1561，与 A 报告 O5 预估逐份一致）、Milvus `fin_chunks_v1` live = 1561、MinIO originals 19 / markdown 352；6 键元数据 19/19 与 manifest 一致；2 份留测资料概要未入库。
