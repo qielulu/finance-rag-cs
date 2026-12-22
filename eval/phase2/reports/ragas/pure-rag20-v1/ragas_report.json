@@ -1,0 +1,2272 @@
+{
+  "dataset_sha256": "590303c397a2d0041c3b3cfbad087be6c0ef82d1263aa735130a8ed4d2d0cd9e",
+  "embedding_backend": "local_bge",
+  "evaluator_model": "qwen3.8-flash",
+  "executed": true,
+  "executed_at": "2026-12-22T11:33:07.320758Z",
+  "failure_classifications": [
+    {
+      "categories": [
+        "missing_contexts"
+      ],
+      "id": "P2-Q013",
+      "stage": "precheck"
+    },
+    {
+      "categories": [
+        "below_suggested_threshold:faithfulness",
+        "below_suggested_threshold:answer_correctness"
+      ],
+      "id": "P2-Q001",
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:InstructorRetryException",
+        "metric_error:faithfulness:InstructorRetryException",
+        "below_suggested_threshold:context_recall"
+      ],
+      "id": "P2-Q002",
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "IncompleteOutputException",
+            "TimeoutError",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "TimeoutError",
+            "TimeoutError",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      },
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "below_suggested_threshold:faithfulness",
+        "below_suggested_threshold:answer_correctness"
+      ],
+      "id": "P2-Q003",
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "below_suggested_threshold:faithfulness",
+        "below_suggested_threshold:answer_correctness",
+        "below_suggested_threshold:context_precision"
+      ],
+      "id": "P2-Q004",
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "below_suggested_threshold:faithfulness",
+        "below_suggested_threshold:answer_correctness"
+      ],
+      "id": "P2-Q005",
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:InstructorRetryException",
+        "metric_error:faithfulness:InstructorRetryException",
+        "below_suggested_threshold:context_precision",
+        "below_suggested_threshold:context_recall"
+      ],
+      "id": "P2-Q006",
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "IncompleteOutputException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      },
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:InstructorRetryException",
+        "metric_error:answer_relevancy:InstructorRetryException",
+        "metric_error:context_precision:InstructorRetryException",
+        "metric_error:context_recall:InstructorRetryException",
+        "metric_error:faithfulness:InstructorRetryException"
+      ],
+      "id": "P2-Q007",
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      },
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:InstructorRetryException",
+        "metric_error:answer_relevancy:InstructorRetryException",
+        "metric_error:context_precision:InstructorRetryException",
+        "metric_error:context_recall:InstructorRetryException",
+        "metric_error:faithfulness:InstructorRetryException"
+      ],
+      "id": "P2-Q008",
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      },
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:InstructorRetryException",
+        "metric_error:answer_relevancy:InstructorRetryException",
+        "metric_error:context_precision:InstructorRetryException",
+        "metric_error:context_recall:InstructorRetryException",
+        "metric_error:faithfulness:InstructorRetryException"
+      ],
+      "id": "P2-Q009",
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      },
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:InstructorRetryException",
+        "metric_error:answer_relevancy:InstructorRetryException",
+        "metric_error:context_precision:InstructorRetryException",
+        "metric_error:context_recall:InstructorRetryException",
+        "metric_error:faithfulness:InstructorRetryException"
+      ],
+      "id": "P2-Q010",
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      },
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:InstructorRetryException",
+        "metric_error:answer_relevancy:InstructorRetryException",
+        "metric_error:context_precision:InstructorRetryException",
+        "metric_error:context_recall:InstructorRetryException",
+        "metric_error:faithfulness:InstructorRetryException"
+      ],
+      "id": "P2-Q011",
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      },
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:InstructorRetryException",
+        "metric_error:answer_relevancy:InstructorRetryException",
+        "metric_error:context_precision:InstructorRetryException",
+        "metric_error:context_recall:InstructorRetryException",
+        "metric_error:faithfulness:InstructorRetryException"
+      ],
+      "id": "P2-Q012",
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      },
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:InstructorRetryException",
+        "metric_error:answer_relevancy:InstructorRetryException",
+        "metric_error:context_precision:InstructorRetryException",
+        "metric_error:context_recall:InstructorRetryException",
+        "metric_error:faithfulness:InstructorRetryException"
+      ],
+      "id": "P2-Q014",
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      },
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:InstructorRetryException",
+        "metric_error:answer_relevancy:InstructorRetryException",
+        "metric_error:context_precision:InstructorRetryException",
+        "metric_error:context_recall:InstructorRetryException",
+        "metric_error:faithfulness:InstructorRetryException"
+      ],
+      "id": "P2-Q041",
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      },
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:TimeoutError",
+        "metric_error:answer_relevancy:InstructorRetryException",
+        "metric_error:context_precision:InstructorRetryException",
+        "metric_error:faithfulness:InstructorRetryException",
+        "below_suggested_threshold:context_recall"
+      ],
+      "id": "P2-Q042",
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "TimeoutError"
+          ],
+          "attempts": 3,
+          "error_type": "TimeoutError",
+          "timeout_seconds": 90.0
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      },
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_relevancy:InstructorRetryException",
+        "metric_error:context_precision:InstructorRetryException",
+        "metric_error:faithfulness:InstructorRetryException",
+        "below_suggested_threshold:answer_correctness",
+        "below_suggested_threshold:context_recall"
+      ],
+      "id": "P2-Q043",
+      "metric_errors": {
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      },
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:TimeoutError",
+        "metric_error:context_recall:IncompleteOutputException",
+        "metric_error:faithfulness:TimeoutError"
+      ],
+      "id": "P2-Q044",
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "TimeoutError",
+            "TimeoutError",
+            "TimeoutError"
+          ],
+          "attempts": 3,
+          "error_type": "TimeoutError",
+          "timeout_seconds": 90.0
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "IncompleteOutputException",
+            "IncompleteOutputException",
+            "IncompleteOutputException"
+          ],
+          "attempts": 3,
+          "error_type": "IncompleteOutputException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "TimeoutError",
+            "TimeoutError",
+            "TimeoutError"
+          ],
+          "attempts": 3,
+          "error_type": "TimeoutError",
+          "timeout_seconds": 90.0
+        }
+      },
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:TimeoutError",
+        "metric_error:faithfulness:TimeoutError",
+        "below_suggested_threshold:context_recall"
+      ],
+      "id": "P2-Q045",
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "TimeoutError",
+            "TimeoutError",
+            "TimeoutError"
+          ],
+          "attempts": 3,
+          "error_type": "TimeoutError",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "TimeoutError",
+            "TimeoutError",
+            "TimeoutError"
+          ],
+          "attempts": 3,
+          "error_type": "TimeoutError",
+          "timeout_seconds": 90.0
+        }
+      },
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "below_suggested_threshold:faithfulness",
+        "below_suggested_threshold:answer_correctness",
+        "below_suggested_threshold:context_precision"
+      ],
+      "id": "P2-Q046",
+      "stage": "ragas"
+    }
+  ],
+  "limits": {
+    "answer_correctness_reference": "dataset ground_truth",
+    "context_precision_and_recall_reference": "dataset reference_contexts excerpts joined with newlines",
+    "embedding_serial_lock": true,
+    "judge_max_attempts": 3,
+    "judge_request_timeout_seconds": 90.0,
+    "judge_retry_backoff": "linear: attempt_index * backoff_seconds",
+    "judge_retry_backoff_seconds": 1.5,
+    "judge_sdk_client_max_retries": 0,
+    "judge_timeout_enforced_by": "asyncio.wait_for hard timeout per metric request",
+    "limit": null,
+    "max_concurrency": 2,
+    "metric_error_schema": {
+      "metric_errors[metric]": [
+        "error_type",
+        "attempts",
+        "attempt_error_types",
+        "timeout_seconds"
+      ],
+      "zero_fill_missing": false
+    },
+    "thresholds_frozen": false
+  },
+  "metrics": {
+    "answer_correctness": {
+      "max": 0.653505,
+      "mean": 0.547398,
+      "min": 0.363666,
+      "missing": 13,
+      "observed": 6,
+      "suggested_threshold_pending_review": 0.75
+    },
+    "answer_relevancy": {
+      "max": 0.999998,
+      "mean": 0.956,
+      "min": 0.892978,
+      "missing": 10,
+      "observed": 9,
+      "suggested_threshold_pending_review": 0.8
+    },
+    "context_precision": {
+      "max": 1.0,
+      "mean": 0.787037,
+      "min": 0.0,
+      "missing": 10,
+      "observed": 9,
+      "suggested_threshold_pending_review": 0.7
+    },
+    "context_recall": {
+      "max": 1.0,
+      "mean": 0.647619,
+      "min": 0.0,
+      "missing": 9,
+      "observed": 10,
+      "suggested_threshold_pending_review": 0.8
+    },
+    "faithfulness": {
+      "max": 0.6,
+      "mean": 0.458095,
+      "min": 0.285714,
+      "missing": 14,
+      "observed": 5,
+      "suggested_threshold_pending_review": 0.85
+    }
+  },
+  "precheck_failures": [
+    {
+      "categories": [
+        "missing_contexts"
+      ],
+      "id": "P2-Q013",
+      "stage": "precheck"
+    }
+  ],
+  "predictions_sha256": "55b7209dc20a1438f3800780f74c0cf742c740d88365520fe314eaf434542be2",
+  "run_id": "pure-rag20-v1",
+  "sample_results": [
+    {
+      "answer_correctness": 0.653505,
+      "answer_relevancy": 0.965823,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "faithfulness": 0.6,
+      "id": "P2-Q001",
+      "metric_attempts": {
+        "answer_correctness": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "context_precision": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "context_recall": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "faithfulness": {
+          "attempt_error_types": [],
+          "attempts": 1
+        }
+      }
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": 0.917188,
+      "context_precision": 1.0,
+      "context_recall": 0.666667,
+      "faithfulness": null,
+      "id": "P2-Q002",
+      "metric_attempts": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "IncompleteOutputException",
+            "TimeoutError",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "context_precision": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "context_recall": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "TimeoutError",
+            "TimeoutError",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        }
+      },
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "IncompleteOutputException",
+            "TimeoutError",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "TimeoutError",
+            "TimeoutError",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      }
+    },
+    {
+      "answer_correctness": 0.525549,
+      "answer_relevancy": 0.959748,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "faithfulness": 0.285714,
+      "id": "P2-Q003",
+      "metric_attempts": {
+        "answer_correctness": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "context_precision": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "context_recall": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "faithfulness": {
+          "attempt_error_types": [],
+          "attempts": 1
+        }
+      }
+    },
+    {
+      "answer_correctness": 0.363666,
+      "answer_relevancy": 0.999998,
+      "context_precision": 0.583333,
+      "context_recall": 1.0,
+      "faithfulness": 0.571429,
+      "id": "P2-Q004",
+      "metric_attempts": {
+        "answer_correctness": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "context_precision": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "context_recall": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "faithfulness": {
+          "attempt_error_types": [],
+          "attempts": 1
+        }
+      }
+    },
+    {
+      "answer_correctness": 0.61177,
+      "answer_relevancy": 0.973366,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "faithfulness": 0.5,
+      "id": "P2-Q005",
+      "metric_attempts": {
+        "answer_correctness": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "context_precision": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "context_recall": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "faithfulness": {
+          "attempt_error_types": [],
+          "attempts": 1
+        }
+      }
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": 0.982225,
+      "context_precision": 0.0,
+      "context_recall": 0.0,
+      "faithfulness": null,
+      "id": "P2-Q006",
+      "metric_attempts": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "context_precision": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "context_recall": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "IncompleteOutputException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        }
+      },
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "IncompleteOutputException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      }
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": null,
+      "context_precision": null,
+      "context_recall": null,
+      "faithfulness": null,
+      "id": "P2-Q007",
+      "metric_attempts": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        }
+      },
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      }
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": null,
+      "context_precision": null,
+      "context_recall": null,
+      "faithfulness": null,
+      "id": "P2-Q008",
+      "metric_attempts": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        }
+      },
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      }
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": null,
+      "context_precision": null,
+      "context_recall": null,
+      "faithfulness": null,
+      "id": "P2-Q009",
+      "metric_attempts": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        }
+      },
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      }
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": null,
+      "context_precision": null,
+      "context_recall": null,
+      "faithfulness": null,
+      "id": "P2-Q010",
+      "metric_attempts": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        }
+      },
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      }
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": null,
+      "context_precision": null,
+      "context_recall": null,
+      "faithfulness": null,
+      "id": "P2-Q011",
+      "metric_attempts": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        }
+      },
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      }
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": null,
+      "context_precision": null,
+      "context_recall": null,
+      "faithfulness": null,
+      "id": "P2-Q012",
+      "metric_attempts": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        }
+      },
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      }
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": null,
+      "context_precision": null,
+      "context_recall": null,
+      "faithfulness": null,
+      "id": "P2-Q014",
+      "metric_attempts": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        }
+      },
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      }
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": null,
+      "context_precision": null,
+      "context_recall": null,
+      "faithfulness": null,
+      "id": "P2-Q041",
+      "metric_attempts": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        }
+      },
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      }
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": null,
+      "context_precision": null,
+      "context_recall": 0.166667,
+      "faithfulness": null,
+      "id": "P2-Q042",
+      "metric_attempts": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "TimeoutError"
+          ],
+          "attempts": 3
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        }
+      },
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "TimeoutError"
+          ],
+          "attempts": 3,
+          "error_type": "TimeoutError",
+          "timeout_seconds": 90.0
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      }
+    },
+    {
+      "answer_correctness": 0.559465,
+      "answer_relevancy": null,
+      "context_precision": null,
+      "context_recall": 0.5,
+      "faithfulness": null,
+      "id": "P2-Q043",
+      "metric_attempts": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3
+        }
+      },
+      "metric_errors": {
+        "answer_relevancy": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "context_precision": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "InstructorRetryException",
+            "InstructorRetryException",
+            "InstructorRetryException"
+          ],
+          "attempts": 3,
+          "error_type": "InstructorRetryException",
+          "timeout_seconds": 90.0
+        }
+      }
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": 0.892978,
+      "context_precision": 1.0,
+      "context_recall": null,
+      "faithfulness": null,
+      "id": "P2-Q044",
+      "metric_attempts": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "TimeoutError",
+            "TimeoutError",
+            "TimeoutError"
+          ],
+          "attempts": 3
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "context_precision": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "IncompleteOutputException",
+            "IncompleteOutputException",
+            "IncompleteOutputException"
+          ],
+          "attempts": 3
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "TimeoutError",
+            "TimeoutError",
+            "TimeoutError"
+          ],
+          "attempts": 3
+        }
+      },
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "TimeoutError",
+            "TimeoutError",
+            "TimeoutError"
+          ],
+          "attempts": 3,
+          "error_type": "TimeoutError",
+          "timeout_seconds": 90.0
+        },
+        "context_recall": {
+          "attempt_error_types": [
+            "IncompleteOutputException",
+            "IncompleteOutputException",
+            "IncompleteOutputException"
+          ],
+          "attempts": 3,
+          "error_type": "IncompleteOutputException",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "TimeoutError",
+            "TimeoutError",
+            "TimeoutError"
+          ],
+          "attempts": 3,
+          "error_type": "TimeoutError",
+          "timeout_seconds": 90.0
+        }
+      }
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": 0.917968,
+      "context_precision": 1.0,
+      "context_recall": 0.142857,
+      "faithfulness": null,
+      "id": "P2-Q045",
+      "metric_attempts": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "TimeoutError",
+            "TimeoutError",
+            "TimeoutError"
+          ],
+          "attempts": 3
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "context_precision": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "context_recall": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "TimeoutError",
+            "TimeoutError",
+            "TimeoutError"
+          ],
+          "attempts": 3
+        }
+      },
+      "metric_errors": {
+        "answer_correctness": {
+          "attempt_error_types": [
+            "TimeoutError",
+            "TimeoutError",
+            "TimeoutError"
+          ],
+          "attempts": 3,
+          "error_type": "TimeoutError",
+          "timeout_seconds": 90.0
+        },
+        "faithfulness": {
+          "attempt_error_types": [
+            "TimeoutError",
+            "TimeoutError",
+            "TimeoutError"
+          ],
+          "attempts": 3,
+          "error_type": "TimeoutError",
+          "timeout_seconds": 90.0
+        }
+      }
+    },
+    {
+      "answer_correctness": 0.570434,
+      "answer_relevancy": 0.994709,
+      "context_precision": 0.5,
+      "context_recall": 1.0,
+      "faithfulness": 0.333333,
+      "id": "P2-Q046",
+      "metric_attempts": {
+        "answer_correctness": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "answer_relevancy": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "context_precision": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "context_recall": {
+          "attempt_error_types": [],
+          "attempts": 1
+        },
+        "faithfulness": {
+          "attempt_error_types": [],
+          "attempts": 1
+        }
+      }
+    }
+  ],
+  "schema_version": "phase2-ragas-report-v1",
+  "status": "completed",
+  "summary": {
+    "eligible_dataset_rows": 20,
+    "ignored_prediction_ids_outside_eligible_set": 0,
+    "precheck_failures": 1,
+    "prediction_rows": 20,
+    "ready_rows": 19,
+    "unique_prediction_ids": 20
+  }
+}

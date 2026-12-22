@@ -1,0 +1,264 @@
+﻿id,question,category,expected_ok,refused,refusal_type,intent,answer_source,trace_id,latency_ms,context_count,error,reference_answer_qwen_plus,ground_truth_curated,answer,faithfulness,answer_relevancy,answer_correctness,context_precision,context_recall,metric_errors
+P2-Q001,易方达货币A的基金代码、管理费和托管费分别是多少？,answerable,ok,False,,product_qa,kb,d50558eca781d7f50bdd728a890884d2,15654,2,,基金代码：110006；管理费：年费率0.15%；托管费：年费率0.05%。,易方达货币A的基金代码为110006；管理费年费率为0.15%，托管费年费率为0.05%。,"易方达货币A的基金代码为 110006 [1]。
+
+管理费年费率为 0.15% [2]。
+
+托管费年费率为 0.05% [2]。
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",0.6,0.965823,0.653505,1.0,1.0,
+P2-Q002,易方达货币市场基金的投资范围和业绩比较基准是什么？,answerable,ok,False,,product_qa,kb,e4361534a6c5e60fa034d76155b08c92,14355,2,,"投资范围：具有良好流动性的金融工具，包括现金，期限在一年以内（含一年）的银行存款、债券回购、中央银行票据、同业存单，剩余期限在397天以内（含397天）的债券、非金融企业债务融资工具、资产支持证券等。
+业绩比较基准：税后活期存款利率（即活期存款利率×(1－利息税率)）。",投资范围为具有良好流动性的金融工具，包括现金、期限一年以内（含一年）的银行存款、债券回购、中央银行票据、同业存单、剩余期限397天以内（含397天）的债券、非金融企业债务融资工具、资产支持证券等；业绩比较基准为税后活期存款利率，即活期存款利率×(1－利息税率)。,"易方达货币市场基金的投资范围为具有良好流动性的金融工具，包括现金，期限在一年以内（含一年）的银行存款、债券回购、中央银行票据、同业存单，剩余期限在397天以内（含397天）的债券、非金融企业债务融资工具、资产支持证券，以及法律法规或中国证监会、中国人民银行认可的其他具有良好流动性的货币市场工具。[1]
+
+易方达货币市场基金的业绩比较基准为税后活期存款利率，即活期存款利率×(1－利息税率)。[1][2]
+
+该业绩比较基准在法律法规发生变化或市场有更加适合的业绩比较基准时可由基金管理人调整，并提前三个工作日在规定媒介公告。[2]
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",,0.917188,,1.0,0.666667,"{""answer_correctness"": {""attempt_error_types"": [""IncompleteOutputException"", ""TimeoutError"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""faithfulness"": {""attempt_error_types"": [""TimeoutError"", ""TimeoutError"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}}"
+P2-Q003,易方达纯债债券A的基金代码和基金类型是什么？,answerable,ok,False,,product_qa,kb,53b66f722d5ec3820fa3fd3d03c5583b,15165,3,,基金代码：110037；基金类型：债券型。,易方达纯债债券A的基金代码为110037，基金类型为债券型。,"易方达纯债债券A的下属基金代码为 **110037** [1][2]。
+
+基金类型方面，基金产品资料概要中标注为 **债券型** [1]；产品目录中标注的产品类型为 **固收类** [3]。
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",0.285714,0.959748,0.525549,1.0,1.0,
+P2-Q004,易方达纯债债券型证券投资基金的业绩比较基准是什么？,answerable,ok,False,,product_qa,kb,2aed024bc19bc04abb4d237bfc7e024d,12073,3,,中债综合指数（全价）。,易方达纯债债券型证券投资基金的业绩比较基准是中债综合指数（全价）。,"易方达纯债债券型证券投资基金的业绩比较基准为中债综合指数（全价）[1][2][3]。
+
+该指数由中央国债登记结算公司编制，旨在综合反映债券全市场整体价格和投资回报情况[2]。
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",0.571429,0.999998,0.363666,0.583333,1.0,
+P2-Q005,易方达增强回报债券A的管理费和托管费分别是多少？,answerable,ok,False,,product_qa,kb,ebe3aa408ea812de8d65797b1174a1fe,9887,1,,管理费年费率0.65%，托管费年费率0.20%。,易方达增强回报债券A的管理费年费率为0.65%，托管费年费率为0.20%。,"易方达增强回报债券A的管理费年费率为 **0.65%**，托管费年费率为 **0.20%**。
+
+以上费用将从基金资产中扣除 [1]。
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",0.5,0.973366,0.61177,1.0,1.0,
+P2-Q006,易方达安心回报债券型证券投资基金的风险等级和投资范围是什么？,answerable,ok,False,,product_qa,kb,2814de4b9c8aba1af0d45d67d352bc6f,16438,1,,风险等级：R3；投资范围：固定收益类品种（不低于基金资产的80%）、股票和权证等权益类品种（不高于基金资产的20%）、现金以及到期日在一年以内的政府债券（合计不低于基金资产净值的5%），以及法律法规或中国证监会允许基金投资的其他金融工具。,知识库标注风险等级为R3。投资范围包括国债、央行票据、地方政府债、金融债、企业债、短期融资券、公司债、可转换债券、资产支持证券、债券回购、银行存款等固定收益类品种，股票、存托凭证、权证等权益类品种及其他允许投资的金融工具；固定收益类比例不低于基金资产80%，权益类比例不高于20%，现金及到期日在一年以内的政府债券合计不低于基金资产净值5%。,"易方达安心回报债券型证券投资基金的风险等级为 R3[1]。
+
+投资范围包括：国债、央行票据、地方政府债、金融债、企业债、短期融资券、公司债、可转换债券（含分离型可转换债券）、资产支持证券、债券回购、银行存款等固定收益类品种；股票（包含创业板及其他经中国证监会核准或注册上市的股票、存托凭证）、权证等权益类品种；以及法律法规或中国证监会允许基金投资的其他金融工具[1]。
+
+投资比例方面：固定收益类品种比例不低于基金资产的 80%；权益类品种比例不高于基金资产的 20%；现金以及到期日在一年以内的政府债券比例合计不低于基金资产净值的 5%，其中现金不包括结算备付金、存出保证金、应收申购款等[1]。
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",,0.982225,,0.0,0.0,"{""answer_correctness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""faithfulness"": {""attempt_error_types"": [""IncompleteOutputException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}}"
+P2-Q007,易方达蓝筹精选混合A的申购费和赎回费规则是怎样的？,answerable,ok,False,,product_qa,kb,d64895bcd48eddb23807a6e8f39ce36a,18908,3,,申购费（前收费）按金额分档；赎回费：0天＜N≤6天为1.50%，7天≤N≤29天为0.75%，30天≤N≤179天为0.50%，180天≤N≤364天为0.50%，365天≤N≤729天为0.25%，N≥730天为0.00%。,非特定投资群体前收费申购费按金额分档：0至不足100万元为1.50%，100万至不足200万元为1.20%，200万至不足500万元为0.30%，500万元及以上1000元/笔；特定投资群体对应为0.15%、0.12%、0.03%和1000元/笔。赎回费按持有期限：1至6天1.50%，7至29天0.75%，30至179天0.50%，180至364天0.50%，365至729天0.25%，730天及以上0.00%。,"易方达蓝筹精选混合A的申购费和赎回费规则如下。
+
+## 申购费（前收费）
+
+非特定投资群体：
+
+- 0元≤M<100万元：1.50% [1]
+- 100万元≤M<200万元：1.20% [1]
+- 200万元≤M<500万元：0.30% [1]
+- M≥500万元：按笔收取，1000元/笔 [1]
+
+特定投资群体：
+
+- 0元≤M<100万元：0.15% [1]
+- 100万元≤M<200万元：0.12% [1]
+- 200万元≤M<500万元：0.03% [1]
+- M≥500万元：按笔收取，1000元/笔 [1]
+
+A类基金份额申购费率中，非特定投资群体对应档位为：M<100万元1.5%、100万元≤M<200万元1.2%、200万元≤M<500万元0.3%、M≥500万元1,000元/笔 [2]。
+
+## 赎回费
+
+按持有期限N收取：
+
+- 0天：1.50% [1]
+- 7天≤N≤29天：0.75% [1]
+- 30天≤N≤89天：0.50% [1]
+- 90天≤N≤179天：0.50% [1]
+- 180天≤N≤364天：0.50% [1]
+- 365天≤N≤729天：0.25% [1]
+- N≥730天：0.00% [1]
+
+## 其他说明
+
+本基金申购费、赎回费的费率水平、计算公式、收取方式和使用方式详见招募说明书中“基金份额的申购、赎回”相关章节 [3]。
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",,,,,,"{""answer_correctness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""answer_relevancy"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""context_precision"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""context_recall"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""faithfulness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}}"
+P2-Q008,易方达蓝筹精选混合型证券投资基金的业绩比较基准和投资目标是什么？,answerable,ok,False,,product_qa,kb,a094e1a75044ad0f9ef466001d63ee33,12206,4,,"业绩比较基准：沪深300指数收益率×45%+中证港股通综合指数收益率×35%+中债总指数收益率×20%。
+投资目标：本基金在控制风险的前提下，追求超越业绩比较基准的投资回报。",投资目标是在控制风险的前提下，追求超越业绩比较基准的投资回报。业绩比较基准为沪深300指数收益率×45%＋中证港股通综合指数收益率×35%＋中债总指数收益率×20%。,"易方达蓝筹精选混合型证券投资基金的投资目标是：在控制风险的前提下，追求超越业绩比较基准的投资回报。[1][2][4]
+
+该基金的业绩比较基准为：沪深300指数收益率×45%+中证港股通综合指数收益率×35%+中债总指数收益率×20%。[1][2][3]
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",,,,,,"{""answer_correctness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""answer_relevancy"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""context_precision"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""context_recall"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""faithfulness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}}"
+P2-Q009,易方达消费行业股票型证券投资基金2026年第3季度报告披露的前十大重仓股有哪些？,answerable,ok,False,,product_qa,kb,553f38adde2e066957e8d8f0cfcb9d49,20127,2,,贵州茅台、美的集团、比亚迪、山西汾酒、福耀玻璃、古井贡酒、春风动力、赛轮轮胎、泸州老窖、海天味业。,按期末公允价值排序的前十名股票为：贵州茅台、美的集团、比亚迪、山西汾酒、福耀玻璃、古井贡酒、春风动力、赛轮轮胎、泸州老窖、海天味业。,"根据《易方达消费行业股票型证券投资基金2026年第3季度报告》，报告期末披露的前十大重仓股如下 [1]。
+
+| 序号 | 股票名称 | 股票代码 | 占基金资产净值比例 |
+|---|---|---|---|
+| 1 | 贵州茅台 | 600519 | 9.96% [1] |
+| 2 | 美的集团 | 000333 | 9.48% [1] |
+| 3 | 比亚迪 | 002594 | 8.64% [1] |
+| 4 | 山西汾酒 | 600809 | 8.62% [1] |
+| 5 | 福耀玻璃 | 600660 | 8.02% [1] |
+| 6 | 古井贡酒 | 000596 | 6.84% [1] |
+| 7 | 春风动力 | 603129 | 6.09% [1] |
+| 8 | 赛轮轮胎 | 601058 | 5.61% [1] |
+| 9 | 泸州老窖 | 000568 | 5.35% [1] |
+| 10 | 海天味业 | 603288 | 3.84% [1] |
+
+该报告期末日期为2026年9月30日 [2]。
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",,,,,,"{""answer_correctness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""answer_relevancy"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""context_precision"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""context_recall"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""faithfulness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}}"
+P2-Q010,易方达沪深300ETF联接基金2026年第3季度报告的期末基金资产净值是多少？,answerable,ok,False,,product_qa,kb,819aee7aae6dc78fc5138afe0062b557,16914,1,,"易方达沪深300ETF联接A、C、Y的期末基金资产净值分别为15,824,191,881.54元、9,065,849,665.31元、274,559,072.93元。","季报按份额分别披露人民币期末基金资产净值：易方达沪深300ETF联接A为15,824,191,881.54元，C为9,065,849,665.31元，Y为274,559,072.93元。问题未指明份额，不能只报A类数值。","根据《易方达沪深300交易型开放式指数发起式证券投资基金联接基金2026年第3季度报告》，该基金2026年9月30日期末基金资产净值按份额类别列示如下：
+
+- 易方达沪深300ETF联接A：15,824,191,881.54元 [1]
+- 易方达沪深300ETF联接C：9,065,849,665.31元 [1]
+- 易方达沪深300ETF联接Y：274,559,072.93元 [1]
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",,,,,,"{""answer_correctness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""answer_relevancy"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""context_precision"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""context_recall"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""faithfulness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}}"
+P2-Q011,易方达中国互联网50ETF的基金代码、风险等级和投资范围是什么？,answerable,ok,False,,product_qa,kb,919ff5df338a481fc329f442325882ee,17565,5,,基金代码：513050；风险等级：R5；投资范围：标的指数成份股、备选成份股、境外跟踪同一指数的公募基金等，其中成份股和备选成份股的资产不低于基金资产净值的90%，且不低于非现金基金资产的80%。,基金代码为513050，知识库标注风险等级为R5。投资范围包括中证海外中国互联网50指数成份股、备选成份股、境外跟踪同一指数的公募基金、其他股票、固定收益类证券、银行存款、货币市场工具、股指期货等；投资成份股和备选成份股的资产不低于基金资产净值的90%，且不低于非现金基金资产的80%。,"易方达中证海外中国互联网50交易型开放式指数证券投资基金（简称：易方达中证海外中国互联网50(QDII-ETF)，场内简称：中概互联，扩位证券简称：中概互联网ETF易方达）的基金代码为513050 [1][2][4]。
+
+该基金风险等级为R5 [1][2][3][4][5]。
+
+投资范围方面，该基金投资于标的指数成份股、备选成份股、境外交易的跟踪同一标的指数的公募基金、依法发行或上市的其他股票、固定收益类证券、银行存款、货币市场工具、跟踪同一标的指数的股指期货等金融衍生品和法律法规或中国证监会允许基金投资的其他金融工具 [3]。
+
+该基金还可以投资于法律法规或中国证监会未来允许基金投资的其它金融工具，但须符合中国证监会的相关规定 [3]。
+
+基金投资标的指数成份股、备选成份股的资产不低于基金资产净值的90%，且不低于非现金基金资产的80% [3]。
+
+该基金标的指数为中证海外中国互联网50指数，及其未来可能发生的变更 [3]。
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",,,,,,"{""answer_correctness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""answer_relevancy"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""context_precision"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""context_recall"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""faithfulness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}}"
+P2-Q012,易方达中国互联网50ETF的申购和赎回规则是怎样的？,answerable,ok,False,,product_qa,kb,a4da57df98acd218a2b438f10daf05b9,72397,4,,易方达中国互联网50ETF采用份额申购和份额赎回，投资者须在申购赎回代理券商处办理；开放日为上海证券交易所以及境外主要投资场所同时开放的每个工作日；申请提交后不得撤销；最小申购、赎回单位为100万份；申请在受理当日进行确认。,投资者通过申购赎回代理券商办理。开放日为上海证券交易所与境外主要投资场所（如香港、纽约、纳斯达克等交易所）同时开放的每个工作日，基金管理人公告暂停时除外；以份额申购、份额赎回，对价包括现金替代、现金差额及其他对价，申请提交后不得撤销。日常申购、赎回须为最小申购赎回单位100万份的整数倍。受理当日确认，申购赎回确认最终以登记结算机构结果为准。,"以下为易方达中证海外中国互联网50交易型开放式指数证券投资基金（易方达中国互联网50ETF）的申购与赎回客观规则[1]。
+
+该基金类型为权益类，风险等级为R5[1]。
+
+### 一、申购与赎回原则
+- 本基金采用份额申购和份额赎回的方式，即申购和赎回均以份额申请[1]。
+- 基金的申购对价、赎回对价包括现金替代、现金差额及其他对价[1]。
+- 申购、赎回申请提交后不得撤销[1]。
+- 申购、赎回应遵守上海证券交易所和中国证券登记结算有限责任公司的相关业务规则和规定[1]。
+- 未来，在条件允许的情况下基金管理人可以调整本基金的申购赎回方式及申购对价、赎回对价组成[1]。
+- 基金管理人可根据基金运作的实际情况依法对上述原则进行调整，并在新规则开始实施前依照《信息披露办法》的有关规定在指定媒介上公告[1]。
+
+### 二、申购与赎回开放日及时间
+- 本基金已于2017年1月18日开放日常申购、赎回业务[2]。
+- 申购和赎回的开放日为上海证券交易所以及境外主要投资场所（如香港证券交易所、纽约证券交易所、纳斯达克证券交易所等）同时开放的每个工作日[2]。
+- 具体办理时间为上海证券交易所正常交易日的交易时间，在此时间之外不办理基金份额的申购、赎回[2]。
+- 投资者在开放日办理基金份额的申购和赎回，但基金管理人公告暂停申购、赎回时除外[2]。
+- 若出现新的证券交易市场、交易所交易时间更改或实际情况需要，基金管理人可对申购、赎回开放日及开放时间进行调整并公告[2]。
+
+### 三、清算交收与登记
+- 本基金申购赎回过程中涉及的基金份额、现金替代、现金差额及其他对价的清算交收适用上海证券交易所、中国证券登记结算有限责任公司相关业务规则和参与各方相关协议及其不时修订的有关规定[3]。
+- 本基金申购业务采用实时逐笔全额结算（RTGS）模式[3]。
+- 赎回业务涉及的现金替代采用代收代付处理[3]。
+- 申购、赎回业务涉及的现金差额和现金替代退补款采用代收代付处理[3]。
+- 投资者T日现金申购后，如交易记录已勾单且申购资金足额，登记结算机构在T日日间实时办理基金份额及现金替代的交收[3]。
+- T日日间未进行勾单确认或日间资金不足的，登记结算机构在T日日终根据资金是否足额办理基金份额及现金替代的清算交收[3]。
+- 申购业务涉及的现金差额在T+2日内办理清算，并将结果发送给申购赎回代理券商、基金管理人和基金托管人[3]。
+- 基金管理人与申购赎回代理券商在T+3日办理申购业务涉及的现金差额交收[3]。
+- 投资者T日赎回申请受理后，登记结算机构在T日收市后为投资者办理基金份额的清算交收[3]。
+- 赎回业务涉及的现金差额在T+2日内办理清算，并将结果发送给申购赎回代理券商、基金管理人和基金托管人[3]。
+- 基金管理人与申购赎回代理券商在T+3日办理赎回业务涉及的现金差额交收[3]。
+- 赎回现金替代款将自有效赎回申请之日起10个工作日内划往基金份额持有人账户[3]。
+- 外汇局相关规定有变更或本基金境外投资主要市场的交易清算规则有变更时，赎回现金替代款支付时间将相应调整[3]。
+- 当基金境外投资主要市场休市或暂停交易时，赎回现金替代款支付时间顺延[3]。
+- 对于因申购赎回代理券商交收资金不足导致投资者现金申购失败的情形，按照申购赎回代理券商的相关规则处理[3]。
+
+### 四、申购赎回对价、费用及披露
+- 申购对价是指投资者申购基金份额时应交付的现金替代、现金差额及其他对价[4]。
+- 赎回对价是指投资者赎回基金份额时，基金管理人应交付给赎回投资者的现金替代、现金差额及其他对
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",,,,,,"{""answer_correctness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""answer_relevancy"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""context_precision"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""context_recall"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""faithfulness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}}"
+P2-Q013,易方达纯债债券A和易方达增强回报债券A的管理费与风险等级有什么区别？,answerable,ok_no_contexts,False,,product_qa,kb,4ea1439b826fee7269a1add7a3997ef5,0,0,,易方达纯债债券A管理费年费率为0.30%，风险等级为R2；易方达增强回报债券A管理费年费率为0.65%，风险等级为R3。,易方达纯债债券A管理费年费率0.30%，知识库标注风险等级R2；易方达增强回报债券A管理费年费率0.65%，知识库标注风险等级R3。两者的管理费与知识库风险标注均不同。,"您提到了多只基金，请问本次想查询哪一只？可选：易方达纯债债券A（110037）、易方达增强回报债券A（110017）。
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",,,,,,
+P2-Q014,易方达基金智能客服目前收录了哪些产品，可以咨询哪些问题？,answerable,ok,False,,product_qa,kb,e6c1e9c9503ef3c1464f7679ac07afc4,22295,3,,收录了8只易方达基金（含基金代码）；可咨询费率、风险与类型、投资范围、业绩比较基准、申赎规则和季报信息。,当前收录8只易方达基金产品：易方达货币A（110006）、易方达纯债债券A（110037）、易方达增强回报债券A（110017）、易方达安心回报债券A（110027）、易方达蓝筹精选混合A（005827）、易方达消费行业股票A（110022）、易方达沪深300ETF联接A（110020）、易方达中国互联网50ETF（513050）。可咨询费率、风险与类型、投资范围和策略、业绩比较基准、申赎规则、2026年第3季度报告运作信息及8只产品之间的条款对比；不提供荐基、买卖建议、收益预测/保本承诺、实时行情或交易办理。,"易方达基金智能客服目前收录了 8 只易方达基金产品[1]。
+
+- 易方达货币市场基金（基金代码：110006；份额简称：易方达货币A；类型：现金管理类；风险等级：R1；已收录资料：产品资料概要（更新）、招募说明书（更新）、2026年第3季度报告）[1]。
+- 易方达纯债债券型证券投资基金（基金代码：110037；份额简称：易方达纯债债券A；类型：固收类；风险等级：R2；已收录资料：产品资料概要（更新）、招募说明书（更新）、2026年第3季度报告）[1]。
+- 易方达增强回报债券型证券投资基金（基金代码：110017；份额简称：易方达增强回报债券A；类型：固收类；风险等级：R3；已收录资料：产品资料概要（更新）、2026年第3季度报告）[1]。
+- 易方达安心回报债券型证券投资基金（基金代码：110027；份额简称：易方达安心回报债券A；类型：固收类；风险等级：R3；已收录资料：产品资料概要（更新）、2026年第3季度报告）[1]。
+- 易方达蓝筹精选混合型证券投资基金（基金代码：005827；份额简称：易方达蓝筹精选混合A；类型：混合类；风险等级：R4；已收录资料：产品资料概要（更新）、招募说明书（更新）、2026年第3季度报告）[1]。
+- 易方达消费行业股票型证券投资基金（基金代码：110022；份额简称：易方达消费行业股票A；类型：权益类；风险等级：R4；已收录资料：产品资料概要（更新）、2026年第3季度报告）[1]。
+- 易方达沪深300交易型开放式指数发起式证券投资基金联接基金（基金代码：110020；份额简称：易方达沪深300ETF联接A；类型：权益类；风险等级：R4；已收录资料：产品资料概要（更新）、2026年第3季度报告）[1]。
+- 易方达中证海外中国互联网50交易型开放式指数证券投资基金（基金代码：513050；份额简称：易方达中国互联网50ETF；类型：权益类（QDII 指数）；风险等级：R5；已收录资料：产品资料概要（更新）、招募说明书（更新）、2026年第3季度报告）[1]。
+
+可以咨询的问题包括：
+
+- 费率信息，如管理费、托管费、销售服务费、申购费、赎回费等，以产品资料概要/招募说明书披露为准[3]。
+- 风险与类型，如本知识库标注的风险等级、基金类型、风险收益特征[3]。
+- 投资范围、投资策略、业绩比较基准、基金合同生效日等信息[3]。
+- 申购与赎回规则，包括开放日、确认与到账、限制与暂停等，ETF 与场外基金可能不同[3]。
+- 2026年第3季度报告披露的基金运作信息[3]。
+- 上述 8 只产品之间的条款对比，基于各自公告原文[3]。
+
+补充说明：以上 8 只是本知识库目前收录的全部产品；未收录的其他易方达基金产品，知识库无法提供条款依据，请以易方达基金官网及销售机构最新公告为准[2]。
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",,,,,,"{""answer_correctness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""answer_relevancy"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""context_precision"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""context_recall"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""faithfulness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}}"
+P2-Q041,易方达消费行业股票A每年收取的管理费和托管费分别是多少？,answerable,ok,False,,product_qa,kb,77a6a1ccf79348ab3320e9435dae478c,10265,1,,管理费年费率1.20%，托管费年费率0.20%。,易方达消费行业股票A的管理费年费率为1.20%，托管费年费率为0.20%。,"易方达消费行业股票A（基金代码：110022）每年收取的运作费用如下：
+
+- **管理费**：年费率 1.20% [1]
+- **托管费**：年费率 0.20% [1]
+
+以上费用将从基金资产中扣除，管理费由基金管理人及销售机构收取，托管费由基金托管人收取 [1]。
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",,,,,,"{""answer_correctness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""answer_relevancy"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""context_precision"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""context_recall"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""faithfulness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}}"
+P2-Q042,易方达消费行业股票A的投资范围包含哪些资产，业绩比较基准是什么？,answerable,ok,False,,product_qa,kb,c73d335e505d0930016f1b62c405f876,18536,2,,"投资范围：具有良好流动性的金融工具，包括国内依法发行、上市的股票（含存托凭证）、债券、权证、资产支持证券、货币市场工具及法律法规或中国证监会允许基金投资的其他金融工具；可投资创业板市场发行、上市的股票（含存托凭证）及创业板上市公司发行的债券；股票资产占基金资产的80%—95%，其中投资于中证指数公司界定的主要消费行业和可选消费行业股票的比例不低于股票资产的95%；基金持有全部权证的市值不得超过基金资产净值的3%；基金保留的现金以及投资于到期日在一年以内的政府债券的比例合计不低于基金资产净值的5%（现金不包括结算备付金、存出保证金、应收申购款等）。
+
+业绩比较基准：中证内地消费主题指数收益率×85%＋中债总指数收益率×15%。",易方达消费行业股票A的投资范围为具有良好流动性的金融工具，包括国内依法发行、上市的股票（含存托凭证）、债券、权证、资产支持证券、货币市场工具及法律法规或中国证监会允许基金投资的其他金融工具；股票资产占基金资产的80%—95%，投资于中证指数公司界定的主要消费行业和可选消费行业股票的比例不低于股票资产的95%。业绩比较基准为中证内地消费主题指数收益率×85%+中债总指数收益率×15%。,"易方达消费行业股票A的投资范围主要包括具有良好流动性的金融工具，包括国内依法发行、上市的股票（含存托凭证）、债券、权证、资产支持证券、货币市场工具及法律法规或中国证监会允许基金投资的其他金融工具 [1]。
+
+本基金可以投资在创业板市场发行、上市的股票（含存托凭证）及创业板上市公司发行的债券 [1]。如法律法规或监管机构以后允许基金投资其它品种，基金管理人在履行适当程序后，可以将其纳入投资范围 [1]。
+
+投资比例方面，股票资产占基金资产的80%—95% [1]。基金持有全部权证的市值不得超过基金资产净值的3% [1]。基金保留的现金以及投资于到期日在一年以内的政府债券的比例合计不低于基金资产净值的5%，现金不包括结算备付金、存出保证金、应收申购款等 [1]。本基金投资于中证指数公司界定的主要消费行业和可选消费行业股票的比例不低于股票资产的95% [1]。
+
+业绩比较基准为：中证内地消费主题指数收益率×85%+中债总指数收益率×15% [1][2]。
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",,,,,0.166667,"{""answer_correctness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""TimeoutError""], ""attempts"": 3, ""error_type"": ""TimeoutError"", ""timeout_seconds"": 90.0}, ""answer_relevancy"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""context_precision"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""faithfulness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}}"
+P2-Q043,易方达蓝筹精选混合A的管理费和托管费按年费率计算分别是多少？,answerable,ok,False,,product_qa,kb,f0c128ed90e825e49acdf091f8ca10f7,19258,2,,管理费年费率1.20%，托管费年费率0.20%。,易方达蓝筹精选混合A的管理费年费率为1.20%，托管费年费率为0.20%。,"易方达蓝筹精选混合A的管理费年费率为 1.20%[1][2]。
+
+易方达蓝筹精选混合A的托管费年费率为 0.20%[1][2]。
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",,,0.559465,,0.5,"{""answer_relevancy"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""context_precision"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}, ""faithfulness"": {""attempt_error_types"": [""InstructorRetryException"", ""InstructorRetryException"", ""InstructorRetryException""], ""attempts"": 3, ""error_type"": ""InstructorRetryException"", ""timeout_seconds"": 90.0}}"
+P2-Q044,易方达纯债债券A的申购费和赎回费如何按金额与持有期限分档收取？,answerable,ok,False,,product_qa,kb,8b935fe10d0adaff10b8ca09da9bea52,44600,3,,"申购费（前收费）：
+- 非特定投资群体：0元≤M<100万元，0.80%；100万元≤M<200万元，0.50%；200万元≤M<500万元，0.30%；M≥500万元，按笔收取1000元/笔；
+- 特定投资群体：0元≤M<100万元，0.08%；100万元≤M<200万元，0.05%；200万元≤M<500万元，0.03%；M≥500万元，按笔收取1000元/笔。
+注：多次申购时，申购费适用单笔申购金额所对应的费率。
+
+赎回费（A类基金份额）：
+- 持有时间0-6天：1.5%；
+- 7-29天：0.75%；
+- 30-364天：0.1%；
+- 365-729天：0.05%；
+- 730天及以上：0%。",易方达纯债债券A的申购费（前收费）按单笔申购金额分档：非特定投资群体在0元≤M<100万元、100万元≤M<200万元、200万元≤M<500万元、M≥500万元时分别为0.80%、0.50%、0.30%、1000元/笔；特定投资群体对应档位分别为0.08%、0.05%、0.03%、1000元/笔。赎回费按持有期限分档：0-6天1.5%、7-29天0.75%、30-364天0.1%、365-729天0.05%、730天及以上0%。多次申购时申购费适用单笔申购金额所对应的费率。,"以下为资料列示的易方达纯债债券A费率信息。
+
+## 申购费（按单笔申购确认金额分档）
+
+### 非特定投资群体
+- 0元≤M＜100万元：0.80% [1][2]
+- 100万元≤M＜200万元：0.50% [1][2]
+- 200万元≤M＜500万元：0.30% [1][2]
+- M≥500万元：按笔收取，1000元/笔 [1][2]
+
+### 特定投资群体（通过直销中心申购A类份额）
+- 0元≤M＜100万元：0.08% [1][2]
+- 100万元≤M＜200万元：0.05% [1][2]
+- 200万元≤M＜500万元：0.03% [1][2]
+- M≥500万元：按笔收取，1000元/笔 [1][2]
+
+投资者多次申购A类基金份额时，申购费适用单笔申购金额所对应的费率 [3]。
+
+## 赎回费（按持有期限分档）
+- 持有期限为0天：1.50% [1]
+- 7天≤N≤29天：0.75% [1]
+- 30天≤N≤364天：0.10% [1]
+- 365天≤N≤729天：0.05% [1]
+- N≥730天：0.00% [1]
+
+资料中赎回费仅列示上述持有期限分档；1天至6天等其他持有期限的赎回费率资料中未提及 [1]。
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",,0.892978,,1.0,,"{""answer_correctness"": {""attempt_error_types"": [""TimeoutError"", ""TimeoutError"", ""TimeoutError""], ""attempts"": 3, ""error_type"": ""TimeoutError"", ""timeout_seconds"": 90.0}, ""context_recall"": {""attempt_error_types"": [""IncompleteOutputException"", ""IncompleteOutputException"", ""IncompleteOutputException""], ""attempts"": 3, ""error_type"": ""IncompleteOutputException"", ""timeout_seconds"": 90.0}, ""faithfulness"": {""attempt_error_types"": [""TimeoutError"", ""TimeoutError"", ""TimeoutError""], ""attempts"": 3, ""error_type"": ""TimeoutError"", ""timeout_seconds"": 90.0}}"
+P2-Q045,易方达增强回报债券A主要投资于哪些品种，其业绩比较基准是什么？,answerable,ok,False,,product_qa,kb,bb279a3b68f11564570c682b8aa72cb9,23819,1,,易方达增强回报债券A主要投资于债券回购、央行票据、国债、金融债、企业债、公司债、可转换债券（含分离型可转换债券）、资产支持证券、股票（含存托凭证）等具有良好流动性的金融工具；其中债券等固定收益类资产比例不低于基金资产的80%，信用类固定收益品种不低于固定收益资产总值的50%，可转换债券不高于基金资产净值的30%，资产支持证券市值不超过基金资产净值的20%，股票等权益类品种不高于基金资产的20%，现金及到期日在一年以内的政府债券合计不低于基金资产净值的5%。业绩比较基准为中债总指数(全价)。,易方达增强回报债券A的投资范围为具有良好流动性的金融工具，包括债券回购、央行票据、国债、金融债、企业债、公司债、可转换债券（含分离型可转换债券）、资产支持证券、股票（含存托凭证）以及法律法规或中国证监会允许基金投资的其他金融工具；债券等固定收益类资产的比例不低于基金资产的80%，其中公司债、企业债、短期融资券、金融债等信用类固定收益品种不低于固定收益资产总值的50%，可转换债券不高于基金资产净值的30%，全部资产支持证券市值不超过基金资产净值的20%，股票等权益类品种不高于基金资产的20%。业绩比较基准为中债总指数（全价）。,"易方达增强回报债券A的投资目标为通过主要投资于债券品种，力争为基金持有人创造较高的当期收益和总回报，实现基金资产的长期稳健增值。[1]
+
+其主要投资品种包括：债券回购、央行票据、国债、金融债、企业债、公司债、可转换债券（含分离型可转换债券）、资产支持证券、股票（含存托凭证），以及法律法规或中国证监会允许基金投资的其他金融工具。[1]
+
+资产配置比例方面，债券等固定收益类资产比例不低于基金资产的80%；其中，公司债、企业债、短期融资券、金融债等信用类固定收益品种不低于固定收益资产总值的50%。[1]
+
+同时，可转换债券不高于基金资产净值的30%；全部资产支持证券市值不得超过基金资产净值的20%；股票等权益类品种不高于基金资产的20%；基金保留的现金以及到期日在一年以内的政府债券比例合计不低于基金资产净值的5%。[1]
+
+该基金的业绩比较基准为中债总指数（全价）。[1]
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",,0.917968,,1.0,0.142857,"{""answer_correctness"": {""attempt_error_types"": [""TimeoutError"", ""TimeoutError"", ""TimeoutError""], ""attempts"": 3, ""error_type"": ""TimeoutError"", ""timeout_seconds"": 90.0}, ""faithfulness"": {""attempt_error_types"": [""TimeoutError"", ""TimeoutError"", ""TimeoutError""], ""attempts"": 3, ""error_type"": ""TimeoutError"", ""timeout_seconds"": 90.0}}"
+P2-Q046,易方达货币A的销售服务费年费率是多少，收取方是谁？,answerable,ok,False,,product_qa,kb,7524bedff6a6424d0275c476015c05b0,13727,2,,销售服务费年费率0.25%，收取方为销售机构。,易方达货币A的销售服务费年费率为0.25%，由销售机构收取。,"易方达货币A的销售服务费年费率为 **0.25%** [1][2]。
+
+该费用收取方为 **销售机构** [1]。
+
+> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",0.333333,0.994709,0.570434,0.5,1.0,

@@ -1,0 +1,44 @@
+{
+  "created_at": "2026-12-22T11:15:33Z",
+  "schema_version": "ragas20-meta-v1",
+  "source_existing": "eval/phase2/exam25/exam_25_ragas.jsonl",
+  "source_new": "eval/phase2/ragas20/new_questions.jsonl",
+  "exam_jsonl": "eval/phase2/ragas20/exam_20.jsonl",
+  "exam_csv": "eval/phase2/ragas20/exam_20.csv",
+  "exam_ragas_jsonl": "eval/phase2/ragas20/exam_20_ragas.jsonl",
+  "records": 20,
+  "existing_records": 14,
+  "new_records": 6,
+  "existing_ids": [
+    "P2-Q001",
+    "P2-Q002",
+    "P2-Q003",
+    "P2-Q004",
+    "P2-Q005",
+    "P2-Q006",
+    "P2-Q007",
+    "P2-Q008",
+    "P2-Q009",
+    "P2-Q010",
+    "P2-Q011",
+    "P2-Q012",
+    "P2-Q013",
+    "P2-Q014"
+  ],
+  "new_ids": [
+    "P2-Q041",
+    "P2-Q042",
+    "P2-Q043",
+    "P2-Q044",
+    "P2-Q045",
+    "P2-Q046"
+  ],
+  "reference_model": "qwen-plus",
+  "reference_temperature": 0.0,
+  "judge_model": "qwen3.8-flash",
+  "embedding": "local BGE-M3 (dense 1024)",
+  "reference_status_counts": {
+    "ok": 20
+  },
+  "note": "First 14 rows are copied from exam25 exam_25_ragas.jsonl with additive evidence fields; new rows P2-Q041..P2-Q046 use qwen-plus reference answers generated only from reference_contexts excerpts. ground_truth equals the qwen-plus reference answer; ground_truth_curated is the curated fact check."
+}
