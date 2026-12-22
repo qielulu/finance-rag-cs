@@ -80,3 +80,16 @@
 
 - 08:33–08:47 Supervisor 用 `temp-files/reimport_rw002.py` 对 12 份受影响文档执行重导：**12/12 completed**（日志 `temp-files/reimport_rw002.log`，结果 `temp-files/reimport_rw002_result.json`；最后一份 08:47:02 完成）。
 - **状态：重导完成，待收口** —— 待 VM `192.168.10.50` 可达后核对 Mongo `documents` / `chunks`、Milvus `fin_chunks_v1` 总数一致性与 6 键元数据对照 `data/seed/manifest.json`；通过后在 `docs/reports/supervisor.md` 写 `VERIFIED`，本单关闭。重导不改变"2 份资料概要留作导入页手工测试、不入库"的口径。
+
+## RW-002（v2）收口核对（Supervisor，2026-12-22 09:37–09:40）— ✅ VERIFIED / CLOSED
+
+- **只读核对**（`temp-files/verify_rw002.py`，结果 `temp-files/verify_rw002_result.json`；仅 find/query/list，不写库）：
+  - 首轮核对发现：12 份重导文档 6 键均一致；但 3 份季报——`易方达纯债债券型证券投资基金-2026年第3季度报告.pdf`、`易方达增强回报债券型证券投资基金-2026年第3季度报告.pdf`、`易方达安心回报债券型证券投资基金-2026年第3季度报告.pdf`——库内 `title` 仍是修复前的旧值（只有基金全称，缺「2026年第3季度报告」后缀），其余 5 键（product_name/product_type/risk_level/effective_date/source_type）一致。原因：A 的 `_complete_title_from_filename` 标题补齐规则修复发生在它们初次入库之后，而这 3 份不在 12 份重导名单（原 RW-002 仅就 effective_date 标记过它们，当时 effective_date 已正确）。用当前规则对 MinIO 已存 `normalized.md` 离线复核，输出均为「基金全称 + 2026年第3季度报告」，与 manifest 一致。
+  - **定向补重导**（仅这 3 份受影响文档）：09:32–09:35 临时启动 import_server（127.0.0.1:8001，本 shell 已导出 `QWEN_API_KEY`，`WORKFLOW_MODE=real`），用 `temp-files/reimport_rw002_title3.py` 走 `/api/documents/{doc_id}/reimport` → **3/3 completed**（09:33:39 / 09:34:39 / 09:35:34；结果 `temp-files/reimport_rw002_title3_result.json`，日志 `temp-files/logs/import_server_rw002.*`）；chunks 26 / 39 / 42 与重导前一致；完成后已停止 8001（8001/8002 保持停止）。未触碰其余 16 份文档、2 份留测资料概要、users 与会话数据。
+  - **复核结果（11/11 通过）**：
+    - manifest 21 条 = 19 份入库 + 2 份留测（`易方达消费行业股票A-基金产品资料概要更新-20261130.pdf`、`易方达沪深300ETF联接A-基金产品资料概要更新-20261130.pdf`，核对不在库）；
+    - Mongo `finance_rag`：`documents` 19（19/19 `completed`）、`chunks` 1252（与 19 份文档 `chunk_count` 逐份一致）、`users` 2 保留；无 manifest 之外的文档（无额外用户上传内容）；
+    - Milvus `fin_chunks_v1`：live `count(*)` = 1252，chunk_id 集合与 Mongo 完全相同（only_mongo=0 / only_milvus=0 / doc_id_mismatch=0），per-doc 数量一致；`get_collection_stats().row_count` = 1294 是重导 delete+reinsert 同主键留下的删除墓碑（未 compact，只读核对未执行 compact，不影响检索结果）；
+    - MinIO `finrag-kb`：`originals/` 19（与 19 个 doc_id 一一对应）、`markdown/` 352 = 19 `normalized.md` + 333 images，无多余/缺失 doc_id；
+    - 元数据 6 键 19/19 与 `data/seed/manifest.json` v2 一致；`effective_date` 对照返工单期望：概要 2026-11-18 / 2026-11-30，季报 2026-10-27，招募 2026-06-26 / 2026-11-30 / 2026-11-30 / 2026-12-10，目录 `""`。
+- **结论：RW-002 v2 VERIFIED / CLOSED**（A 修复 `4fc9e01` 已合并 `34be53c`；S 两次重导 12/12 + 3/3；库内核对通过）。

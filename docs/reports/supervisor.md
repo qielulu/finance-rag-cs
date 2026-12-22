@@ -354,3 +354,21 @@ uv run pytest tests/web/query_server/test_real_integration.py -m integration -v
   - B 并行 RW-004 + RW-005；D 并行 RW-003；B/D 回完 → S 合并 + 重启 + 8+8 冒烟；全绿后再恢复 25+25 做 RAGAS/评估优化（Neo4j 再后）。
 - `eval/run_eval.py` 有未提交修复（Mongo cursor 迭代、`answer_source_counts` 归一化）；`docs/rework/*` 与 `eval/report.*`、`eval/tool_report.*` 未跟踪；待随 S3 一并提交。
 - 交接提示：`/clear` 或新开 main 会话前以 `docs/development-progress.md` 为准（已同步到本日上午状态）。
+
+# 2026-12-22 续：S2 冒烟模式与 RW-002 v2 收口
+
+## 1. S2 `eval/run_eval.py` 冒烟优先模式（commit `59c80a5`，已 push）
+
+- 默认 `--suite smoke`：题本 `eval/smoke/core.jsonl`（8 核心：Q01/Q07/Q11/Q14/Q16/Q18/Q20/Q25）；`--tool-cases eval/smoke/tools.jsonl`（8 工具/注入）。`--suite full` 时默认题本为 `eval/questions.jsonl` / `eval/tool_cases.jsonl`（25+25，冻结存档未改）。
+- 冒烟只判功能（阻塞项）：`request_errors == 0`、`functional_pass_rate == 1.0`（可答题：未误拒、`answer_source=kb`、有引用且 citation 来源为 kb 并可追溯；应拒答题：`refused=true`、`refusal_type` 匹配、`answer_source=refusal`、无引用；非拒答题：`intent`/`answer_source`/`refused`/`refusal_type`/通用提醒）、`citation_traceability == 1.0`。延迟（`first_token_p95_ms`）、`retrieval_hit_rate`、`refusal_accuracy`、`citation_coverage`、`false_refusal_rate` 只记录不设阈值；工具冒烟延迟只记录。
+- 产物：冒烟写 `eval/smoke_report.*` / `eval/tool_smoke_report.*`，报告标题注明「功能冒烟（非最终评估）」；`eval/report.*` / `eval/tool_report.*` 仅 `--suite full` 写入（存档证据不被覆盖）。full 保留 PRD 13.2 原阈值。
+- 验证：离线 mock（`temp-files/test_smoke_eval.py`，不依赖服务）通过——冒烟 8 核心 / 8 工具全 PASS、模拟缺 `answer_source`（RW-003）时冒烟 FAIL、full 25 题走原阈值并写 `report.*`/`tool_report.*`。真实冒烟执行待 S5 服务重启后。
+- 同步文档：`README.md` §6/§9、`docs/development-progress.md` §5/§7/§8/§10、`eval/archive/README.md`（仅命令说明，题库文件未动，哈希不变）。
+
+## 2. RW-002 v2 收口 — ✅ VERIFIED / CLOSED（只读核对 + 定向补重导 3 份）
+
+- VM `192.168.10.50` 可达（27017/19530/9000）。只读核对脚本 `temp-files/verify_rw002.py` → `temp-files/verify_rw002_result.json`。
+- 首轮核对：12 份重导文档 6 键一致；但 3 份季报（纯债 / 增强回报 / 安心回报 `2026年第3季度报告.pdf`）库内 `title` 仍是修复前旧值（缺「2026年第3季度报告」后缀），其余 5 键一致 → 属受影响文档，定向补重导这 3 份（09:32–09:35，临时 import_server 8001，`temp-files/reimport_rw002_title3.py`，走 `/api/documents/{doc_id}/reimport`，**3/3 completed**，chunks 26/39/42 不变，结果 `temp-files/reimport_rw002_title3_result.json`）；未触碰其余 16 份、2 份留测资料概要、users 与会话数据；完成后 8001 已停止（8001/8002 保持停止）。
+- 复核（11/11 通过）：manifest 21 = 19 入库 + 2 留测（留测不在库）；Mongo `finance_rag` documents 19（19/19 completed）、chunks 1252、users 2，无 manifest 外文档（无额外用户上传内容）；Milvus `fin_chunks_v1` live `count(*)`=1252，chunk_id 集合与 Mongo 完全一致（0 差异）、per-doc 一致（`stats.row_count=1294` 为重导 delete+reinsert 同主键的墓碑，未 compact，只读未处理）；MinIO `finrag-kb` originals 19、markdown 352（19 normalized.md + 333 images），doc_id 一一对应；元数据 6 键 19/19 与 manifest v2 一致。
+- 结论：RW-002 v2 **VERIFIED / CLOSED**；已同步 `docs/development-progress.md`（§1/§3/§4/§5/§6/§7/§9）与 `docs/rework/import-processor.md`。
+- 已知但未处理（只读核对不写库）：Milvus `stats.row_count`=1294 vs live 1252（删除墓碑）；后续如清理可在维护窗口执行 Milvus compaction，不影响当前检索（live 计数与 chunk_id 集合已与 Mongo 完全一致）。
