@@ -86,7 +86,7 @@
 ```powershell
 # 使用主仓库已安装 venv 的 python（不复制 .env，不输出密钥）；在 worker-l worktree 下
 $env:PYTHONPATH='.'
-& 'D:/2_study/ai全能开发/step4/finance-rag-cs/.venv/Scripts/python.exe' -c @"
+& '<repo>/.venv/Scripts/python.exe' -c @"
 from processor.query_processor import dialogue
 q='易方达纯债债券A和易方达增强回报债券A的管理费与风险等级有什么区别？'
 r=dialogue.resolve_products(q)
@@ -126,7 +126,7 @@ pending_kind=ambiguous_product queried_funds=[]
 本轮还只读运行了相关离线测试（未改测试，`-p no:cacheprovider`）：
 
 ```powershell
-PYTHONPATH=. "D:/2_study/ai全能开发/step4/finance-rag-cs/.venv/Scripts/python.exe" `
+PYTHONPATH=. "<repo>/.venv/Scripts/python.exe" `
   -m pytest -p no:cacheprovider -q `
   tests/processor/query_processor/test_dialogue_v2.py `
   tests/processor/query_processor/test_rw005_recall.py `

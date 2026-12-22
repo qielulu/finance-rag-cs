@@ -1,7 +1,7 @@
 # 04 · Worker C 任务书：导入服务端（`web/import_server`）
 
 > 项目：`finance-rag-cs`（金融产品智能客服 RAG 系统）　｜　角色：**Worker C · 导入服务端开发智能体**
-> 文档版本：**v1.2**（2026-12-21）　｜　工作目录：`D:/2_study/ai全能开发/step4/finance-rag-cs`（你的工作树目录由 Orca 创建）
+> 文档版本：**v1.2**（2026-12-21）　｜　工作目录：`<repo>`（你的工作树目录由 Orca 创建）
 > 你只拥有 `web/import_server/**`、`tests/web/import_server/**`、`docs/reports/import-server.md`、`docs/change-requests/import-server.md`。**不改其他任何路径**，不直接改 `contracts/`、`config/`、`utils/`、`web/common/`、`pyproject.toml`、`.env`、`data/seed`、`docs/prds`。
 
 ---
@@ -12,7 +12,7 @@
 2. 仓库 `main` 上的 `contracts/data-model.md`、`contracts/api.md`、`contracts/ui-spec.md`；共享层 `config/settings.py`、`utils/minio_utils.py`、`utils/mongo_utils.py`、`web/common/auth.py`、`web/common/static/*`、`.env.example`。
 3. `docs/prds/00-master-prd.md` 第 3–7 章。
 4. `docs/reports/supervisor.md` Phase 0 记录（共享层已提交 `main`、seed 用户可执行）。
-5. 旧工程 `D:/2_study/ai全能开发/step4/ragproject/web/api/import_service.py` 可只读参考（仅看风格，新项目接口契约以本 PRD 为准）。
+5. 旧工程 `<old-project>/web/api/import_service.py` 可只读参考（仅看风格，新项目接口契约以本 PRD 为准）。
 
 ---
 
@@ -310,7 +310,7 @@ Query `page`（默认 1）、`page_size`（默认 20，1–100）；文档不存
   - API：文档列表分页/搜索/状态筛选；详情 `md_preview`/`latest_task_id`；chunks 分页；reimport；delete 调用适配层并删记录；tasks 序列化与 `trace_url` 拼装。
 - 集成测试（`-m integration`，按条件 skip）：
   - `WORKFLOW_MODE=mock` 启动真实服务走登录→上传 txt→轮询 completed→列表/详情/重导/删除/退出。
-  - `WORKFLOW_MODE=real`（需 Worker A 合并 + MinerU token + 本机 BGE + 本机 VM `192.168.10.50` 依赖）走真实 PDF 上传→completed→详情 MD 预览与 chunks→重导不翻倍→删除后检查 MinIO/Mongo/Milvus 清理；若 A 尚未就绪 skip 并说明。
+  - `WORKFLOW_MODE=real`（需 Worker A 合并 + MinerU token + 本机 BGE + 本机 VM `<infra-host>` 依赖）走真实 PDF 上传→completed→详情 MD 预览与 chunks→重导不翻倍→删除后检查 MinIO/Mongo/Milvus 清理；若 A 尚未就绪 skip 并说明。
 
 ---
 

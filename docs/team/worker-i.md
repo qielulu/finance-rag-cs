@@ -10,9 +10,9 @@
 指标/bad cases、所有权 diff 与遗留。不要自行重启或重启失败服务。
 
 开工先 `git branch --show-current`，确认在
-`C:/Users/20165/orca/workspaces/finance-rag-cs/worker-i-eval-run` 的
+`<orca-workspace>/worker-i-eval-run` 的
 `feat/eval-baseline`。若根无 `.env`，按既有约定从
-`D:/2_study/ai全能开发/step4/finance-rag-cs/.env` 只读复制；不提交/不打印。若 RAGAS 所需的
+`<repo>/.env` 只读复制；不提交/不打印。若 RAGAS 所需的
 `QWEN_API_KEY`/`RAGAS_API_KEY` 不在进程环境且无法由 settings 安全解析，停止并 `ask`，
 不要把密钥写进脚本、报告或命令行输出。
 

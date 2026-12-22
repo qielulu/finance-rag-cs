@@ -1,7 +1,7 @@
 # 02 · Worker A 任务书：导入工作流（`processor/import_processor`）
 
 > 项目：`finance-rag-cs`（金融产品智能客服 RAG 系统）　｜　角色：**Worker A · 导入工作流开发智能体**
-> 文档版本：**v1.2**（2026-12-21）　｜　工作目录：`D:/2_study/ai全能开发/step4/finance-rag-cs`（你的工作树目录由 Orca 创建）
+> 文档版本：**v1.2**（2026-12-21）　｜　工作目录：`<repo>`（你的工作树目录由 Orca 创建）
 > 你只拥有 `processor/import_processor/**`、`tests/processor/import_processor/**`、`docs/reports/import-processor.md`、`docs/change-requests/import-processor.md`。**不改其他任何路径**，不直接改 `contracts/`、`config/`、`utils/`、`pyproject.toml`、`.env`、`data/seed`、`docs/prds`。
 
 ---
@@ -13,7 +13,7 @@
 3. 共享层源码：`config/settings.py`、`utils/minio_utils.py`、`utils/mongo_utils.py`、`utils/milvus_utils.py`、`utils/embedding_utils.py`、`utils/llm_utils.py`、`utils/logger.py`、`.env.example`。
 4. `docs/prds/00-master-prd.md` 第 4–6 章。
 5. `docs/reports/supervisor.md` 的 Phase 0 记录（确认 BGE-M3 本机 smoke 通过、MinerU token 可用、依赖已 `uv sync`）。
-6. 旧工程 `D:/2_study/ai全能开发/step4/ragproject` 可只读参考（`processor/import_processor/nodes/b_node_pdf_to_md.py` 的 MinerU 调用、`utils/embedding_utils.py`），**不要修改旧工程**。
+6. 旧工程 `<old-project>` 可只读参考（`processor/import_processor/nodes/b_node_pdf_to_md.py` 的 MinerU 调用、`utils/embedding_utils.py`），**不要修改旧工程**。
 
 ---
 
@@ -307,7 +307,7 @@ def ensure_collection() -> None: ...
   - `d_chunk`：标题栈 `section_path`；超长切分含 overlap 且每块 ≤ `CHUNK_MAX_SIZE`；pipe 表格与 HTML 表格保护/按行拆且不丢行；过短合并；chunk_index 连续；无标题 `section_path="正文"`。
   - `e_embed`：mock `embed_documents` 测分批与进度 55→85；返回维度不符/异常 → `EMBEDDING_FAILED`。
   - `f_index` / `service`：mock Milvus/Mongo/MinIO 客户端，验证覆盖更新调用顺序（删旧→写 Mongo→写 Milvus）、失败清理、`delete_document` 幂等、`ImportResult` 字段完整、最外层异常转 `INTERNAL_ERROR`。
-- 集成测试（`-m integration`，需真实 `.env` + MinerU token + 本机 GPU + 本机 VM Milvus `192.168.10.50`；按需运行并把结果写进报告）：
+- 集成测试（`-m integration`，需真实 `.env` + MinerU token + 本机 GPU + 本机 VM Milvus `<infra-host>`；按需运行并把结果写进报告）：
   - 用 `data/seed/` 中 1 份小 PDF 走完整 `run_import`（真实 MinerU + 真实 BGE-M3）：验证 normalized.md、chunks、Milvus 可按 doc_id 查出、图片对象存在（若有）；记录 MinerU 耗时、BGE 耗时、chunk 数；结束 `delete_document` 清理。
   - 1 份真实 `.doc`（可由 seed 或你从 docx 经已有工具生成/下载公开 .doc）验证 MinerU 能解析（若失败，记录 MinerU 返回并确认 `MINERU_UNSUPPORTED_FORMAT` 映射正确）。
   - 1 份 `.md`/`.txt` 不调用 MinerU 直接入库。

@@ -14,9 +14,9 @@ P0 评估器修复；你只做只读根因分析与初步定位，**不改任何
 - 猜测必须标明未验证，不得伪报已完成验证。
 
 开工先 `git branch --show-current` 与 `git status --short --branch`，确认在 worktree
-`C:/Users/20165/orca/workspaces/finance-rag-cs/worker-l-q13-diagnosis` 的分支
+`<orca-workspace>/worker-l-q13-diagnosis` 的分支
 `feat/q13-diagnosis`。若根无 `.env`，从
-`D:/2_study/ai全能开发/step4/finance-rag-cs/.env` 只读复制；不提交、不打印、不把密钥写入报告或
+`<repo>/.env` 只读复制；不提交、不打印、不把密钥写入报告或
 脚本输出。
 
 只读边界：

@@ -10,7 +10,7 @@
 `.env`，只读执行：
 
 ```powershell
-Copy-Item -LiteralPath "D:/2_study/ai全能开发/step4/finance-rag-cs/.env" -Destination ".env"
+Copy-Item -LiteralPath "<repo>/.env" -Destination ".env"
 ```
 
 `.env` 被忽略，不提交/不打印/不复制到报告。

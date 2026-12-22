@@ -79,7 +79,7 @@
 ## RW-002（v2）重导记录（Supervisor，2026-12-22）
 
 - 08:33–08:47 Supervisor 用 `temp-files/reimport_rw002.py` 对 12 份受影响文档执行重导：**12/12 completed**（日志 `temp-files/reimport_rw002.log`，结果 `temp-files/reimport_rw002_result.json`；最后一份 08:47:02 完成）。
-- **状态：重导完成，待收口** —— 待 VM `192.168.10.50` 可达后核对 Mongo `documents` / `chunks`、Milvus `fin_chunks_v1` 总数一致性与 6 键元数据对照 `data/seed/manifest.json`；通过后在 `docs/reports/supervisor.md` 写 `VERIFIED`，本单关闭。重导不改变"2 份资料概要留作导入页手工测试、不入库"的口径。
+- **状态：重导完成，待收口** —— 待 VM `<infra-host>` 可达后核对 Mongo `documents` / `chunks`、Milvus `fin_chunks_v1` 总数一致性与 6 键元数据对照 `data/seed/manifest.json`；通过后在 `docs/reports/supervisor.md` 写 `VERIFIED`，本单关闭。重导不改变"2 份资料概要留作导入页手工测试、不入库"的口径。
 
 ## RW-002（v2）收口核对（Supervisor，2026-12-22 09:37–09:40）— ✅ VERIFIED / CLOSED
 

@@ -16,8 +16,8 @@ CSV 与摘要。**本任务不改任何业务代码、契约、数据或服务�
   CR/遗留。不要伪报未完成或把缺项写成通过。
 
 开工先 `git branch --show-current` 与 `git status --short --branch`，确认在 worktree
-`C:/Users/20165/orca/workspaces/finance-rag-cs/worker-k-eval-p0` 的分支 `feat/rag-exam20-p0`。
-若根无 `.env`，从 `D:/2_study/ai全能开发/step4/finance-rag-cs/.env` 只读复制；不提交、不打印、
+`<orca-workspace>/worker-k-eval-p0` 的分支 `feat/rag-exam20-p0`。
+若根无 `.env`，从 `<repo>/.env` 只读复制；不提交、不打印、
 不写入脚本/报告/命令行输出。所有真实模型调用通过 `config.settings` 安全读取凭据，不打印异常正文
 中的密钥/URL/请求头。
 

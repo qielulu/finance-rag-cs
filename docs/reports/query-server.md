@@ -171,7 +171,7 @@ data: {"assistant_message":{"id":"…","role":"assistant","content":"…[1]\n\n>
 
 ```text
 REAL_TRACE_ID=2ecb0bb47669c709bfdbe7a15031b4f0
-REAL_TRACE_URL=http://192.168.10.50:3000/project/cmxx5cdp90006qk07jj79v05f/traces/2ecb0bb47669c709bfdbe7a15031b4f0
+REAL_TRACE_URL=http://<infra-host>:3000/project/<project-id>/traces/2ecb0bb47669c709bfdbe7a15031b4f0
 ```
 
 该用例真实调用管理员检索问答并断言：`trace_id` 非空、`trace_url` 非空且包含同一 `trace_id`；同一消息对 user 响应仍为 `trace_url=null`。确定性单测还覆盖模板为空、`trace_id` 为空、user 角色和 admin 角色替换等分支。此前“Worker B 缺失时同步 503 不落消息、SSE 落错误助手消息”的故障注入能力仍由离线测试保留，但不再是当前环境阻塞。

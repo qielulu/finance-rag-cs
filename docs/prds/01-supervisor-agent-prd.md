@@ -1,7 +1,7 @@
 # 01 · Supervisor 智能体任务书（PRD）
 
 > 项目：`finance-rag-cs`（金融产品智能客服 RAG 系统）　｜　角色：**Supervisor / 技术负责人 / 发布验收人**
-> 文档版本：**v1.2**（2026-12-21）　｜　工作目录：`D:/2_study/ai全能开发/step4/finance-rag-cs`
+> 文档版本：**v1.2**（2026-12-21）　｜　工作目录：`<repo>`
 > 你工作在 **`main` 分支**（Orca 主检出海）。你**不写四个业务子树里的业务逻辑**；你负责：Phase 0 预检、共享层（配置/工具/公共鉴权/契约/脚本/评测）、评审合并 4 个 worker 的分支、集成验收与交付。
 
 ---
@@ -12,7 +12,7 @@
 2. `docs/prds/00-master-prd.md` 第 1–15 章及附录 A/B/C（项目事实源）。
 3. `docs/prds/02~05` 四份 worker PRD 的「所有权 / 验收清单」（了解你将验收什么）。
 4. 仓库现状：`data/seed/` 应已由主对话放好语料 + `manifest.json`；`docs/prds/` 已有 7 个文件；四个业务子树尚不存在（worker 会创建）。
-5. 用户已有旧工程 `D:/2_study/ai全能开发/step4/ragproject`（可只读参考其 `utils/embedding_utils.py`、`utils/milvus_utils.py`、`utils/reranker_http_utils.py`、`config/mineru_config.py`、`processor/import_processor/nodes/b_node_pdf_to_md.py` 的可用写法；**不要修改旧工程**）。
+5. 用户已有旧工程 `<old-project>`（可只读参考其 `utils/embedding_utils.py`、`utils/milvus_utils.py`、`utils/reranker_http_utils.py`、`config/mineru_config.py`、`processor/import_processor/nodes/b_node_pdf_to_md.py` 的可用写法；**不要修改旧工程**）。
 
 **工作原则**：先共享层与契约（main 提交）→ 预检通过 → 通知 4 个 worker 从 main 切工作树开工 → 并行期只做评审/契约/返工治理 → 合并进 main 集成验收 → 评测与收尾。**Git 是唯一协作真相**：所有变更走提交/分支/PR，不靠口头或共享状态文件。
 
@@ -52,7 +52,7 @@
    - 注意：`pymilvus[model]`/`FlagEmbedding` 会带 `torch`；Windows 上若默认安装到 CPU 版 torch，`BGE_DEVICE=cuda:0` 会失败。先 `uv sync`，再运行 BGE smoke test（见 2.4）；若 `torch.cuda.is_available()` 为 False，参照旧工程 `.venv` 的 CUDA 安装方式安装 CUDA 版 torch（例如从 PyTorch 官方 CUDA 索引安装匹配版本，或直接复用旧工程已验证的版本组合），并把结果写入报告。
    - 在 `[tool.pytest.ini_options]` 配置 `testpaths=["tests"]`、`markers=["integration: needs real infrastructure"]`。
    - `uv sync` 成功后提交 `uv.lock`。
-7. 写 `README.md` 初版：项目简介、架构文字图、目录说明、前置条件（本机 VM `192.168.10.50` 上 Milvus/MinIO/Mongo/Langfuse 四件套、本机 GPU、MinerU token、Langfuse key）、`.env` 配置表、`uv sync`、初始化用户、启动命令（从仓库根：`uvicorn web.import_server.main:app --host 127.0.0.1 --port 8001`、`uvicorn web.query_server.main:app --host 127.0.0.1 --port 8002`）、演示账号、演示步骤、常见问题、Orca 工作树说明。
+7. 写 `README.md` 初版：项目简介、架构文字图、目录说明、前置条件（本机 VM `<infra-host>` 上 Milvus/MinIO/Mongo/Langfuse 四件套、本机 GPU、MinerU token、Langfuse key）、`.env` 配置表、`uv sync`、初始化用户、启动命令（从仓库根：`uvicorn web.import_server.main:app --host 127.0.0.1 --port 8001`、`uvicorn web.query_server.main:app --host 127.0.0.1 --port 8002`）、演示账号、演示步骤、常见问题、Orca 工作树说明。
 
 ### 2.2 共享代码（`config/`、`utils/`、`web/common/`，Phase 0 必须写完并自测）
 
@@ -150,7 +150,7 @@ def build_auth_router() -> APIRouter # POST /api/auth/login, POST /api/auth/logo
 | `contracts/data-model.md` | Mongo 6 集合字段/类型/默认值/索引；Milvus schema（`fin_chunks_v1`，`chunk_id` 主键、`doc_id`、`product_name`、`product_type`、`risk_level`、`dense_vector` 1024 COSINE、`sparse_vector` IP、索引）；MinIO 单桶 `finrag-kb` 的 key 规范（originals/markdown/images）；全部枚举（product_type / risk_level / source_type / 阶段 / intent / refusal_type / feedback）；UTC 时间与 ISO 8601 `Z` 输出约定；所有索引归属（import_server 建 users/documents/import_tasks；import_processor 建 chunks；query_server 建 conversations/messages）。 |
 | `contracts/api.md` | `processor.import_processor.service` 与 `processor.query_processor.service` 的函数签名/返回结构/错误码/进度映射/失败语义/分块参数/元数据默认/降级约定/默认话术全文；HTTP 全部页面与 API（路径、方法、请求体、状态码、响应 JSON 字段、401/403/404/409/503 行为）；SSE 事件 `meta/delta/done/error` 结构与 data 字段；Message JSON；`trace_url` 仅 admin；`web/common/auth.py` 对外接口说明；LLM/MinerU/BGE 调用约定摘要（细节可引用 `.env.example` 与 `config/settings.py`）。 |
 | `contracts/ui-spec.md` | 设计 tokens（主色 `#1D4ED8`、海军蓝顶栏、背景 `#F5F7FB`、白卡片、圆角 12px、状态色：进行中蓝/完成绿/失败红/排队灰）、字体、登录页/导入页/检索页逐区块与交互（轮询 1s、上传三入口、步骤条 6 步、详情弹窗、会话侧栏、筛选器、流式解析与 `done` 覆盖正文、引用芯片与来源卡片、admin 专属链路入口、示例问题 4 条——根据 `data/seed/manifest.json` 定稿）、响应式底线。 |
-| `contracts/CHANGELOG.md` | `v1.1 (2026-12-21) 基于 v1.0 修订：MinerU 解析、本地 BGE-M3、单工程 uv 架构与共享层、Git/Orca 工作树协作、env/接口/错误码更新`；`v1.2 (2026-12-21) 部署改回本机 VM 192.168.10.50（阿里云 ECS 不参与）、env 对齐现有 ragproject（MinerU/OPENAI/BGE/MILVUS_URL/MONGO_URL/MINIO_*）、新增风险等级推断规则、补充 Orca 逐步操作与 seed 语料说明`；后续每次 CR 批准追加版本、变更点、影响模块。 |
+| `contracts/CHANGELOG.md` | `v1.1 (2026-12-21) 基于 v1.0 修订：MinerU 解析、本地 BGE-M3、单工程 uv 架构与共享层、Git/Orca 工作树协作、env/接口/错误码更新`；`v1.2 (2026-12-21) 部署改回本机 VM <infra-host>（阿里云 ECS 不参与）、env 对齐现有 ragproject（MinerU/OPENAI/BGE/MILVUS_URL/MONGO_URL/MINIO_*）、新增风险等级推断规则、补充 Orca 逐步操作与 seed 语料说明`；后续每次 CR 批准追加版本、变更点、影响模块。 |
 
 写完后与总 PRD 逐条核对字段名/端点/枚举/错误码一致，然后纳入首个提交。
 
@@ -160,15 +160,15 @@ def build_auth_router() -> APIRouter # POST /api/auth/login, POST /api/auth/logo
 |---|---|
 | `.env` 存在且必填键非空 | 缺键列出键名并标 blocked，请用户补齐；`.env` 已由主对话生成，不要覆盖 |
 | Git | 当前分支 `main`；已有主对话初始提交；工作区可提交；`.gitignore` 忽略 `.env`（`git check-ignore .env` 通过） |
-| MongoDB（本机 VM `192.168.10.50:27017`） | `ping` 成功；可读写临时集合 `finance_rag.__preflight` 并清理；若旧项目/新库命名空间混用，确认新库 `finance_rag` 不存在或为空 |
-| MinIO（本机 VM `192.168.10.50:9000`） | 连接成功；可创建/访问单桶 `finrag-kb`（不存在则 `ensure_bucket()`）；确认 `MINIO_ACCESS_KEY/SECRET_KEY` 有效 |
-| Milvus（本机 VM `192.168.10.50:19530`） | 连接成功；建临时集合验证 `VARCHAR` 主键 + `FLOAT_VECTOR` + `SPARSE_FLOAT_VECTOR` 的 insert / hybrid_search / delete 可用；失败则明确报出（版本/鉴权/网络）；确认不碰旧集合 `kb_chunks` |
+| MongoDB（本机 VM `<infra-host>:27017`） | `ping` 成功；可读写临时集合 `finance_rag.__preflight` 并清理；若旧项目/新库命名空间混用，确认新库 `finance_rag` 不存在或为空 |
+| MinIO（本机 VM `<infra-host>:9000`） | 连接成功；可创建/访问单桶 `finrag-kb`（不存在则 `ensure_bucket()`）；确认 `MINIO_ACCESS_KEY/SECRET_KEY` 有效 |
+| Milvus（本机 VM `<infra-host>:19530`） | 连接成功；建临时集合验证 `VARCHAR` 主键 + `FLOAT_VECTOR` + `SPARSE_FLOAT_VECTOR` 的 insert / hybrid_search / delete 可用；失败则明确报出（版本/鉴权/网络）；确认不碰旧集合 `kb_chunks` |
 | DashScope LLM | `utils.llm_utils.chat` 调 `LLM_MODEL_ANSWER` 与 `LLM_MODEL_LIGHT` 各 5 token 内成功（若 `${QWEN_API_KEY}` 未展开，提示用户直接填 key） |
 | DashScope Rerank | `utils.rerank_utils.rerank("测试", ["文本A", "文本B"])` 返回含 index/relevance_score 的列表 |
 | 本地 BGE-M3 | `BGE_M3_PATH` 存在；`embed_documents(["测试文本"])` 成功：dense 长度 1024、数值有限、sparse 为非空 `dict[int,float]`（如为 `{0: 1e-6}` 说明模型输出空需检查加载）；记录耗时与 `torch.cuda.is_available()`、设备名、显存；**这是替代旧版「VM 部署 BGE 服务」的关键检查** |
 | MinerU API | `MINERU_API_TOKEN` 非空；`MINERU_BASE_URL` 可访问（可对 `file-urls/batch` 做一次最小请求测试鉴权，或留到 Worker A 用真实 seed 文件验证并在此记录计划）；不把 token 写进日志 |
 | Langfuse | `LANGFUSE_HOST` 可达；用 SDK 发一条最小 trace，`LANGFUSE_TRACE_URL_TEMPLATE` 替换 `{trace_id}` 后是合理 URL 且与你的 Langfuse 项目匹配（记录 trace_id；不打印 keys）；**若 `.env` 中仍是 `replace-me`/`replace-project-id` 占位符：标 blocked 提醒用户补 key（不阻塞开发，但验收 C7 需要它）** |
-| 本机 VM 部署 | 确认四件套全部在 `192.168.10.50` 上运行；阿里云 ECS 不参与；检查与旧项目数据隔离（新库/新集合/新桶） |
+| 本机 VM 部署 | 确认四件套全部在 `<infra-host>` 上运行；阿里云 ECS 不参与；检查与旧项目数据隔离（新库/新集合/新桶） |
 | 路径 | 检查 `BGE_M3_PATH` 等路径存在；`BGE_RERANKER_LARGE` 缺失是预期（不用）；`mineru` CLI 不要求；`data/seed/manifest.json` 存在且 23 个文件齐全 |
 
 **阻塞处理**：缺 `.env` / Mongo/MinIO/Milvus/百炼不可用 / BGE 加载失败 → 写清缺什么与用户要做什么，停止发开工信号；Langfuse 不可用只记录。
@@ -253,7 +253,7 @@ def build_auth_router() -> APIRouter # POST /api/auth/login, POST /api/auth/logo
 
 ## 5. Phase 3：收尾与交付
 
-1. 更新 `README.md`：最终目录结构、前置条件（本机 VM `192.168.10.50` 的 Milvus/MinIO/Mongo/Langfuse、本机 GPU、MinerU token、Langfuse key）、`.env` 键说明、`uv sync`/seed/启动/停止命令、Orca 工作树使用说明、演示脚本（管理员导入 → 普通用户问答 → 拒答 → 多轮 → 筛选 → 管理员看链路）、常见问题排查（BGE CUDA/中文路径、MinerU 超时/额度、Langfuse key/模板、Cookie 主机名、VM 连接与数据隔离）。
+1. 更新 `README.md`：最终目录结构、前置条件（本机 VM `<infra-host>` 的 Milvus/MinIO/Mongo/Langfuse、本机 GPU、MinerU token、Langfuse key）、`.env` 键说明、`uv sync`/seed/启动/停止命令、Orca 工作树使用说明、演示脚本（管理员导入 → 普通用户问答 → 拒答 → 多轮 → 筛选 → 管理员看链路）、常见问题排查（BGE CUDA/中文路径、MinerU 超时/额度、Langfuse key/模板、Cookie 主机名、VM 连接与数据隔离）。
 2. 写 `docs/reports/supervisor.md`：预检结果（BGE smoke、MinerU 验证、VM 四件套连通性）、契约版本与 CR 批复摘要、合并记录、集成验收 A1–D5 逐项证据、`eval/report.md` 指标摘要、未解决问题与风险、给用户的演示步骤。
 3. 更新文档/提交并推送 `main`；向用户汇报：交付物清单、验收结论、仍需用户处理的事项（如 Langfuse key、密钥轮换）。
 

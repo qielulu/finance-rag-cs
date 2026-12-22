@@ -249,7 +249,7 @@ td.code,th.code{font-family:var(--mono);font-size:12.5px}
           <li><b>本机 BGE-M3</b>：复用现有 <code>BGE_M3_PATH</code> + RTX 5060（cuda:0, fp16），由 <code>utils/embedding_utils.py</code> 进程内加载；不再在 VM 部署 BGE 服务。</li>
           <li><b>单工程 uv 架构</b>：一个 <code>pyproject.toml</code> + <code>uv.lock</code>；<code>config/</code>、<code>utils/</code>、<code>web/common/</code> 共享层；<code>processor/</code> 两个工作流 + <code>web/</code> 两个服务端；去掉四套重复配置/requirements/鉴权代码。</li>
           <li><b>Git + Orca 工作树</b>：<code>main</code> 集成；4 个 worker 各占独立 worktree 分支，只改自己所有权路径并 commit，supervisor 评审合并；不再用共享 STATUS 文件。</li>
-          <li><b>部署定稿（本机 VM）</b>：阿里云 ECS 2C2G 不升配、不参与；Milvus + MinIO + MongoDB + Langfuse 全部用本机 VM <code>192.168.10.50</code> 上已部署的四件套；新库 <code>finance_rag</code> / 新集合 <code>fin_chunks_v1</code> / 新桶 <code>finrag-kb</code> 隔离旧项目；FastAPI + BGE-M3 仍在本机。</li>
+          <li><b>部署定稿（本机 VM）</b>：阿里云 ECS 2C2G 不升配、不参与；Milvus + MinIO + MongoDB + Langfuse 全部用本机 VM <code><infra-host></code> 上已部署的四件套；新库 <code>finance_rag</code> / 新集合 <code>fin_chunks_v1</code> / 新桶 <code>finrag-kb</code> 隔离旧项目；FastAPI + BGE-M3 仍在本机。</li>
         </ul>
       </div>
       <div class="card">
@@ -295,8 +295,8 @@ td.code,th.code{font-family:var(--mono);font-size:12.5px}
           <tr><td class="code">D06–D07</td><td>工程结构 · 所有权</td><td>单工程 uv：<code>pyproject.toml</code>/<code>uv.lock</code>/<code>config</code>/<code>utils</code>/<code>processor</code>/<code>web</code>/<code>tests</code>/<code>scripts</code>/<code>eval</code>/<code>contracts</code>/<code>docs</code>；A/B/C/D 各占一个子树，<code>config</code>/<code>utils</code>/<code>web/common</code>/<code>contracts</code> 由 supervisor 在 main 维护</td></tr>
           <tr><td class="code">D08</td><td>解析</td><td><b>MinerU API v4</b>：PDF/DOC/DOCX（支持 <code>.doc</code>）→ <code>full.md</code> + <code>images/</code>；MD/TXT 直读；图片存 MinIO <code>markdown/{doc_id}/images/</code>；无 LibreOffice、无本地 OCR</td></tr>
           <tr><td class="code">D09–D10</td><td>模型</td><td>本地 BGE-M3（<code>BGE_M3_PATH</code>，cuda:0 fp16）经 <code>utils.embedding_utils</code>；LLM <code>OPENAI_API_KEY</code>+<code>OPENAI_API_BASE</code>，<code>qwen3.8-flash</code>；重排 <code>dashscope.TextReRank</code> <code>qwen3.7-text-rerank</code> + <code>TEXT_RERANK_INSTRUCT</code>，Top 5</td></tr>
-          <tr><td class="code">D11–D12</td><td>数据三件套</td><td><b>本机 VM 192.168.10.50</b>：Milvus（<code>MILVUS_URL</code>，新集合 <code>fin_chunks_v1</code>，<code>dense_vector</code> COSINE + <code>sparse_vector</code> IP，RRF k=60）；Mongo（<code>MONGO_URL</code> / 新库 <code>finance_rag</code>）；MinIO（<code>MINIO_ENDPOINT</code>，新单桶 <code>finrag-kb</code>，前缀 <code>originals/</code>、<code>markdown/</code>）；旧项目 <code>kb001</code> / <code>kb_chunks</code> / <code>knowledge-base</code> 不动</td></tr>
-          <tr><td class="code">D13–D14</td><td>部署决定</td><td>FastAPI + BGE-M3 本机；<b>Milvus + MinIO + MongoDB + Langfuse 全部在本机 VM 192.168.10.50</b>；阿里云 ECS（2C2G）不参与、不升级；公网只用 MinerU API 与百炼 DashScope</td></tr>
+          <tr><td class="code">D11–D12</td><td>数据三件套</td><td><b>本机 VM <infra-host></b>：Milvus（<code>MILVUS_URL</code>，新集合 <code>fin_chunks_v1</code>，<code>dense_vector</code> COSINE + <code>sparse_vector</code> IP，RRF k=60）；Mongo（<code>MONGO_URL</code> / 新库 <code>finance_rag</code>）；MinIO（<code>MINIO_ENDPOINT</code>，新单桶 <code>finrag-kb</code>，前缀 <code>originals/</code>、<code>markdown/</code>）；旧项目 <code>kb001</code> / <code>kb_chunks</code> / <code>knowledge-base</code> 不动</td></tr>
+          <tr><td class="code">D13–D14</td><td>部署决定</td><td>FastAPI + BGE-M3 本机；<b>Milvus + MinIO + MongoDB + Langfuse 全部在本机 VM <infra-host></b>；阿里云 ECS（2C2G）不参与、不升级；公网只用 MinerU API 与百炼 DashScope</td></tr>
           <tr><td class="code">D15–D18</td><td>语料 · 导入</td><td>主对话准备 20–25 份公开公告；支持 PDF/DOCX/DOC/MD/TXT + 粘贴文本；点选/拖拽/Ctrl+V；统一转 MD；同文件名覆盖；BackgroundTasks + 1s 轮询</td></tr>
           <tr><td class="code">D19–D22</td><td>检索 · 合规</td><td>关键词预检 + 意图 → 改写 → dense+sparse 混合检索 + 元数据过滤（页面两下拉 + 自动产品名）→ RRF → rerank → 无依据判定 → 流式生成 → 引用重编号 + 免责声明；三类硬拦截 + 越界拒答</td></tr>
           <tr><td class="code">D23–D25</td><td>服务端 · 登录 · 会话</td><td>共享 <code>web/common/auth.py</code> 与登录页；两服务共享 JWT Cookie <code>finrag_token</code>；admin 互跳，user 仅检索页；预置 admin/user（bcrypt）；会话存 Mongo 仅本人，最近 6 轮</td></tr>
@@ -310,7 +310,7 @@ td.code,th.code{font-family:var(--mono);font-size:12.5px}
   <!-- 3 ARCHITECTURE -->
   <section id="architecture">
     <h2 class="sec-title"><span class="no">03</span>系统架构（v1.2）</h2>
-    <p class="sec-desc">本机跑 FastAPI + 两个工作流 + BGE-M3；本机 VM <code>192.168.10.50</code> 承担 Milvus / MinIO / MongoDB / Langfuse 四件套；MinerU 与百炼走公网；阿里云 ECS 不参与。</p>
+    <p class="sec-desc">本机跑 FastAPI + 两个工作流 + BGE-M3；本机 VM <code><infra-host></code> 承担 Milvus / MinIO / MongoDB / Langfuse 四件套；MinerU 与百炼走公网；阿里云 ECS 不参与。</p>
     <div class="arch">
       <div class="layer">
         <div class="layer-title">浏览器（本机）<span>统一用 localhost 访问，Cookie 跨端口共享</span></div>
@@ -336,12 +336,12 @@ td.code,th.code{font-family:var(--mono);font-size:12.5px}
         </div>
         <div class="boxes c2" style="margin-top:10px">
           <div class="box green"><b>utils.embedding_utils · 本地 BGE-M3</b><small>BGEM3EmbeddingFunction 懒加载，dense 1024 + sparse（dict[int,float]），cuda:0 / fp16</small></div>
-          <div class="box purple"><b>本机 VM 192.168.10.50 · 四件套全部沿用</b><small>Milvus :19530 · MinIO :9000 · MongoDB :27017 · Langfuse :3000；新库 finance_rag / 新集合 fin_chunks_v1 / 新桶 finrag-kb 隔离旧项目</small></div>
+          <div class="box purple"><b>本机 VM <infra-host> · 四件套全部沿用</b><small>Milvus :19530 · MinIO :9000 · MongoDB :27017 · Langfuse :3000；新库 finance_rag / 新集合 fin_chunks_v1 / 新桶 finrag-kb 隔离旧项目</small></div>
         </div>
       </div>
-      <div class="arrow"><span class="ln"></span><span>Mongo · MinIO · Milvus · Langfuse（本机 VM 192.168.10.50） / MinerU API · DashScope（公网）</span><span class="ln"></span></div>
+      <div class="arrow"><span class="ln"></span><span>Mongo · MinIO · Milvus · Langfuse（本机 VM <infra-host>） / MinerU API · DashScope（公网）</span><span class="ln"></span></div>
       <div class="layer">
-        <div class="layer-title">本机 VM 192.168.10.50（不升级阿里云；四件套全部沿用）<span>地址与凭据全部写 .env；Langfuse 见上方</span></div>
+        <div class="layer-title">本机 VM <infra-host>（不升级阿里云；四件套全部沿用）<span>地址与凭据全部写 .env；Langfuse 见上方</span></div>
         <div class="boxes c3">
           <div class="box green"><b>MongoDB :27017</b><small>finance_rag：users / documents / import_tasks / chunks / conversations / messages</small></div>
           <div class="box green"><b>MinIO :9000</b><small>单桶 finrag-kb：originals/{doc_id}/… · markdown/{doc_id}/normalized.md + images/</small></div>
@@ -474,7 +474,7 @@ td.code,th.code{font-family:var(--mono);font-size:12.5px}
           </ol>
         </div>
         <div>
-          <div class="quote"><b>模板格式（自托管 Langfuse）</b><br><code>LANGFUSE_TRACE_URL_TEMPLATE=http://192.168.10.50:3000/project/&lt;project_id&gt;/traces/{trace_id}</code><br><span class="muted small">project_id 在 Langfuse 项目设置里复制；模板留空则所有角色都不显示入口。</span></div>
+          <div class="quote"><b>模板格式（自托管 Langfuse）</b><br><code>LANGFUSE_TRACE_URL_TEMPLATE=http://<infra-host>:3000/project/&lt;project_id&gt;/traces/{trace_id}</code><br><span class="muted small">project_id 在 Langfuse 项目设置里复制；模板留空则所有角色都不显示入口。</span></div>
           <div class="callout">Langfuse 挂了 / 没配 key：<code>trace_id=null</code>，问答照常返回，只是没有链路按钮。当前 FastAPI 与 Langfuse 都在本机/局域网，直连可达；阿里云 ECS 不参与。你只需把 <code>.env</code> 里的 Langfuse public/secret key 与 project id 补齐。</div>
         </div>
       </div>
@@ -807,7 +807,7 @@ stream_answer(...) -> Iterator[{"type":"meta"|"delta"|"done", ...}]</code></pre>
   <!-- 10 VM & RISKS -->
   <section id="aliyun">
     <h2 class="sec-title"><span class="no">10</span>本机 VM 部署与风险</h2>
-    <p class="sec-desc">2026-12-21 确认：阿里云 ECS（2C2G）不升级、不参与；全部数据服务回到本机 VM <code>192.168.10.50</code> 上已部署的四件套。</p>
+    <p class="sec-desc">2026-12-21 确认：阿里云 ECS（2C2G）不升级、不参与；全部数据服务回到本机 VM <code><infra-host></code> 上已部署的四件套。</p>
     <div class="grid-2">
       <div class="card">
         <h3>最终部署表</h3>
@@ -816,7 +816,7 @@ stream_answer(...) -> Iterator[{"type":"meta"|"delta"|"done", ...}]</code></pre>
             <thead><tr><th style="width:150px">位置</th><th>组件与配置</th></tr></thead>
             <tbody>
               <tr><td><b>本机 Windows</b><br><span class="muted small">RTX 5060 8GB</span></td><td>FastAPI <code>:8001</code> / <code>:8002</code> + 两个工作流 + 本地 BGE-M3（<code>cuda:0</code>, fp16）；Python 3.11 + uv 单工程</td></tr>
-              <tr><td><b>本机 VM 192.168.10.50</b></td><td>Milvus <code>:19530</code>（<code>fin_chunks_v1</code>）· MinIO <code>:9000</code>（<code>finrag-kb</code>）· MongoDB <code>:27017</code>（<code>finance_rag</code>）· Langfuse <code>:3000</code></td></tr>
+              <tr><td><b>本机 VM <infra-host></b></td><td>Milvus <code>:19530</code>（<code>fin_chunks_v1</code>）· MinIO <code>:9000</code>（<code>finrag-kb</code>）· MongoDB <code>:27017</code>（<code>finance_rag</code>）· Langfuse <code>:3000</code></td></tr>
               <tr><td><b>公网</b></td><td>MinerU API v4（<code>mineru.net/api/v4</code>）· 阿里云百炼 DashScope（<code>qwen3.8-flash</code> / <code>qwen3.7-text-rerank</code>）</td></tr>
             </tbody>
           </table>
@@ -872,11 +872,11 @@ stream_answer(...) -> Iterator[{"type":"meta"|"delta"|"done", ...}]</code></pre>
           <table>
             <thead><tr><th>项</th><th>状态 / 结论</th></tr></thead>
             <tbody>
-              <tr><td class="code">D:/ai_models/modelscope_cache</td><td><span class="tag green">存在</span> 本地 MinerU 模型缓存，新项目不用（走云端 API）</td></tr>
-              <tr><td class="code">D:/ai_models/huggingface_cache</td><td><span class="tag green">存在</span> 新项目不用</td></tr>
+              <tr><td class="code"><models-dir>/modelscope_cache</td><td><span class="tag green">存在</span> 本地 MinerU 模型缓存，新项目不用（走云端 API）</td></tr>
+              <tr><td class="code"><models-dir>/huggingface_cache</td><td><span class="tag green">存在</span> 新项目不用</td></tr>
               <tr><td class="code">…/step3/大模型相关资料/bge-m3</td><td><span class="tag green">存在</span> 新项目直接复用为 <code>BGE_M3_PATH</code></td></tr>
-              <tr><td class="code">D:/ai_models/…/bge-reranker-large</td><td><span class="tag red">不存在</span> 注释已写未下载；新项目用云端 <code>qwen3.7-text-rerank</code>，<b>不需要</b></td></tr>
-              <tr><td class="code">D:/2_study/…/step4/rag_output</td><td><span class="tag green">存在</span> 旧项目专用，新项目不需要</td></tr>
+              <tr><td class="code"><models-dir>/…/bge-reranker-large</td><td><span class="tag red">不存在</span> 注释已写未下载；新项目用云端 <code>qwen3.7-text-rerank</code>，<b>不需要</b></td></tr>
+              <tr><td class="code"><old-project-output></td><td><span class="tag green">存在</span> 旧项目专用，新项目不需要</td></tr>
               <tr><td class="code">mineru CLI</td><td><span class="tag amber">PATH 中无</span> 不需要本地 MinerU；现有项目走云端 token</td></tr>
               <tr><td class="code">QWEN_API_KEY</td><td><span class="tag green">当前 shell 已设置</span> <code>${QWEN_API_KEY}</code> 可展开；<code>DASHSCOPE_API_KEY</code> 未设（新项目不用它）</td></tr>
               <tr><td class="code">MD_ROOT_DIR=./temp-files/</td><td>相对路径不存在没关系：settings 按仓库根解析并自动创建</td></tr>
@@ -891,7 +891,7 @@ stream_answer(...) -> Iterator[{"type":"meta"|"delta"|"done", ...}]</code></pre>
           <li><span class="tag green">已完成</span> <b>Git 仓库</b>：<code>finance-rag-cs</code> 已 <code>git init -b main</code> 并提交初始 commit；<code>.gitignore</code> 忽略 <code>.env</code>；<code>.worktreeinclude</code> 写入 <code>.env</code>。</li>
           <li><span class="tag green">已完成</span> <b>完整 <code>.env</code></b>（仓库根，gitignored）：已生成随机 <code>JWT_SECRET</code>，复用 <code>MINERU_API_TOKEN</code>、<code>OPENAI_API_KEY=${QWEN_API_KEY}</code>、<code>OPENAI_API_BASE</code>、<code>BGE_M3_PATH</code>、<code>MILVUS_URL</code>、<code>MONGO_URL</code>、<code>MINIO_*</code>、<code>TEXT_RERANK_*</code>，新增端口、seed 账号、chunk/检索参数；<code>.env.example</code> 同步提供。</li>
           <li><span class="tag green">已完成</span> <b>种子语料</b>：<code>data/seed/</code> 23 份（19 PDF + 派生 DOCX/DOC/MD/TXT），9 个产品，R1–R5 与四类产品全覆盖，含 <code>manifest.json</code>。</li>
-          <li><span class="tag amber">待你补</span> <b>Langfuse 三项</b>：到 <code>http://192.168.10.50:3000</code> 项目设置复制 Public Key / Secret Key / Project ID，填入 <code>.env</code> 的 <code>LANGFUSE_PUBLIC_KEY</code>、<code>LANGFUSE_SECRET_KEY</code>、<code>LANGFUSE_TRACE_URL_TEMPLATE</code>（替换 <code>replace-project-id</code>）。</li>
+          <li><span class="tag amber">待你补</span> <b>Langfuse 三项</b>：到 <code>http://<infra-host>:3000</code> 项目设置复制 Public Key / Secret Key / Project ID，填入 <code>.env</code> 的 <code>LANGFUSE_PUBLIC_KEY</code>、<code>LANGFUSE_SECRET_KEY</code>、<code>LANGFUSE_TRACE_URL_TEMPLATE</code>（替换 <code>replace-project-id</code>）。</li>
           <li><span class="tag blue">下一步</span> <b>Orca</b>：打开 Orca 添加 <code>finance-rag-cs</code> → 在 main 跑 supervisor（<code>01-supervisor-agent-prd.md</code>）完成 Phase 0 → 建 4 个工作树（分支名见第 8 节）各喂一份 PRD。可选：建私有远端并 <code>git push -u origin main</code>。</li>
           <li><span class="tag gray">提示</span> 依赖由 supervisor <code>uv sync</code> 建 <code>.venv</code>；若 torch 是 CPU 版，按旧工程方式装 CUDA 版（旧 <code>.venv</code> 可参考）；MinerU token 建议重置后更新 <code>.env</code>。</li>
         </ul>

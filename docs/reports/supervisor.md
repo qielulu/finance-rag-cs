@@ -27,7 +27,7 @@
 | 检查 | 结果 | 摘要 |
 |---|---|---|
 | Git | ✅ PASS | 分支 main；`.env` 已忽略且未跟踪 |
-| 本机 VM 拓扑 | ✅ PASS | Milvus / Mongo / MinIO / Langfuse 四项主机均为 `192.168.10.50` |
+| 本机 VM 拓扑 | ✅ PASS | Milvus / Mongo / MinIO / Langfuse 四项主机均为 `<infra-host>` |
 | MongoDB | ✅ PASS | ping 成功；`finance_rag.__preflight` 读写删并清理成功；库内现有集合 `['users']`；旧库 `kb001` 存在但未触碰 |
 | MinIO | ✅ PASS | 连接成功；桶 `finrag-kb` 已确保存在；put/get/remove 探针通过；凭据有效（`.env` 沿用 minioadmin/minioadmin，与旧工程一致，演示环境可接受） |
 | Milvus | ✅ PASS | pymilvus 3.0.5；临时集合 `VARCHAR` 主键 + `FLOAT_VECTOR(1024)` + `SPARSE_FLOAT_VECTOR` 建表/插入/`hybrid_search`(AnnSearchRequest×2 + RRFRanker k=60)/`delete`/drop 通过（2 hits，首条 `p:0000`）；`fin_chunks_v1` 尚未创建（由 Worker A `ensure_collection` 建）；旧集合 `kb_chunks` 未触碰 |
@@ -35,7 +35,7 @@
 | DashScope Rerank | ✅ PASS | `dashscope.TextReRank`（`qwen3.7-text-rerank`）202ms，返回 2 条含 index/relevance_score，降序 |
 | 本地 BGE-M3 | ✅ PASS | 路径存在；torch 2.11.0+cu128，CUDA 12.8，`cuda_available=True`，RTX 5060 Laptop（8123 MiB）；加载 9.21s（uv sync 后首次冷加载 23.3s）；`embed_documents(["测试文本"])` 编码 2649ms：dense 1024 维有限、sparse 3 项（非 fallback `{0:1e-6}`）；`embed_query` 37ms；fp16、`cuda:0`、显存 peak_alloc 1094MiB / peak_reserved 1110MiB |
 | MinerU API | ✅ PASS | 用户授权填入真实 `MINERU_API_TOKEN` 后：`POST /file-urls/batch` 鉴权通过（code=0，batch_id 已签发，243ms；探针未上传文件，批次将自动过期，不消耗解析额度） |
-| Langfuse | ⛔ BLOCKED（非阻塞开发） | `http://192.168.10.50:3000` 可达（`/api/public/health` 200）；`LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` / `LANGFUSE_TRACE_URL_TEMPLATE` 仍为占位符，未发送 trace。**SDK 5.3.0 实测要点：** 根 observation `lf.start_observation(name="chat-answer", input=...)`，`trace_id` 取 `observation.trace_id`（`observation.id` 是 span id）；子 span 用 `observation.start_observation(...)`；`observation.end()` + `lf.flush()`；`lf.auth_check()` 校验 key |
+| Langfuse | ⛔ BLOCKED（非阻塞开发） | `http://<infra-host>:3000` 可达（`/api/public/health` 200）；`LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` / `LANGFUSE_TRACE_URL_TEMPLATE` 仍为占位符，未发送 trace。**SDK 5.3.0 实测要点：** 根 observation `lf.start_observation(name="chat-answer", input=...)`，`trace_id` 取 `observation.trace_id`（`observation.id` 是 span id）；子 span 用 `observation.start_observation(...)`；`observation.end()` + `lf.flush()`；`lf.auth_check()` 校验 key |
 | 路径 | ✅ PASS | `BGE_M3_PATH` 存在；`MD_ROOT_DIR` 解析为仓库根 `temp-files/`（已创建）；不要求 `mineru` CLI；不使用旧 `BGE_RERANKER_LARGE` |
 | 种子语料 | ✅ PASS | `data/seed/manifest.json` 23 条、目录 23 个文件齐全、9 个产品 |
 | 数据隔离 | ✅ PASS | 新库 `finance_rag` / 新集合 `fin_chunks_v1` / 新桶 `finrag-kb`；未触碰 `kb001` / `kb_chunks` / `knowledge-base` |
@@ -52,10 +52,10 @@
 
 仍需你处理（非阻塞开发）：
 
-1. **Langfuse 三项（阻塞验收 C7）**：到 `http://192.168.10.50:3000` 项目设置复制 Public Key / Secret Key / Project ID，替换：
+1. **Langfuse 三项（阻塞验收 C7）**：到 `http://<infra-host>:3000` 项目设置复制 Public Key / Secret Key / Project ID，替换：
    - `LANGFUSE_PUBLIC_KEY=replace-with-langfuse-public-key`
    - `LANGFUSE_SECRET_KEY=replace-with-langfuse-secret-key`
-   - `LANGFUSE_TRACE_URL_TEMPLATE=http://192.168.10.50:3000/project/<project_id>/traces/{trace_id}`（把 `replace-project-id` 换成真实 project id；`{trace_id}` 单花括号即可，`{{trace_id}}` 也会被 settings 规范化）
+   - `LANGFUSE_TRACE_URL_TEMPLATE=http://<infra-host>:3000/project/<project_id>/traces/{trace_id}`（把 `replace-project-id` 换成真实 project id；`{trace_id}` 单花括号即可，`{{trace_id}}` 也会被 settings 规范化）
 2. **`OPENAI_API_KEY` 行（已做代码兼容，保持现状）**：当前 `.env` 写的是 `${{QWEN_API_KEY}}`（双花括号，dotenv 无法展开，会残留 `}`）。`config/settings.py` 已做回退：检测到未展开时自动使用进程环境变量 `QWEN_API_KEY`（实测该 key 对 `qwen3.8-flash` 与 `qwen3.7-text-rerank` 均有效）。本次按要求保持现状；在未导出 `QWEN_API_KEY` 的终端（如 Orca 工作树终端）里若 401，可改为 `OPENAI_API_KEY=${QWEN_API_KEY}` 或直接填真实 key。
 3. 补完 Langfuse 三项后执行 `uv run python scripts/preflight.py`，预期 `verdict: OK` 且无 langfuse BLOCKED。
 
@@ -199,10 +199,10 @@ uv run pytest tests/web/query_server/test_real_integration.py -m integration -v
 - **preflight 重跑**（`docs/reports/preflight.json` 已更新）：`PASS=26 / INFO=4 / BLOCKED=0 / FAIL=0`，**verdict: OK**；`langfuse_keys` PASS、`langfuse_auth: auth_check=True`、`langfuse_trace` PASS。
   - 预检最小 trace：`trace_id = e1a041e44b33e161e8ddcab9f32b2730`。
   - `scripts/preflight.py` 同步更新：`seed_corpus` 检查改为 manifest 驱动（不再硬编码 23 条；现报告 21 条 / 9 个产品名含目录）。
-- **Worker B 真实 Langfuse 测试**（`pytest tests/processor/query_processor/test_integration_components.py -m integration -k real_langfuse -s`）：1 passed；`trace_id = 58ad777c29a9cd762832bd4f8998c059`；`trace_url = http://192.168.10.50:3000/project/cmxx5cdp90006qk07jj79v05f/traces/58ad777c29a9cd762832bd4f8998c059`。
+- **Worker B 真实 Langfuse 测试**（`pytest tests/processor/query_processor/test_integration_components.py -m integration -k real_langfuse -s`）：1 passed；`trace_id = 58ad777c29a9cd762832bd4f8998c059`；`trace_url = http://<infra-host>:3000/project/<project-id>/traces/58ad777c29a9cd762832bd4f8998c059`。
 - **admin 真实提问链路（query_server，临时端口 8022，未动用户 8001/8002 进程）**：
   - 问题：「易方达货币A的基金代码、管理费和托管费分别是多少？」→ SSE `meta → delta×31 → done`，`refused=false`，`citations=3`，答案含代码 110006、管理费 0.15%/年、托管费 0.05%/年 + 免责声明。
-  - admin：`trace_id = 6ccf0b0c6444b4c7142d2c1519fa307c`，`trace_url = http://192.168.10.50:3000/project/cmxx5cdp90006qk07jj79v05f/traces/6ccf0b0c6444b4c7142d2c1519fa307c`（与模板一致）。
+  - admin：`trace_id = 6ccf0b0c6444b4c7142d2c1519fa307c`，`trace_url = http://<infra-host>:3000/project/<project-id>/traces/6ccf0b0c6444b4c7142d2c1519fa307c`（与模板一致）。
   - user：同问题 `trace_id = 5e72e120320fb3b3ae66acb507f81b51`，`trace_url = null`（user 接口恒 null）。
 - **结论**：阻塞 R-1 解除；验收 **C7 关闭**（admin 有「查看链路」且 URL 为该次 trace；user 接口 `trace_url=null` 且页面无入口；Langfuse 不可用时问答仍成功已由 B/D 单测与先前实测覆盖）。注：用户当前 8001/8002 进程启动于 18:56（早于本轮合并/品牌改动），最终演示前需重启以加载新代码。
 
@@ -334,7 +334,7 @@ uv run pytest tests/web/query_server/test_real_integration.py -m integration -v
 ## 2. 环境、服务与数据
 
 - 08:33:42 / 08:35:01 启动 import_server（8001）/ query_server（8002）；后因 main 被暂停，其 Bash 子进程终止，**8001/8002 当前已停**；后续在独立 PowerShell（有 `QWEN_API_KEY`）用 `scripts\start_all.ps1` 启动。
-- S 于 08:33–08:47 用 `temp-files/reimport_rw002.py` 重导 RW-002 v2 受影响文档：**12/12 completed**（`temp-files/reimport_rw002_result.json`，最后一份 08:47:02）；待 VM `192.168.10.50` 可达时核对 Mongo/Milvus 总数与 6 键元数据后收口（标 `VERIFIED`）。
+- S 于 08:33–08:47 用 `temp-files/reimport_rw002.py` 重导 RW-002 v2 受影响文档：**12/12 completed**（`temp-files/reimport_rw002_result.json`，最后一份 08:47:02）；待 VM `<infra-host>` 可达时核对 Mongo/Milvus 总数与 6 键元数据后收口（标 `VERIFIED`）。
 
 ## 3. 评测结果（旧 query_server 后端，RW-003 之前）
 
@@ -367,7 +367,7 @@ uv run pytest tests/web/query_server/test_real_integration.py -m integration -v
 
 ## 2. RW-002 v2 收口 — ✅ VERIFIED / CLOSED（只读核对 + 定向补重导 3 份）
 
-- VM `192.168.10.50` 可达（27017/19530/9000）。只读核对脚本 `temp-files/verify_rw002.py` → `temp-files/verify_rw002_result.json`。
+- VM `<infra-host>` 可达（27017/19530/9000）。只读核对脚本 `temp-files/verify_rw002.py` → `temp-files/verify_rw002_result.json`。
 - 首轮核对：12 份重导文档 6 键一致；但 3 份季报（纯债 / 增强回报 / 安心回报 `2026年第3季度报告.pdf`）库内 `title` 仍是修复前旧值（缺「2026年第3季度报告」后缀），其余 5 键一致 → 属受影响文档，定向补重导这 3 份（09:32–09:35，临时 import_server 8001，`temp-files/reimport_rw002_title3.py`，走 `/api/documents/{doc_id}/reimport`，**3/3 completed**，chunks 26/39/42 不变，结果 `temp-files/reimport_rw002_title3_result.json`）；未触碰其余 16 份、2 份留测资料概要、users 与会话数据；完成后 8001 已停止（8001/8002 保持停止）。
 - 复核（11/11 通过）：manifest 21 = 19 入库 + 2 留测（留测不在库）；Mongo `finance_rag` documents 19（19/19 completed）、chunks 1252、users 2，无 manifest 外文档（无额外用户上传内容）；Milvus `fin_chunks_v1` live `count(*)`=1252，chunk_id 集合与 Mongo 完全一致（0 差异）、per-doc 一致（`stats.row_count=1294` 为重导 delete+reinsert 同主键的墓碑，未 compact，只读未处理）；MinIO `finrag-kb` originals 19、markdown 352（19 normalized.md + 333 images），doc_id 一一对应；元数据 6 键 19/19 与 manifest v2 一致。
 - 结论：RW-002 v2 **VERIFIED / CLOSED**；已同步 `docs/development-progress.md`（§1/§3/§4/§5/§6/§7/§9）与 `docs/rework/import-processor.md`。
@@ -448,7 +448,7 @@ uv run pytest tests/web/query_server/test_real_integration.py -m integration -v
 ## 1. B 遗留本地提交（worker B 工作树 → main）
 
 - 用户暂停 B 后，直接从本地工作树取提交（不依赖 GitHub）：
-  - `git fetch "C:/Users/20165/orca/workspaces/finance-rag-cs/worker-b-query-processor" feat/query-processor`
+  - `git fetch "<orca-workspace>/worker-b-query-processor" feat/query-processor`
   - `git log --oneline main..FETCH_HEAD` → 3 笔：`8f8ca5b test(RW-005 real-corpus + smoke-core integration)`、`46f5e73 merge main`、`e13c8a1 docs(query_processor): record RW-004/RW-005 resolution evidence`
   - `git diff --name-only main...FETCH_HEAD` → 仅 `tests/processor/query_processor/test_integration_pipeline.py`、`docs/reports/query-processor.md`、`docs/rework/query-processor.md`（符合预期，无越界）。
 - 在 main 上 `git cherry-pick 8f8ca5b e13c8a1`（不 cherry-pick 合并提交 `46f5e73`）：**无冲突**，生成 `ba143ce`（测试，85 行新增）与 `cffa810`（文档 +84/-1）。

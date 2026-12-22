@@ -249,7 +249,7 @@ $ uv run pytest tests/processor/import_processor -m integration -s -k "pdf or do
   - Milvus collection `CHUNKS_COLLECTION`（`fin_chunks_v1`）由 `utils.milvus_utils.ensure_chunks_collection()` 按契约创建；实体字段：`chunk_id`（= Mongo `chunks._id` = `{doc_id}:{idx:04d}`）、`doc_id`、`product_name`、`product_type`、`risk_level`、`dense_vector`(1024, COSINE)、`sparse_vector`(IP)。正文只在 Mongo `chunks`。
   - 导入/删除后工作流会 `flush` Milvus，导入返回时向量立即可检索/已删除；Mongo `chunks` 字段与 `data-model.md` §2.4 一致（`created_at` 为 UTC aware datetime）。
   - 元数据枚举：`product_type ∈ {现金管理类,固收类,混合类,权益类,其他}`、`risk_level ∈ {R1..R5,未知}`、`source_type ∈ {fund_prospectus,fund_summary,fund_contract,periodic_report,wealth_manual,risk_disclosure,other}`。
-- **联调前置**：VM `192.168.10.50` 上 Mongo/MinIO/Milvus 可达（已实测）；本机 BGE-M3 路径与 CUDA 可用（已实测）；DashScope `OPENAI_API_KEY` 可用（已实测元数据抽取 200 OK）；`MINERU_API_TOKEN` 已在主仓库 `.env` 修复并同步到工作树（PDF/`.doc`/`.docx`/`.md`/`.txt` 全链路已实测）；Langfuse trace 需用户补三项 key（当前缺省时 `trace_id=None`，不影响导入）。
+- **联调前置**：VM `<infra-host>` 上 Mongo/MinIO/Milvus 可达（已实测）；本机 BGE-M3 路径与 CUDA 可用（已实测）；DashScope `OPENAI_API_KEY` 可用（已实测元数据抽取 200 OK）；`MINERU_API_TOKEN` 已在主仓库 `.env` 修复并同步到工作树（PDF/`.doc`/`.docx`/`.md`/`.txt` 全链路已实测）；Langfuse trace 需用户补三项 key（当前缺省时 `trace_id=None`，不影响导入）。
 - **mock 提示**：离线测试通过 monkeypatch 模块属性进行——`mineru_client.requests.{post,put,get}` + `_clock`/`_sleep`；`minio_utils.{get_bytes,put_bytes,delete_prefix,normalized_md_key}`；`llm_utils.chat_json`；`embedding_utils.embed_documents`；`milvus_utils.{ensure_chunks_collection,get_milvus_client}`；`mongo_utils.get_collection`；`observability._get_langfuse_class`，可参考 `tests/processor/import_processor/`。
 
 ---

@@ -16,7 +16,7 @@
 
 | 项 | 状态 | 说明 |
 |---|---|---|
-| 本机 VM `192.168.10.50` MongoDB :27017 | ✅ 就绪 | `finance_rag`；收口只读核对 documents=20（全 completed）/chunks=1575；users 3，holdings 3（仅 user）；含消费行业资料概要，沪深300联接资料概要未入库 |
+| 本机 VM `<infra-host>` MongoDB :27017 | ✅ 就绪 | `finance_rag`；收口只读核对 documents=20（全 completed）/chunks=1575；users 3，holdings 3（仅 user）；含消费行业资料概要，沪深300联接资料概要未入库 |
 | 本机 VM MinIO :9000 | ✅ 就绪 | 桶 `finrag-kb`（`originals/` `markdown/`） |
 | 本机 VM Milvus :19530 | ✅ 就绪 | `fin_chunks_v1` 收口只读 live `count(*)`=1575，与 Mongo chunks 一致；不触碰旧 `kb_chunks` |
 | 本机 VM Langfuse :3000 | ✅ 就绪 | 用户已填真实 key；`auth_check=True`；真实 trace/外链已产出（C7 关闭） |
@@ -109,7 +109,7 @@
 | S1 | 25+25 完整存档；新建精简冒烟 **8 核心 + 8 工具/注入** | S | — | 已建 `eval/archive/README.md`、`eval/smoke/core.jsonl`（Q01/Q07/Q11/Q14/Q16/Q18/Q20/Q25）、`eval/smoke/tools.jsonl`（TW01/TW05/TG01/TG02/TS02/TS04/TI01/TI04）；`eval/questions.jsonl` / `eval/tool_cases.jsonl` 原文件保持不动 | 哈希与题号记录在 `eval/archive/README.md` | DONE（文档层） |
 | S2 | `run_eval.py` 冒烟优先模式：默认跑 8+8、只判功能、不设 RAGAS/延迟阈值；`--suite full` 才跑 25+25 阈值 | S | S1 | 已改 `eval/run_eval.py`：默认 `--suite smoke`（题本 `eval/smoke/core.jsonl`；`--tool-cases eval/smoke/tools.jsonl`；写 `eval/smoke_report.*` / `eval/tool_smoke_report.*`，标题「功能冒烟（非最终评估）」；阻塞项仅请求错误/逐题功能项/引用可追溯，延迟与检索命中等只记录）；`--suite full` 保持 25+25 原阈值与 `eval/report.*` / `eval/tool_report.*` | 两套冒烟命令可跑通（S2 已用离线 mock 验证两种模式、输出文件名、full 原阈值）；真实执行待 S5 | DONE（离线 mock 验证；真跑待 S5） |
 | S3 | 提交返工单（RW-003/004/005）、评测报告与文档并 push | S | 文档确认 | `git add ... && git commit && git push origin main` | origin/main 与 main 同步；B/D `git merge origin/main` 可见返工单 | DONE（`a490a66` 已推送；本轮 S2 `59c80a5` 与收口提交同步） |
-| S4 | A 的 RW-002 v2 重导收口 | S | VM `192.168.10.50` 可达 | 只读核对 Mongo `documents=19`、chunks/Milvus live 一致、MinIO、元数据对照 manifest（`temp-files/verify_rw002.py`）；发现 3 份季报 `title` 为修复前旧值 → 定向补重导 3 份（`temp-files/reimport_rw002_title3.py`，3/3 completed） | 12/12 + 定向 3/3 + 库内 11/11 核对通过；RW-002 v2 标 VERIFIED/CLOSED | DONE（09:40，RW-002 v2 VERIFIED/CLOSED） |
+| S4 | A 的 RW-002 v2 重导收口 | S | VM `<infra-host>` 可达 | 只读核对 Mongo `documents=19`、chunks/Milvus live 一致、MinIO、元数据对照 manifest（`temp-files/verify_rw002.py`）；发现 3 份季报 `title` 为修复前旧值 → 定向补重导 3 份（`temp-files/reimport_rw002_title3.py`，3/3 completed） | 12/12 + 定向 3/3 + 库内 11/11 核对通过；RW-002 v2 标 VERIFIED/CLOSED | DONE（09:40，RW-002 v2 VERIFIED/CLOSED） |
 | B1 | RW-004 修测试日期硬编码 | B | — | 已合并 `45b5fe2`（`5c182ba`）；全量离线 705 passed / 0 failed | 模块离线全绿（0 failed；xpassed 允许） | DONE（RW-004 VERIFIED/CLOSED） |
 | B2 | RW-005 / R-3b 召回缺陷（Q01/Q05/Q06/Q07/Q13/Q14 误拒） | B | 合并 `origin/main` | 已合并 `45b5fe2`（`f773078` + `5c182ba`）：份额简称别名过滤 / section 扩展 / 软过滤合并 / 多产品分轮 rerank / judge 元数据 | 6 题带引用通过；全量 25 题 `false_refusal_rate ≤ 0.1` | DONE（冒烟口径：Q01/Q07/Q14 带引用通过；Q05/Q06/Q13 与全量阈值待 S6 复验） |
 | D1 | RW-003 后端补齐 v1.5 | D | 合并 `origin/main`（拿 v1.5.1 + RW-003） | 已合并 `149479b`（`2614b41`）；`tests/web/query_server` 36 passed；8 工具冒烟真实复验 | `tests/web/query_server` 离线全绿 + RW-003 真实复验项 | DONE（RW-003 VERIFIED/CLOSED） |
@@ -311,7 +311,7 @@ uv run python scripts/build_admin_divisions.py                   # 重新生成 
 
 ### 12.1 提交与裁决
 
-- 从 `C:/Users/20165/orca/workspaces/finance-rag-cs/worker-e-dialogue` fetch
+- 从 `<orca-workspace>/worker-e-dialogue` fetch
   `feat/dialogue-intent-slots`；`main..FETCH_HEAD` 仅 `f1133b0`，23 文件均在 E 所有权内。
 - 当前 `main` 保留用户既有 `0a71401`（exam25 CSV 资产，不修改）；在其上 cherry-pick：
   `19f8097 feat(query_processor): always-on normalized query rewrite with fast path`。

@@ -9,7 +9,7 @@
 只读执行：
 
 ```powershell
-Copy-Item -LiteralPath "D:/2_study/ai全能开发/step4/finance-rag-cs/.env" -Destination ".env"
+Copy-Item -LiteralPath "<repo>/.env" -Destination ".env"
 ```
 
 不要打印、提交或引用真实值。

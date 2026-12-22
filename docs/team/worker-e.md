@@ -15,7 +15,7 @@ Supervisor，不合并分支、不改共享层/契约、不接触其他 worker �
 `feat/dialogue-intent-slots` 的独立工作树。若工作树根没有 `.env`，只读执行：
 
 ```powershell
-Copy-Item -LiteralPath "D:/2_study/ai全能开发/step4/finance-rag-cs/.env" -Destination ".env"
+Copy-Item -LiteralPath "<repo>/.env" -Destination ".env"
 ```
 
 然后 `git status --short` 确认 `.env` 被忽略；绝不提交、不打印其内容/真实值。

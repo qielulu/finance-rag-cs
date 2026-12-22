@@ -151,7 +151,7 @@ Version bump: minor +0.1 per approved CR; frozen baseline entered at Phase 0.
 
 ## v1.2 (2026-12-21) — Phase 0 frozen baseline
 
-- 部署改回本机 VM `192.168.10.50`（MongoDB / MinIO / Milvus / Langfuse 四件套）；阿里云 ECS（2C2G）不参与。
+- 部署改回本机 VM `<infra-host>`（MongoDB / MinIO / Milvus / Langfuse 四件套）；阿里云 ECS（2C2G）不参与。
 - env 对齐现有 `ragproject`：`MinerU`（`MINERU_*`）、`OPENAI_API_KEY`/`OPENAI_API_BASE`（DashScope 兼容模式）、本地 `BGE_*`、`MILVUS_URL`、`MONGO_URL`、`MINIO_*`、`LANGFUSE_*`；数据隔离为新库 `finance_rag` / 新集合 `fin_chunks_v1` / 新桶 `finrag-kb`。
 - 新增风险等级推断规则说明（基金公告常不写 R 级时按产品类型与风险收益特征保守映射，manifest 中 R 级来自基金档案，仅作验收对照）。
 - 补充 Orca 工作树逐步操作与 `data/seed/` 23 份语料说明。

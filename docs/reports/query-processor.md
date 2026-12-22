@@ -274,7 +274,7 @@ uv run pytest tests/processor/query_processor/test_integration_components.py -m 
 - `start_trace` input 增加 `web_search: bool`；root metadata 增加 `answer_source / web_search / web_results_count / web_citations_count / web_search_degraded / weather_status / weather_provider / weather_city / warnings`。
 - 新增 span：`weather_tool`（output：status/provider/days/citations/elapsed_ms；metadata：status/city/district/dates/provider/elapsed_ms）与 `web_search`（output：count/degraded/hostnames/elapsed_ms；metadata：purpose/category/degraded/count）；`generation` span 的 metadata 记录 purpose（general_qa）。
 - 离线 fake SDK 断言：天气 trace（`child_names == ["intent","weather_tool"]`，metadata city=深圳市/district=宝安区/dates=[2026-12-22]/provider=open-meteo）、`web_search` flags/数量/降级（成功 count=2/web_citations=1/degraded=false；失败 count=0/degraded=true/warnings 含 `web_search_failed`）、general trace（`["intent","generation"]`，answer_source=general）。
-- 真实 trace_id 样例见 §4.3（可拼 `http://192.168.10.50:3000/project/cmxx5cdp90006qk07jj79v05f/traces/{trace_id}`）。
+- 真实 trace_id 样例见 §4.3（可拼 `http://<infra-host>:3000/project/<project-id>/traces/{trace_id}`）。
 
 ### 4.7 提示词注入防护（实现清单）
 

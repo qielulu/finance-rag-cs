@@ -9,7 +9,7 @@
 先执行 `git branch --show-current`，确认在 `feat/eval-prep`。若根无 `.env`，只读复制：
 
 ```powershell
-Copy-Item -LiteralPath "D:/2_study/ai全能开发/step4/finance-rag-cs/.env" -Destination ".env"
+Copy-Item -LiteralPath "<repo>/.env" -Destination ".env"
 ```
 
 该文件不提交、不打印、不进入生成的数据/日志；脚本不得内嵌密钥。

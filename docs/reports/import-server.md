@@ -66,7 +66,7 @@ docs/change-requests/import-server.md
   uv run pytest tests/web/import_server/test_integration.py -m integration
   uv run pytest tests/web/import_server/test_integration.py -m integration -k real
   ```
-- 说明：本机执行验证时 DSH 沙箱拒绝写 `uv` 缓存锁（`C:\Users\20165\AppData\Local\uv\cache\.lock`），因此验证命令改用项目共享虚拟环境的 `python -m uvicorn ... --port 8101` / `python -m pytest ...`；入口、参数、端口与配置均与上一条命令一致。未提交 `.env`。
+- 说明：本机执行验证时 DSH 沙箱拒绝写 `uv` 缓存锁（`<uv-cache>\.lock`），因此验证命令改用项目共享虚拟环境的 `python -m uvicorn ... --port 8101` / `python -m pytest ...`；入口、参数、端口与配置均与上一条命令一致。未提交 `.env`。
 
 ## 4. 测试与验证结果
 

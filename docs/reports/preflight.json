@@ -69,7 +69,7 @@
     {
       "name": "vm_topology",
       "status": "PASS",
-      "detail": "四件套均指向本机 VM 192.168.10.50（MILVUS_URL=192.168.10.50, MONGO_URL=192.168.10.50, MINIO_ENDPOINT=192.168.10.50, LANGFUSE_HOST=192.168.10.50）",
+      "detail": "四件套均指向本机 VM <infra-host>（MILVUS_URL=<infra-host>, MONGO_URL=<infra-host>, MINIO_ENDPOINT=<infra-host>, LANGFUSE_HOST=<infra-host>）",
       "blocking": true
     },
     {
@@ -87,13 +87,13 @@
     {
       "name": "path_bge_m3",
       "status": "PASS",
-      "detail": "BGE_M3_PATH 存在: D:/2_study/ai全能开发/step3/大模型相关资料/bge-m3",
+      "detail": "BGE_M3_PATH 存在: <bge-m3-model-dir>",
       "blocking": true
     },
     {
       "name": "path_md_root",
       "status": "PASS",
-      "detail": "MD_ROOT_DIR 解析为 D:\\2_study\\ai全能开发\\step4\\finance-rag-cs\\temp-files（不存在时已自动创建）",
+      "detail": "MD_ROOT_DIR 解析为 <repo>\\temp-files（不存在时已自动创建）",
       "blocking": true
     },
     {
@@ -189,7 +189,7 @@
     {
       "name": "langfuse_host",
       "status": "PASS",
-      "detail": "http://192.168.10.50:3000 可达 (/api/public/health 200)",
+      "detail": "http://<infra-host>:3000 可达 (/api/public/health 200)",
       "blocking": true
     },
     {
@@ -201,7 +201,7 @@
     {
       "name": "langfuse_trace",
       "status": "PASS",
-      "detail": "已发送最小 trace，trace_id=17993d2c772ec36876aec1063ea6a0c9，链接格式正确（http://192.168.10.50:3000/project/<id>/traces/<trace_id>）",
+      "detail": "已发送最小 trace，trace_id=17993d2c772ec36876aec1063ea6a0c9，链接格式正确（http://<infra-host>:3000/project/<id>/traces/<trace_id>）",
       "blocking": false
     },
     {

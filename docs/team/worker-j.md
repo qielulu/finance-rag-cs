@@ -14,7 +14,7 @@ Supervisor 会在 Worker I 完成并合并后做真实服务验收。
 
 开工先 `git branch --show-current`，确认在 `worker-j-guest-policy` /
 `feat/guest-policy`。若根无 `.env`，从
-`D:/2_study/ai全能开发/step4/finance-rag-cs/.env` 只读复制；不提交、不打印。不要在 worker
+`<repo>/.env` 只读复制；不提交、不打印。不要在 worker
 中启动真实 API 读取现有 DB；使用现有 FakeDatabase/FastAPI TestClient/mock。
 
 ## 2. 必读

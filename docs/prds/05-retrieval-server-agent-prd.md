@@ -1,7 +1,7 @@
 # 05 · Worker D 任务书：检索服务端（`web/query_server`）
 
 > 项目：`finance-rag-cs`（金融产品智能客服 RAG 系统）　｜　角色：**Worker D · 检索服务端开发智能体**
-> 文档版本：**v1.2**（2026-12-21）　｜　工作目录：`D:/2_study/ai全能开发/step4/finance-rag-cs`（你的工作树目录由 Orca 创建）
+> 文档版本：**v1.2**（2026-12-21）　｜　工作目录：`<repo>`（你的工作树目录由 Orca 创建）
 > 你只拥有 `web/query_server/**`、`tests/web/query_server/**`、`docs/reports/query-server.md`、`docs/change-requests/query-server.md`。**不改其他任何路径**，不直接改 `contracts/`、`config/`、`utils/`、`web/common/`、`pyproject.toml`、`.env`、`data/seed`、`docs/prds`。
 
 ---
@@ -12,7 +12,7 @@
 2. 仓库 `main` 上的 `contracts/data-model.md`、`contracts/api.md`、`contracts/ui-spec.md`；共享层 `config/settings.py`、`utils/mongo_utils.py`、`web/common/auth.py`、`web/common/static/*`、`.env.example`。
 3. `docs/prds/00-master-prd.md` 第 3–7 章（尤其 3.3 Langfuse 与前端关系）。
 4. `docs/reports/supervisor.md` Phase 0 记录。
-5. 旧工程 `D:/2_study/ai全能开发/step4/ragproject/web/api/query_service.py`、`web/page/chat.html` 可只读参考（仅看风格，新项目接口契约以本 PRD 为准）。
+5. 旧工程 `<old-project>/web/api/query_service.py`、`web/page/chat.html` 可只读参考（仅看风格，新项目接口契约以本 PRD 为准）。
 
 ---
 
@@ -216,7 +216,7 @@ SSE 帧：`event: <name>\ndata: <json ensure_ascii=False>\n\n`；每个事件立
       trace_url = settings.LANGFUSE_TRACE_URL_TEMPLATE.replace("{trace_id}", doc["trace_id"])
   ```
 - 所有接口（会话消息、同步问答、SSE `done`/`error`）中的 Message 都走同一序列化函数；user 角色 `trace_url` 恒 `null`（`trace_id` 字段保留原值）；模板为空/`trace_id` 为空时为 `null`。
-- 模板形如 `http://192.168.10.50:3000/project/<project_id>/traces/{trace_id}`（自托管 Langfuse 格式）；点击后在新标签打开 Langfuse 页面（首次需登录 Langfuse 自己的账号）。
+- 模板形如 `http://<infra-host>:3000/project/<project_id>/traces/{trace_id}`（自托管 Langfuse 格式）；点击后在新标签打开 Langfuse 页面（首次需登录 Langfuse 自己的账号）。
 
 ### 7.7 反馈 `POST /api/messages/{message_id}/feedback`
 

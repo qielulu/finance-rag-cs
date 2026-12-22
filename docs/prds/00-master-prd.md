@@ -1,7 +1,7 @@
 # FinRAG CS 总 PRD（项目总览与决策基线）
 
 > 项目代号：`finance-rag-cs`　｜　中文名：金融产品智能客服 RAG 系统
-> 文档版本：**v1.2**（2026-12-21 修订：MinerU 解析、本机 GPU BGE-M3、单工程 uv 架构、Git/Orca 工作树协作；**部署改回本机 VM 192.168.10.50，阿里云 ECS 不参与**；补齐 env 映射与 Orca 步骤）
+> 文档版本：**v1.2**（2026-12-21 修订：MinerU 解析、本机 GPU BGE-M3、单工程 uv 架构、Git/Orca 工作树协作；**部署改回本机 VM <infra-host>，阿里云 ECS 不参与**；补齐 env 映射与 Orca 步骤）
 > 状态：决策已冻结，待开工　｜　读者：项目负责人（你）
 > 5 份智能体任务书见文末「文档索引」。v1.0 → v1.1 → v1.2 变更见 `contracts/CHANGELOG.md`（supervisor 建库时落盘）。
 
@@ -23,7 +23,7 @@
 ### 1.3 定位与范围护栏
 
 - 定位：**作品集 / 面试演示级（demo）**，不是生产系统。
-- 做：FastAPI 本机跑（:8001 / :8002）、BGE-M3 用本机 RTX 5060、MinerU 走云端 API、**Milvus / MinIO / MongoDB / Langfuse 全部用本机 VM `192.168.10.50` 上已部署的四件套**（阿里云 ECS 2C2G 不参与）。
+- 做：FastAPI 本机跑（:8001 / :8002）、BGE-M3 用本机 RTX 5060、MinerU 走云端 API、**Milvus / MinIO / MongoDB / Langfuse 全部用本机 VM `<infra-host>` 上已部署的四件套**（阿里云 ECS 2C2G 不参与）。
 - 不做：多租户、高可用、K8s、细粒度权限、用户注册与用户管理、审核发布流、自建爬虫系统、移动端专门适配、本地 OCR/PDF 解析、LibreOffice。
 
 ### 1.4 已冻结的关键决策（v1.2）
@@ -40,9 +40,9 @@
 | D08 | PDF / Word 解析 | **MinerU 云端 API v4**（`mineru.net/api/v4`）：PDF / DOC / DOCX 统一走 MinerU（支持 `.doc`，官方支持 PDF、Doc、Docx、PPT、图片等；MinerU 4.x 原生解析 DOC/DOCX）；自动抽图，图片存 MinIO；MD / TXT 直接解码不走 MinerU；**不再需要 LibreOffice，不做本地 OCR** |
 | D09 | Embedding | **本机 BGE-M3**（`BGE_M3_PATH` + RTX 5060 Laptop 8GB，`cuda:0`，fp16），由共享 `utils/embedding_utils.py` 进程内懒加载；**不再在 VM/云服务器自建 BGE 服务** |
 | D10 | LLM / Rerank | 复用现有 env：`OPENAI_API_KEY` + `OPENAI_API_BASE`（DashScope 兼容模式），默认 `LLM_MODEL_ANSWER=LLM_MODEL_LIGHT=qwen3.8-flash`；重排用 DashScope `TextReRank`：`TEXT_RERANK_MODEL=qwen3.7-text-rerank` + `TEXT_RERANK_INSTRUCT`，Top 5 |
-| D11 | 向量库 | Milvus（`MILVUS_URL=http://192.168.10.50:19530`，本机 VM）：collection `CHUNKS_COLLECTION=fin_chunks_v1`（新集合，不与旧项目 `kb_chunks` 混用）；字段 `dense_vector`(1024, COSINE) + `sparse_vector`(IP)；RRF(k=60) 混合检索 |
-| D12 | 业务库 / 对象存储 | MongoDB（`MONGO_URL=mongodb://192.168.10.50:27017`，新库 `MONGO_DB_NAME=finance_rag`，旧 `kb001` 不用）与 MinIO（`MINIO_ENDPOINT=192.168.10.50:9000`，单桶 `MINIO_BUCKET_NAME=finrag-kb`，旧 `knowledge-base` 不用；前缀 `originals/`、`markdown/`），均在本机 VM |
-| D13 | 部署拓扑 | **本机 Windows**：两个 FastAPI（8001/8002）+ 本机 BGE-M3 GPU；**本机 VM `192.168.10.50`**：Milvus + MinIO + MongoDB + Langfuse 四件套全部沿用；**公网**：MinerU API、阿里云百炼 DashScope。阿里云 ECS（2C2G）不参与本项目 |
+| D11 | 向量库 | Milvus（`MILVUS_URL=http://<infra-host>:19530`，本机 VM）：collection `CHUNKS_COLLECTION=fin_chunks_v1`（新集合，不与旧项目 `kb_chunks` 混用）；字段 `dense_vector`(1024, COSINE) + `sparse_vector`(IP)；RRF(k=60) 混合检索 |
+| D12 | 业务库 / 对象存储 | MongoDB（`MONGO_URL=mongodb://<infra-host>:27017`，新库 `MONGO_DB_NAME=finance_rag`，旧 `kb001` 不用）与 MinIO（`MINIO_ENDPOINT=<infra-host>:9000`，单桶 `MINIO_BUCKET_NAME=finrag-kb`，旧 `knowledge-base` 不用；前缀 `originals/`、`markdown/`），均在本机 VM |
+| D13 | 部署拓扑 | **本机 Windows**：两个 FastAPI（8001/8002）+ 本机 BGE-M3 GPU；**本机 VM `<infra-host>`**：Milvus + MinIO + MongoDB + Langfuse 四件套全部沿用；**公网**：MinerU API、阿里云百炼 DashScope。阿里云 ECS（2C2G）不参与本项目 |
 | D14 | 部署决定（2026-12-21 确认） | 用户决定**不升级阿里云 ECS**，全部回到本机 VM；数据隔离靠新库 `finance_rag` / 新集合 `fin_chunks_v1` / 新桶 `finrag-kb`；VM 需确认四件套运行正常与凭据可用 |
 | D15 | 语料来源 | 不做爬虫功能；主对话在 PRD 确认后联网找 20–25 份公开公告（公募基金为主 + 少量银行理财）放 `data/seed/` + `manifest.json` |
 | D16 | 支持文件 | PDF、DOCX、DOC、MD、TXT；粘贴文本按 `.md` 处理；统一产出规范化 Markdown（PDF/Word 由 MinerU 产出 `full.md` + 图片） |
@@ -152,7 +152,7 @@ flowchart LR
     QS --> QP --> BGE
   end
 
-  subgraph LocalVM["本机 VM 192.168.10.50（四件套全部沿用）"]
+  subgraph LocalVM["本机 VM <infra-host>（四件套全部沿用）"]
     Mongo[("MongoDB :27017<br/>finance_rag")]
     MinIO[("MinIO :9000<br/>finrag-kb")]
     Milvus[("Milvus :19530<br/>fin_chunks_v1")]
@@ -177,7 +177,7 @@ flowchart LR
   QS --> Mongo
 ```
 
-> **部署决定（v1.2）**：用户不升级阿里云 ECS，全部数据服务继续用本机 VM `192.168.10.50` 上已部署的 Milvus / MinIO / MongoDB / Langfuse；FastAPI 与本地 BGE-M3 在本机 Windows。新项目用独立 DB `finance_rag`、collection `fin_chunks_v1`、bucket `finrag-kb`，与旧项目 `ragproject`（`kb001` / `kb_chunks` / `knowledge-base`）隔离。
+> **部署决定（v1.2）**：用户不升级阿里云 ECS，全部数据服务继续用本机 VM `<infra-host>` 上已部署的 Milvus / MinIO / MongoDB / Langfuse；FastAPI 与本地 BGE-M3 在本机 Windows。新项目用独立 DB `finance_rag`、collection `fin_chunks_v1`、bucket `finrag-kb`，与旧项目 `ragproject`（`kb001` / `kb_chunks` / `knowledge-base`）隔离。
 
 ### 4.2 两个核心数据流
 
@@ -408,10 +408,10 @@ finance-rag-cs/
 | 本地 BGE-M3 | `BGE_M3_PATH` + `BGE_DEVICE=cuda:0` + `BGE_FP16=True` | dense(1024) + sparse，本机 RTX 5060 进程内加载 |
 | 百炼 LLM | `OPENAI_API_BASE` + `OPENAI_API_KEY`，`LLM_MODEL_ANSWER/LLM_MODEL_LIGHT=qwen3.8-flash` | 元数据抽取、意图、改写、判定、流式生成 |
 | 百炼 Rerank | `dashscope.TextReRank`，`TEXT_RERANK_MODEL=qwen3.7-text-rerank` + `TEXT_RERANK_INSTRUCT` | 精排 Top 5 |
-| 本机 VM · Milvus | `MILVUS_URL=http://192.168.10.50:19530`，`MILVUS_TOKEN`（若启用鉴权） | 向量库 `fin_chunks_v1` |
-| 本机 VM · MongoDB | `MONGO_URL=mongodb://192.168.10.50:27017`，`MONGO_DB_NAME=finance_rag` | 业务数据 |
-| 本机 VM · MinIO | `MINIO_ENDPOINT=192.168.10.50:9000` + `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY`，单桶 `finrag-kb` | 原文 / 规范化 MD / 图片 |
-| 本机 VM · Langfuse | `LANGFUSE_HOST=http://192.168.10.50:3000` + keys + `LANGFUSE_TRACE_URL_TEMPLATE` | 全链路 trace 与管理员链路外链 |
+| 本机 VM · Milvus | `MILVUS_URL=http://<infra-host>:19530`，`MILVUS_TOKEN`（若启用鉴权） | 向量库 `fin_chunks_v1` |
+| 本机 VM · MongoDB | `MONGO_URL=mongodb://<infra-host>:27017`，`MONGO_DB_NAME=finance_rag` | 业务数据 |
+| 本机 VM · MinIO | `MINIO_ENDPOINT=<infra-host>:9000` + `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY`，单桶 `finrag-kb` | 原文 / 规范化 MD / 图片 |
+| 本机 VM · Langfuse | `LANGFUSE_HOST=http://<infra-host>:3000` + keys + `LANGFUSE_TRACE_URL_TEMPLATE` | 全链路 trace 与管理员链路外链 |
 
 ### 5.6 环境变量（契约名，完整默认值见附录 A）
 
@@ -623,7 +623,7 @@ def stream_answer(...same args...) -> Iterator[dict]:
    - 创建后每个工作树有独立目录；在各自智能体会话里先投喂对应 PRD，再让它 `git status` 确认在自己分支。
 6. **并行运行端口**：同一台机器上 C 与 D 同时跑页面会抢 8001/8002；约定 worker C 开发用 `8101`、D 用 `8102`（各工作树的 `.env` 是本地副本，可改 `IMPORT_SERVER_PORT/RETRIEVAL_SERVER_PORT`，不提交），`main` 集成验收固定 `8001/8002`。
 7. **评审/合并**：用 Orca 的 diff 视图给 AI 改动逐行批注，让 worker 修改；通过后在 Orca 里提交/推送/开 PR，由 supervisor 审阅合并到 `main`；合并后删除或归档已完成工作树（Orca 支持一键删除并保留未合并分支供审查）。
-8. **提醒**：Orca 每个工作树终端独立，`.env` 通过 `.worktreeinclude` 复制；不要把 API Key 写进任何被追踪的文件；BGE 模型路径是绝对路径（`D:/2_study/...`），所有工作树都能访问，无需复制模型。
+8. **提醒**：Orca 每个工作树终端独立，`.env` 通过 `.worktreeinclude` 复制；不要把 API Key 写进任何被追踪的文件；BGE 模型路径是绝对路径（`<local-path>`），所有工作树都能访问，无需复制模型。
 
 ### 8.5 Orca 逐步操作清单（给用户照做）
 
@@ -631,13 +631,13 @@ def stream_answer(...same args...) -> Iterator[dict]:
 
 1. **（可选）接远端**：在 GitHub/Gitee 建空私有仓 `finance-rag-cs`，本机执行：
    ```bash
-   cd D:/2_study/ai全能开发/step4/finance-rag-cs
+   cd <repo>
    git remote add origin <仓库地址>
    git push -u origin main
    ```
    不建远端就跳过；后面用本地 `git merge` 合并。
 2. **打开 Orca 并加项目**：Orca → 添加项目/打开文件夹 → 选 `finance-rag-cs`。侧边栏出现项目与默认分支工作区（就是原目录，当前在 `main`）。
-3. **准备 `.env` 里的 Langfuse 三项**：到 `http://192.168.10.50:3000` 的 Langfuse 项目设置复制 Public Key、Secret Key、Project ID，填进仓库根 `.env` 的 `LANGFUSE_PUBLIC_KEY`、`LANGFUSE_SECRET_KEY`、`LANGFUSE_TRACE_URL_TEMPLATE`（把 `replace-project-id` 换成真实 project id）。确认 `git status` 里看不到 `.env`（被忽略）。
+3. **准备 `.env` 里的 Langfuse 三项**：到 `http://<infra-host>:3000` 的 Langfuse 项目设置复制 Public Key、Secret Key、Project ID，填进仓库根 `.env` 的 `LANGFUSE_PUBLIC_KEY`、`LANGFUSE_SECRET_KEY`、`LANGFUSE_TRACE_URL_TEMPLATE`（把 `replace-project-id` 换成真实 project id）。确认 `git status` 里看不到 `.env`（被忽略）。
 4. **在 main 启动 supervisor**：在 Orca 的主检出海打开智能体终端（若 Orca 要求选择智能体，选你已安装并登录的 CLI 智能体），首条消息直接投喂 `docs/prds/01-supervisor-agent-prd.md` 全文；等它完成 Phase 0：`uv sync`、共享层、契约 v1.2、脚本、预检，并提交 `chore: phase0 ...`。检查 `git log --oneline -3` 看到新提交后再继续。
 5. **创建 4 个工作树**：Orca「创建工作树 / New Worktree」→ 项目 `finance-rag-cs`、运行于 Local、起始引用 `main`；依次创建：
    | 名称 | 高级里的分支名 | 智能体 | 首条消息投喂 |
@@ -662,13 +662,13 @@ def stream_answer(...same args...) -> Iterator[dict]:
 
 ## 9. 非功能要求
 
-- **安全**：密码 bcrypt；JWT/Cookie HttpOnly；会话/消息/文档 API 做归属与角色校验；上传文件名校验（去路径、限长、扩展名白名单）；Markdown 渲染先转义防 XSS；`.env` 与密钥不进仓库/日志/报告；数据服务仅在本机 VM 局域网 `192.168.10.50`，不要做公网端口映射；若 VM 服务启用账密，使用非默认强密码。
+- **安全**：密码 bcrypt；JWT/Cookie HttpOnly；会话/消息/文档 API 做归属与角色校验；上传文件名校验（去路径、限长、扩展名白名单）；Markdown 渲染先转义防 XSS；`.env` 与密钥不进仓库/日志/报告；数据服务仅在本机 VM 局域网 `<infra-host>`，不要做公网端口映射；若 VM 服务启用账密，使用非默认强密码。
 - **稳定性**：Langfuse、rerank、意图/改写/判定失败均不阻断主流程；MinerU 失败返回明确 `error.code/message`；服务端重复提交/并发冲突返回 409。
 - **性能基线**（本机 + 局域网 VM，演示语料 23 份）：
   - 检索同步接口 P95 ≤ 12s；SSE 首字 P95 ≤ 8s（不含 MinerU）。
   - 单份 ≤40 页 PDF 导入（MinerU 云端解析 + 本地向量化）≤ 5 分钟（MinerU 排队时间另计，超时 600s）。
   - 文档/会话列表接口 P95 ≤ 500ms。
-- **可复现**：`uv sync` 一键安装；`.env.example` 列全键；README 写清前置（本机 VM 四件套 `192.168.10.50`、Langfuse、MinerU token、BGE 模型路径、GPU）与启动/演示步骤。
+- **可复现**：`uv sync` 一键安装；`.env.example` 列全键；README 写清前置（本机 VM 四件套 `<infra-host>`、Langfuse、MinerU token、BGE 模型路径、GPU）与启动/演示步骤。
 - **可观测**：检索每次请求一条 Langfuse trace；导入每个任务一条 trace（可选但应实现）；`trace_id` 落库。
 
 ---
@@ -682,7 +682,7 @@ def stream_answer(...same args...) -> Iterator[dict]:
 | 本机 VM 上 Milvus 版本/鉴权差异 | 写入/检索失败 | 预检：连 `MILVUS_URL`、建临时 collection 验证 dense+sparse+hybrid_search+delete；`MILVUS_TOKEN` 可配 |
 | 阿里云 ECS（2C2G）不参与 | 无影响（已确认不用） | 不再作为依赖；如后续要迁云，先升级到 4C8G 并解决 Langfuse 网络可达 |
 | 本机 8GB 显存同时加载两份 BGE-M3 | 显存紧张/OOM | BGE-M3 fp16 单进程约 1–2GB，两服务合计可接受；`BGE_BATCH_SIZE=16`，OOM 时降 batch 或把一个进程设 CPU；启动后观察 `nvidia-smi` |
-| `BGE_M3_PATH` 含中文路径 | 个别库读路径异常 | 现有 `ragproject` 已用同一路径验证可用；若新 venv 报错，把模型复制到纯英文路径（如 `D:/ai_models/bge-m3`）并改 env |
+| `BGE_M3_PATH` 含中文路径 | 个别库读路径异常 | 现有 `ragproject` 已用同一路径验证可用；若新 venv 报错，把模型复制到纯英文路径（如 `<models-dir>/bge-m3`）并改 env |
 | MinerU 云端排队/超时/额度 | 导入慢或失败 | 超时 600s；失败写 `MINERU_TIMEOUT/MINERU_PARSE_FAILED` 可重试；语料选 20–25 份短文档为主；token 泄露风险 → 重新生成 |
 | MinerU `.doc` 兼容性 | 老 `.doc` 解析失败 | 官方 API 与 MinerU 4.x 均声明支持 DOC/DOCX；Phase 0/联调各用 1 份真实 `.doc` 验证，失败返回 `MINERU_UNSUPPORTED_FORMAT` 并提示另存为 `.docx` |
 | `OPENAI_API_KEY=${QWEN_API_KEY}` 变量未展开 | 401/缺 key | 启动环境确保 `QWEN_API_KEY` 已导出；`config/settings.py` 先 `load_dotenv()` 展开；不行就直接填真实 key |
@@ -703,10 +703,10 @@ def stream_answer(...same args...) -> Iterator[dict]:
 | 位置 | 组件 | 配置 |
 |---|---|---|
 | 本机 Windows（RTX 5060 8GB） | 两个 FastAPI（:8001 / :8002）+ 两个工作流 + 本地 BGE-M3 | Python 3.11 + uv 单工程；`BGE_DEVICE=cuda:0`、`BGE_FP16=True` |
-| 本机 VM `192.168.10.50` | Milvus `:19530` | `MILVUS_URL=http://192.168.10.50:19530`；collection `fin_chunks_v1`（新） |
-| 本机 VM `192.168.10.50` | MinIO `:9000` | `MINIO_ENDPOINT=192.168.10.50:9000`；单桶 `finrag-kb`（新，自动创建） |
-| 本机 VM `192.168.10.50` | MongoDB `:27017` | `MONGO_URL=mongodb://192.168.10.50:27017`；库 `finance_rag`（新） |
-| 本机 VM `192.168.10.50` | Langfuse `:3000` | `LANGFUSE_HOST=http://192.168.10.50:3000`；key 与 project_id 需你从 Langfuse 项目设置补进 `.env` |
+| 本机 VM `<infra-host>` | Milvus `:19530` | `MILVUS_URL=http://<infra-host>:19530`；collection `fin_chunks_v1`（新） |
+| 本机 VM `<infra-host>` | MinIO `:9000` | `MINIO_ENDPOINT=<infra-host>:9000`；单桶 `finrag-kb`（新，自动创建） |
+| 本机 VM `<infra-host>` | MongoDB `:27017` | `MONGO_URL=mongodb://<infra-host>:27017`；库 `finance_rag`（新） |
+| 本机 VM `<infra-host>` | Langfuse `:3000` | `LANGFUSE_HOST=http://<infra-host>:3000`；key 与 project_id 需你从 Langfuse 项目设置补进 `.env` |
 | 公网 | MinerU API v4、阿里云百炼 DashScope | `MINERU_API_TOKEN`、`OPENAI_API_KEY`/`OPENAI_API_BASE`、`TEXT_RERANK_*` |
 
 - **阿里云 ECS（Ubuntu 24.04 / 2C2G / 40GiB）不参与本项目**：用户已决定不升配；后续若要迁云，需升到 4C8G 并解决 ECS 到本机 VM Langfuse 的网络可达问题。
@@ -725,18 +725,18 @@ def stream_answer(...same args...) -> Iterator[dict]:
 
 ## 12. 你（项目负责人）开工前要准备的东西
 
-1. **本机 VM**：确认 `192.168.10.50` 上 Milvus / MinIO / MongoDB / Langfuse 都在运行、本机可访问；确认 MinIO 的 access/secret 与 Mongo 是否需要账密（新 `.env` 已按旧 env 填入 `minioadmin/minioadmin`、无账密 Mongo，如实际不同请改 `.env`）。
+1. **本机 VM**：确认 `<infra-host>` 上 Milvus / MinIO / MongoDB / Langfuse 都在运行、本机可访问；确认 MinIO 的 access/secret 与 Mongo 是否需要账密（新 `.env` 已按旧 env 填入 `minioadmin/minioadmin`、无账密 Mongo，如实际不同请改 `.env`）。
 2. **新项目 `.env`（已由主对话生成，位于仓库根、被 gitignore）**：`JWT_SECRET` 已随机生成；MinerU token、百炼 `OPENAI_API_KEY=${QWEN_API_KEY}` / `OPENAI_API_BASE`、`BGE_*`、`MILVUS_URL`、`MONGO_URL`、`MINIO_*`、`LLM_MODEL_*`、`TEXT_RERANK_*`、端口、seed 账号等均已填好；**只剩 Langfuse 三项待你补**：`LANGFUSE_PUBLIC_KEY`、`LANGFUSE_SECRET_KEY`、`LANGFUSE_TRACE_URL_TEMPLATE`（把 `replace-project-id` 换成 Langfuse 项目的真实 project id）。`.env.example` 同步提供（占位符版本，可提交）。
    - 旧 env 中 `ITEM_NAME_COLLECTION`、`ENTITY_NAME_COLLECTION`、`BGE_RERANKER_*`、`VL_MODEL`、`ITEM_MODEL`、`MCP_*`、`DATA_BASED_ROOT_DIR`、`MODELSCOPE_*`、`HF_HOME`、`MINERU_MODEL_SOURCE`、`EMBEDDING_MODEL` 新项目不使用，已从新 `.env` 剔除。
    - `OPENAI_API_KEY=${QWEN_API_KEY}` 依赖启动环境里存在 `QWEN_API_KEY`（你当前 shell 已设置）；若 Orca/终端里没有该变量导致 401，把真实 key 直接填到 `OPENAI_API_KEY=` 即可。
 3. **路径检查结果**（已在本机核对）：
-   - 存在：`D:/2_study/ai全能开发/step3/大模型相关资料/bge-m3`（`BGE_M3_PATH` 已填）、`D:/ai_models/modelscope_cache`、`D:/ai_models/huggingface_cache`、`D:/2_study/ai全能开发/step4/rag_output`。
-   - 不存在：`D:/ai_models/modelscope_cache/models/BAAI/bge-reranker-large`（新项目用云端 `qwen3.7-text-rerank`，**不需要**）。
+   - 存在：`<bge-m3-model-dir>`（`BGE_M3_PATH` 已填）、`<models-dir>/modelscope_cache`、`<models-dir>/huggingface_cache`、`<old-project-output>`。
+   - 不存在：`<models-dir>/modelscope_cache/models/BAAI/bge-reranker-large`（新项目用云端 `qwen3.7-text-rerank`，**不需要**）。
    - 本机 PATH 中没有 `mineru` CLI；新项目走 MinerU 云端 API，不需要本地安装 MinerU。
    - `MD_ROOT_DIR=./temp-files` 相对路径不存在没关系：`config/settings.py` 会按仓库根解析并自动创建。
    - 当前 shell 中 `QWEN_API_KEY` 已设置，`${QWEN_API_KEY}` 可解析；`DASHSCOPE_API_KEY` 未设置（新项目统一用 `OPENAI_API_KEY` 给 LLM 与 DashScope TextReRank）。
 4. **本机 GPU**：RTX 5060 Laptop 8GB 已确认可用；新 `.venv` 安装带 CUDA 的 torch（可复用/参考现有 `ragproject/.venv` 的安装方式），supervisor 预检会加载 BGE-M3 做一次编码 smoke test。
-5. **Langfuse 三项（唯一待你补的凭据）**：到 `http://192.168.10.50:3000` 的 Langfuse 项目设置复制 Public Key、Secret Key、Project ID，填进仓库根 `.env` 的 `LANGFUSE_PUBLIC_KEY`、`LANGFUSE_SECRET_KEY`、`LANGFUSE_TRACE_URL_TEMPLATE`（把 `replace-project-id` 替换为真实 project id）；不补也能开发与问答，只是没有 trace 与「查看链路」。
+5. **Langfuse 三项（唯一待你补的凭据）**：到 `http://<infra-host>:3000` 的 Langfuse 项目设置复制 Public Key、Secret Key、Project ID，填进仓库根 `.env` 的 `LANGFUSE_PUBLIC_KEY`、`LANGFUSE_SECRET_KEY`、`LANGFUSE_TRACE_URL_TEMPLATE`（把 `replace-project-id` 替换为真实 project id）；不补也能开发与问答，只是没有 trace 与「查看链路」。
 6. **Orca 与 Git（仓库已初始化）**：`finance-rag-cs` 已在 `main` 有初始提交（PRD v1.2、`.gitignore`、`.worktreeinclude`、`.env.example`、`data/seed/`）；可选建私有远端并 push；按第 8.5 节在 Orca 添加项目 → main 跑 supervisor → 创建 4 个工作树。
 
 ---
@@ -875,37 +875,37 @@ TEXT_RERANK_INSTRUCT=针对给定的查询，检索能够解答该查询的相�
 RERANK_TOP_N=5
 
 # ===== Local BGE-M3 (RTX 5060, cuda:0) =====
-BGE_M3_PATH=D:/2_study/ai全能开发/step3/大模型相关资料/bge-m3
+BGE_M3_PATH=<bge-m3-model-dir>
 BGE_M3=BAAI/bge-m3
 BGE_DEVICE=cuda:0
 BGE_FP16=True
 BGE_BATCH_SIZE=16
 EMBEDDING_DIM=1024
 
-# ===== Milvus (local VM 192.168.10.50) =====
-MILVUS_URL=http://192.168.10.50:19530
+# ===== Milvus (local VM <infra-host>) =====
+MILVUS_URL=http://<infra-host>:19530
 MILVUS_TOKEN=
 CHUNKS_COLLECTION=fin_chunks_v1
 MILVUS_METRIC_TYPE=COSINE
 RECALL_TOP_K=30
 RRF_K=60
 
-# ===== MongoDB (local VM 192.168.10.50) =====
-MONGO_URL=mongodb://192.168.10.50:27017
+# ===== MongoDB (local VM <infra-host>) =====
+MONGO_URL=mongodb://<infra-host>:27017
 MONGO_DB_NAME=finance_rag
 
-# ===== MinIO (local VM 192.168.10.50) =====
-MINIO_ENDPOINT=192.168.10.50:9000
+# ===== MinIO (local VM <infra-host>) =====
+MINIO_ENDPOINT=<infra-host>:9000
 MINIO_ACCESS_KEY=replace-me        # 实际 .env 复用旧 env（minioadmin/minioadmin）
 MINIO_SECRET_KEY=replace-me
 MINIO_SECURE=false
 MINIO_BUCKET_NAME=finrag-kb
 
-# ===== Langfuse (local VM 192.168.10.50) =====
-LANGFUSE_HOST=http://192.168.10.50:3000
+# ===== Langfuse (local VM <infra-host>) =====
+LANGFUSE_HOST=http://<infra-host>:3000
 LANGFUSE_PUBLIC_KEY=replace-me
 LANGFUSE_SECRET_KEY=replace-me
-LANGFUSE_TRACE_URL_TEMPLATE=http://192.168.10.50:3000/project/replace-project-id/traces/{trace_id}
+LANGFUSE_TRACE_URL_TEMPLATE=http://<infra-host>:3000/project/replace-project-id/traces/{trace_id}
 
 # ===== Import pipeline =====
 CHUNK_SIZE=800
