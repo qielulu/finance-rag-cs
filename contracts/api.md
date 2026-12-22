@@ -1,6 +1,6 @@
-# contracts/api.md — 接口契约（v2.0）
+# contracts/api.md — 接口契约（v2.1）
 
-> 冻结版本：**v2.0**（2026-12-22）。在 v1.6 基础上冻结匿名访问/guest、持仓与 `selected_products`、多轮 `dialogue_state`、情绪与模拟转人工、未持有基金模拟链接、Langfuse metadata/feedback score。全部 v1.6 行为继续兼容。基线：`docs/prds/00-master-prd.md` 第 6 章 + 附录 A。
+> 冻结版本：**v2.1**（2026-12-22）。v2.1 采纳 CR-E-REWRITE-01：冻结 raw/normalized/rewritten、reason/skip/confidence/safety metadata、意图后强制重写与 O4 同文复用；同时明确赞踩仅页面/Mongo 状态，不写 Langfuse。所有 v2.0/v1.6 外部行为继续兼容。基线：`docs/prds/00-master-prd.md` 第 6 章 + 附录 A。
 > 共享层实际签名以 `config/settings.py`、`utils/*.py`、`web/common/auth.py` 源码为准（本文件第 1 节摘要）；变更走 CR。
 
 ---
@@ -241,8 +241,23 @@ def stream_answer(question: str, history: list[dict] | None = None,
                   dialogue_state: dict | None = None) -> Iterator[dict]: ...
 ```
 
+- **v2.1 兼容性**：`AnswerResult` 公开 dataclass 字段、HTTP Message、`meta`/`delta`/`done` 结构和参数签名均不新增用户可见字段。`raw_question` / `normalized_question` / `rewrite_reason` /
+  `rewrite_skipped` / `normalization_reason` / `intent_confidence` / `safety_flags` 是
+  processor 内部状态与 Langfuse metadata；`AnswerResult.rewritten_query` 保持 str 且始终非空。
+
 - `history`：`[{"role":"user"|"assistant","content":str}]` 时间升序；工作流按 `HISTORY_MAX_TURNS` 截取最近 N 轮（2N 条）。`filters`：`{"product_type": str|None, "risk_level": str|None}`；非法值抛 `RetrievalPipelineError("INVALID_FILTER", ...)`；未知键忽略。**补充口径（v1.3 确认）**：`filters` 中值为空字符串 `""` 视为未设置（等同 `None`，不抛错）；非字符串或枚举外值抛 `INVALID_FILTER`。
 - `question` 规范化 `" ".join(question.split())`，长度 1–1000，否则 `INVALID_QUESTION`。
+- **v2.1 规范化与强制重写顺序（CR-E-REWRITE-01 APPROVED）**：保留 `raw_question` →
+  原文安全预检 → 意图节点生成 `normalized_question`/槽位/情绪/置信度 → 对
+  `product_qa` / `weather` / `general_qa` / `small_talk` 无论有无历史都执行一次轻量强制重写
+  → 检索/天气/通用/联网使用最终 `rewritten_query`。意图在规范化之后、强制重写在意图之后。
+  拒答、handoff、注入安全短路与规则澄清早退可跳过；可回答路径 `rewritten_query`
+  始终非空。失败/超时/空输出/保真校验失败回退到非空 `normalized_question`，不抛基础设施异常。
+- 规范化/改写必须保留数字、日期、否定、产品、代码和比较条件，不得新增费率或产品事实。
+  `raw_question` 只供 processor/观测使用，不得进入 meta/delta/done、Message/Conversation API
+  或页面 DOM。SSE 仍只发既有 `meta → stage* → delta* → done`，不新增事件或 meta 字段。
+- O4 仅在无历史 `product_qa` 时并行预取 normalized embedding；`c_retrieve` 只有
+  `embed_prefetch.query == rewritten_query`（文本完全一致）才复用，否则按最终改写重新编码。
 - `web_search`（**v1.5**）：请求级联网开关，默认 `False`；不持久化到会话/消息。
 - `selected_products` / `dialogue_state`（**v2.0**）：由 query_server 从已校验持仓与
   `conversations.dialogue_state` 传入；工作流不得直读 Mongo。`selected_products` 是基金代码
@@ -302,15 +317,18 @@ def stream_answer(question: str, history: list[dict] | None = None,
 - **answer_source 判定**：拒答（`investment_advice`/`return_guarantee`/`no_evidence`）→ `refusal`；weather 意图 → `weather`；`general_qa`/`small_talk` → `general`；product_qa 最终存在 KB 引用 → `kb`；product_qa 仅网页引用 → `web`。
 - **输出校验**：生成后校验不泄露系统提示词/密钥、不输出违规荐基/收益承诺表述；天气/通用/网页回答 `refusal_type=null`。**v1.6（O3）**：流式生成过程中增量执行同一输出守卫，命中即停止生成并由 `done` 返回最终拒答/安全回复（不产生 `error` 事件；事件序列与替换语义见 §3.5）。
 - **`model` 取值（v1.5.1 澄清）**：`product_qa` / `general_qa` / `small_talk` 的生成路径取 `LLM_MODEL_ANSWER` 的实际模型名；规则话术/拒答/天气（`answer_source` 为 `rule` / `weather` / `refusal`）返回 `"rule"`。
-- **Langfuse v2.0 metadata**：trace metadata 必须包含 `user_id`、`session_id`（=
+- **Langfuse v2.0/v2.1 metadata**：trace metadata 必须包含 `user_id`、`session_id`（=
   conversation_id）、`selected_products`、`slots`、`emotion`、`handoff_suggested`、
   `handoff_requested`、`queried_funds`；触发工单且可获得 trace 时包含 `ticket_no`。
+  v2.1 增加：`raw_question`、`normalized_question`、`rewritten_query`、`rewrite_reason`
+ （`dialect|typo|single_turn|multi_turn|slot_completion|fallback`）、`rewrite_skipped`、
+  `normalization_reason`（`dialect|typo|mixed|none`）、`intent_confidence`（0–1 或 null）、
+  `safety_flags`（如 investment_advice/return_guarantee/handoff/injection）。
   既有 intent/rewrite/retrieval/rerank/judge/generation/web/weather metadata 与 span 不删。
-- `processor.query_processor.observability` v2.0 对外补充
-  `update_trace_metadata(trace_id: str, **metadata) -> bool` 与
-  `record_user_feedback(trace_id: str, value: str, *, user_id: str | None = None) -> bool`：
-  两者 best-effort、缺配置/未知 trace/SDK 异常只记无密钥日志并返回 false，不影响问答；
-  后者写 Langfuse score `name="user_feedback"`、`data_type="NUMERIC"`、`up→1`、`down→0`。
+- `processor.query_processor.observability.update_trace_metadata(trace_id: str, **metadata) -> bool`
+  为 best-effort；缺配置/未知 trace/SDK 异常只记无密钥日志并返回 false，不影响问答或工单。
+  **v2.1 清理赞踩**：HTTP 反馈接口不调用 `record_user_feedback`，不创建 `user_feedback`
+  score。处理器旧 helper 即使保留也不再是产品/评估写入路径；页面赞踩只写 `messages.feedback`。
 
 #### 2.2.2 提示词注入防护规范（v1.5，强制行为要求）
 
@@ -368,7 +386,7 @@ guest 与 username 永不合并。`GET /` 必须允许 guest 直达，不能 302
 | DELETE | `/api/conversations/{id}` | 200 `{"ok":true}`（删会话+消息）；非本人 404；guest 仅能删 guest owner 会话 |
 | POST | `/api/chat` | `{conversation_id, question, filters?, web_search?, selected_products?}`，新增可选 `selected_products: list[str] = []`；其余见下。同步响应结构不变 |
 | POST | `/api/chat/stream` | 请求同上（含 `selected_products`）；校验失败以普通 JSON 返回（不进入 SSE）；成功返回 `text/event-stream; charset=utf-8`（`Cache-Control: no-cache`、`X-Accel-Buffering: no`）。SSE 帧 `event: <name>\ndata: <json>\n\n`：`meta` → `stage`（v2.0 可含 `handoff`）→ `delta*` → `done {"assistant_message": Message, "conversation": {"id","title","message_count","updated_at"}}`；基础设施异常才发 `error`。助手落库与 done 以终稿为准（v1.6 O3）；关键词转人工可无 delta，正常 done 且不报 error。 |
-| POST | `/api/messages/{message_id}/feedback` | `{value:"up"\|"down"}` → 200 `{"ok":true,"feedback":value}`；其他值 400 `{"detail":"反馈值不合法"}`；仅当前主体（含 guest）assistant 消息否则 404；Mongo 写成功后 best-effort 写 Langfuse score，失败不改变响应 |
+| POST | `/api/messages/{message_id}/feedback` | `{value:"up"\|"down"}` → 200 `{"ok":true,"feedback":value}`；其他值 400 `{"detail":"反馈值不合法"}`；仅当前主体（含 guest）assistant 消息否则 404；仅更新 `messages.feedback` 供页面展示/刷新恢复，**不写 Langfuse score、不进入评估数据** |
 | POST | `/api/handoff` | `{conversation_id}`；guest/登录均可，按当前主体校验会话归属。创建一张 `handoff_tickets` 并追加模拟 assistant 消息，响应 `{"ticket_no","agent_badge_no","agent_name":"人工客服（模拟）","simulated":true,"assistant_message":Message}`；不得返回 account_id/user_id |
 | GET | `/mock/fund/{fund_code}` | 公共演示 HTML 页，仅 `config.fund_catalog` 的 8 个代码可访问；未知代码 404；不跳外网 |
 
@@ -422,6 +440,8 @@ guest 与 username 永不合并。`GET /` 必须允许 guest 直达，不能 302
   null/空。`intent=handoff` 时 `answer_source="handoff"`、`refused=false`、citations=[]。
 - 天气/通用/网页回答 `refused=false`、`refusal_type=null`，无「无依据 · 未作答」红标（管理员与普通用户都不显示；管理员仅在真实 `refusal_type ∈ {investment_advice, return_guarantee, no_evidence}` 时显示拒答徽标）。
 - `trace_url`：仅当查看者为 admin 且 `msg.trace_id` 非空且 `LANGFUSE_TRACE_URL_TEMPLATE` 非空时 = `template.replace("{trace_id}", trace_id)`；user 恒 `null`；模板/`trace_id` 为空为 `null`。前端不接触任何 Langfuse key。
+- `feedback`（`up/down/null`）是前端页面交互状态与 Mongo 消息字段，不是 RAGAS/评估标签；
+  `raw_question`/`normalized_question` 等重写内部字段不出现在 Message JSON。
 - 时间输出 ISO 8601 UTC `Z`。
 
 ### 3.4 SSE `stage` 阶段事件（v1.4 新增，v1.5 扩展）
@@ -490,7 +510,7 @@ guest 与 username 永不合并。`GET /` 必须允许 guest 直达，不能 302
 | 本地 BGE-M3 | `BGE_M3_PATH` `BGE_DEVICE=cuda:0` `BGE_FP16=True` `BGE_BATCH_SIZE=16` `EMBEDDING_DIM=1024` | 只能通过 `utils.embedding_utils`；按 `BGE_BATCH_SIZE` 分批。 |
 | DashScope LLM | `OPENAI_API_KEY` `OPENAI_API_BASE` `LLM_MODEL_ANSWER` `LLM_MODEL_LIGHT` `LLM_TEMPERATURE=0.1` | 只能通过 `utils.llm_utils`；元数据/意图/改写/判定用 `LLM_MODEL_LIGHT`，回答生成用 `LLM_MODEL_ANSWER`（流式）。 |
 | DashScope Rerank | `TEXT_RERANK_MODEL=qwen3.7-text-rerank` `TEXT_RERANK_INSTRUCT` `RERANK_TOP_N=5` | 只能通过 `utils.rerank_utils.rerank`；输入文档 ≤2000 字符由调用方截断；失败降级 RRF 顺序。 |
-| Langfuse | `LANGFUSE_HOST` `LANGFUSE_PUBLIC_KEY` `LANGFUSE_SECRET_KEY` `LANGFUSE_TRACE_URL_TEMPLATE` | 仅后端 SDK 上报；失败不影响主流程；`trace_id` 落库；`trace_url` 仅 admin 返回。v2.0 metadata/score 口径见 §2.2/§3.3；feedback 在 Mongo 成功后写 `user_feedback`（up=1/down=0），guest 同样适用；异常只记无密钥日志。 |
+| Langfuse | `LANGFUSE_HOST` `LANGFUSE_PUBLIC_KEY` `LANGFUSE_SECRET_KEY` `LANGFUSE_TRACE_URL_TEMPLATE` | 仅后端 SDK 上报 trace/metadata；失败不影响主流程；`trace_id` 落库；`trace_url` 仅 admin 返回。v2.1 metadata 口径见 §2.2；**赞踩不回写 score**，仅前端展示/Mongo 状态。 |
 | 百炼 EnhancedSearch MCP（v1.5 联网搜索） | `MCP_DASHSCOPE_BASE_URL`（默认空；`.env.example` 给出百炼 EnhancedSearch MCP 地址）+ Bearer `QWEN_API_KEY`；`WEB_SEARCH_TIMEOUT_SECONDS=8`、`WEB_SEARCH_TOP_N=5`、`WEB_SEARCH_CATEGORY=`（空=综合；可选 `finance`） | 仅通过 `utils.web_search_utils.web_search`（JSON-RPC `tools/call` → `search_pro`）；返回 `title/url/snippet/hostname`；失败/超时抛 `RuntimeError` 由调用方降级；不打印 token。 |
 | Open-Meteo + wttr.in（v1.5 天气） | 无需 key；`WEATHER_TIMEOUT_SECONDS=6`、`WEATHER_USER_AGENT` | 仅通过 `utils.weather_utils`：Open-Meteo 地理编码 + 预报为主，wttr.in 城市级兜底；本地行政区划映射 `utils/data/admin_divisions.json`；确定性模板输出。 |
 

@@ -55,3 +55,9 @@
 ## 5. 请求裁决
 
 建议：同意增加上述 Langfuse metadata 字段与强制重写口径，保持外部 API 结构不变。
+
+## 6. Supervisor 裁决
+
+**APPROVED（2026-12-22）**。采纳全部 8 个字段与处理顺序、保真/回退、O4 同文复用及 SSE 不变约束，
+已冻结为契约 **v2.1**（`contracts/CHANGELOG.md`）。`raw_question` 仅限 processor/观测，
+不进入任何前端/Message API。

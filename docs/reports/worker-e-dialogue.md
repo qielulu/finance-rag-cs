@@ -220,3 +220,11 @@ uv run pytest -m "not integration" -q
 - CR 文件：`docs/change-requests/worker-e-dialogue.md`。`contracts/**`、`config/**`、`utils/**`、`web/**`、`scripts/**`、`eval/**`、`pyproject.toml` 均未修改。
 - 未执行真实 LLM/API、真实 Mongo/Milvus/MinIO/Langfuse 集成、25+25 或 RAGAS；本轮计数均为离线 mock。真实模型对方言规范化的质量与真实网络耗时仍需集成验收，但已通过单次调用、强制模式、保真校验、2s 硬回退和 O4 同文复用降低风险。
 - 本轮提交信息：`feat(query_processor): always-on normalized query rewrite with fast path`；提交哈希见分支 HEAD / worker_done，不 push 到 `main`、不合并。
+
+## 9. Supervisor 处理结论（2026-12-22）
+
+- `CR-E-REWRITE-01`：**APPROVED**。8 个内部/metadata 字段、原文安全预检→意图规范化→可回答
+  意图强制重写、保真回退、O4 同文复用与 SSE 不变约束均已写入契约 v2.1。
+- E 实现提交 `f1133b0` 已 cherry-pick 到 `main` 为 `19f8097`；所有文件均在 E 所有权内。
+- v2.1 同时按用户要求清理赞踩观测：HTTP 反馈仍更新消息供页面展示/刷新恢复，但不再写
+  Langfuse `user_feedback` score，也不作为评估数据。

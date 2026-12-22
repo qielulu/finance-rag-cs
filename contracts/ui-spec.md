@@ -1,6 +1,6 @@
-# contracts/ui-spec.md — 页面与交互规格（v2.0）
+# contracts/ui-spec.md — 页面与交互规格（v2.1）
 
-> 冻结版本：**v2.0**（2026-12-22）。检索页允许 guest、登录用户持仓 chips、模拟转人工服务、未持有基金模拟链接与内部状态不暴露规则；其余 v1.6 交互继续有效。原生 HTML / CSS / JS。
+> 冻结版本：**v2.1**（2026-12-22）。新增说明：规范化/强制重写只影响服务端检索与观测，不新增页面字段；赞踩只用于当前页面和 Mongo 刷新恢复，不计入评估、不写 Langfuse。其余 v2.0/v1.6 交互继续有效。原生 HTML / CSS / JS。
 > 共享样式 `web/common/static/base.css` 定义设计 tokens 与公共组件；页面自己的 `app.css` 只写页面特有布局，**必须**先引入 `/static/common/base.css`。
 > 安全底线：所有动态内容（文件名、标题、消息、引用、会话标题、报错文案）用 `textContent` / `createElement` 渲染；Markdown 渲染先整体转义再解析受限语法；**禁止**把用户输入或模型输出直接拼进 `innerHTML`。
 
@@ -182,6 +182,10 @@
   - `delta` 为临时预览文本（可能被输出守卫早停或事后 compliance 替换）；收到 `done` 必须用 `data.assistant_message` **整条替换**当前助手消息（正文 + 来源区 + 底部工具行），不能把 `delta` 拼接结果当终稿，不能在 `done` 后残留旧预览或旧引用。
   - 输出守卫早停不产生 SSE `error` 事件：页面不弹错误 toast、不进入错误态，正常以 `done` 渲染最终拒答/安全回复（或正常回答）。
   - 拒答徽标规则不变：早停 `refusal_type` 为 `investment_advice` / `return_guarantee` 时按既有角色规则显示（仅 admin 且真实 `refusal_type ∈ {investment_advice, return_guarantee, no_evidence}` 时渲染；普通用户恒不渲染）；`leak` 安全回复 `refusal_type=null` → 无拒答徽标。
+- **v2.1 重写与赞踩边界**：`raw_question` / `normalized_question` / `rewrite_reason` / `confidence` /
+  `safety_flags` 仅供服务端处理器与 Langfuse metadata，页面不得请求、渲染或持久化。赞/踩按钮
+  仍保留 active 状态和刷新恢复，但只是页面交互/Mongo `feedback`；不得宣称用于评估，后端也不写
+  Langfuse score。
 - 刷新/切换会话：`GET /api/conversations/{id}/messages` 恢复消息、引用、拒答徽标、反馈状态、
   `fund_links`、`handoff` 模拟卡片与 admin 的 `trace_url`；不请求/显示 dialogue_state。
 

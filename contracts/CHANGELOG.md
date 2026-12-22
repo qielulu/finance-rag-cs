@@ -3,6 +3,25 @@
 All contract changes go through a change request (`docs/change-requests/<agent>.md`) reviewed by the supervisor on `main`.
 Version bump: minor +0.1 per approved CR; frozen baseline entered at Phase 0.
 
+## v2.1 (2026-12-22) — 规范化问法、意图后强制重写与赞踩边界
+
+- **CR-E-REWRITE-01（APPROVED）**：固定处理顺序为 `raw_question` → 原文安全预检 → 意图节点
+  规范化/槽位/情绪/置信度 → 可回答意图无论单轮/多轮均强制轻量重写 → 下游统一使用
+  `rewritten_query`。拒答、handoff、注入安全和规则澄清早退可跳过；可回答路径最终
+  `rewritten_query` 始终非空，重写失败回退非空 `normalized_question`，不抛基础设施异常。
+- 采纳内部/观测字段：`raw_question`、`normalized_question`、`rewritten_query`、
+  `rewrite_reason`、`rewrite_skipped`、`normalization_reason`、`intent_confidence`、
+  `safety_flags`。它们写入 Langfuse metadata，不进入 HTTP/SSE/Message/Conversation/DOM；
+  `AnswerResult` 公开字段与 SSE 事件结构不变。
+- **O4 保真**：仅无历史 `product_qa` 可并行 normalized embedding；只有预取 query 与最终
+  `rewritten_query` 文本完全一致才复用，否则按最终改写重算。规范化/改写不得新增事实、数字、
+  日期或删除否定/产品/代码/比较条件。
+- **`data-model.md` / `api.md` / `ui-spec.md`**：补 v2.1 内部字段、metadata 枚举、顺序与
+  不暴露规则；明确 `raw_question` 仅内部/观测。
+- **赞踩清理（用户确认）**：`POST /api/messages/{id}/feedback` 只更新 Mongo `messages.feedback`
+  供页面展示/刷新恢复，不计入评估数据；query_server 移除 Langfuse feedback bridge 与调用，
+  不再创建 `user_feedback` score。既有赞踩 UI、归属校验、幂等/切换行为和响应结构保留。
+
 ## v2.0 (2026-12-22) — 身份/持仓、多轮槽位、模拟转人工、基金链接与评估观测
 
 - **匿名访问与身份隔离**：检索页 `/` 与问答/会话接口允许 guest；首次无登录访问生成

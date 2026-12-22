@@ -1,6 +1,6 @@
-# contracts/data-model.md — 数据模型契约（v2.0）
+# contracts/data-model.md — 数据模型契约（v2.1）
 
-> 冻结版本：**v2.0**（2026-12-22）。新增匿名 guest、内部账户映射、持仓、对话状态、模拟人工工单、基金链接、情绪/转人工信号和 Langfuse 反馈字段；保留 v1.6 全部历史语义。基线：`docs/prds/00-master-prd.md` 第 5 章、第 6 章、附录 A。
+> 冻结版本：**v2.1**（2026-12-22）。v2.1 冻结规范化问法/强制重写内部字段与 Langfuse metadata，并明确赞踩仅为页面与消息状态、不写 Langfuse；保留 v2.0/v1.6 全部历史语义。基线：`docs/prds/00-master-prd.md` 第 5 章、第 6 章、附录 A。
 > 变更必须走 CR（`docs/change-requests/<agent>.md`）→ supervisor 更新本文件 + `CHANGELOG.md`（版本 +0.1）。
 > 所有服务与工作流只通过 `config.settings.settings` 读取地址/库名/集合名/桶名，不硬编码。
 
@@ -110,6 +110,37 @@
   `ambiguous_city` / `ambiguous_district` / `missing_detail`。下一轮补槽命中后清空。
 - `last_products[]` 为目录基金对象 `{fund_code, product_name, short_name, share_class}`；
   `last_selected_products` 为已校验基金代码列表（保持请求顺序并去重）。
+
+### 1.7 规范化、强制重写与反馈边界（v2.1，CR-E-REWRITE-01）
+
+- 处理顺序固定为：保留 `raw_question` → 原文安全关键词预检 → 意图节点返回规范化问法与槽位 →
+  对可回答意图执行强制轻量重写 → 检索/天气/通用生成均使用最终 `rewritten_query`。
+- 拒答（投资建议/收益承诺）、`handoff`、注入安全短路与规则澄清早退可跳过重写；
+  可回答路径（`product_qa`/`weather`/`general_qa`/`small_talk`）无论有无历史均必须执行一次。
+  重写超时、失败、空/超长输出或保真校验失败回退到非空 `normalized_question`，不抛基础设施异常。
+- 内部状态/结果链路字段（不是 HTTP Message、Conversation 或前端字段）：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `raw_question` | str | 去边界空白后的用户原文；仅 processor/观测使用，不向前端返回 |
+| `normalized_question` | str | 意图节点规范化后的标准问法；安全短路时等于原文 |
+| `rewritten_query` | str | 最终检索/工具/生成查询；可回答路径始终非空，拒答/handoff 可为原文 |
+| `rewrite_reason` | str | `dialect` · `typo` · `single_turn` · `multi_turn` · `slot_completion` · `fallback` |
+| `rewrite_skipped` | bool | 安全短路/规则早退跳过重写为 true；与失败回退 `rewrite_reason=fallback` 独立 |
+| `normalization_reason` | str | `dialect` · `typo` · `mixed` · `none` |
+| `intent_confidence` | float \| null | 0–1；意图兜底可为 0 |
+| `safety_flags` | list[str] | 如 `investment_advice` / `return_guarantee` / `handoff` / `injection` |
+
+- 意图在规范化之后；强制重写在意图之后。意图同一次轻量 LLM 调用可同时返回 intent、
+  normalized_question、slots、emotion、confidence 与 normalization_reason，但不得额外增加对用户可见字段。
+- 规范化/改写不得凭空新增数字、日期、费率、收益率、产品事实，也不得删掉否定、产品、代码、日期
+  或比较条件；失败回退并记 `rewrite_fallback` warning。
+- O4 normalized embedding 预取只可用于无历史 `product_qa`；仅在
+  `embed_prefetch.query == rewritten_query` 文本完全一致时复用，否则按最终改写重新编码。
+- 上述 8 个字段写入 Langfuse `chat-answer` metadata；`raw_question` 仅内部/观测，不进入
+  `meta`/`delta`/`done`、Message JSON、Conversation API 或页面 DOM。
+- `messages.feedback` 仅保存页面赞/踩并用于刷新恢复；它不是评估数据，反馈接口不得写 Langfuse
+  `user_feedback` 或其他 score。评估集与导出器不得把该 UI 状态当 ground truth/RAGAS 信号。
 
 ---
 
@@ -232,10 +263,10 @@
 | `refusal_type` | str \| null | null | 枚举（v1.5：仅 `investment_advice`/`return_guarantee`/`no_evidence`/`null`；天气/通用/网页回答恒 `null`） |
 | `intent` | str \| null | null | 枚举（v2.0 可含 `handoff`）；user 消息为 null |
 | `answer_source` | str | `"kb"` | **v1.5 新增**：`kb`（知识库回答）/ `web`（仅网页证据）/ `weather`（天气工具）/ `general`（通用问答/闲聊）/ `refusal`（拒答）。旧数据缺失时读取回退规则见 §1.4 |
-| `rewritten_query` | str \| null | null | user 消息为 null（可选存储，接口 Message JSON 不返回） |
+| `rewritten_query` | str \| null | null | user 消息为 null；assistant 可回答消息记录最终非空查询，拒答/handoff 可为原文；接口 Message JSON 不返回 |
 | `trace_id` | str \| null | null | |
 | `latency_ms` | int \| null | null | assistant 消息耗时；user 消息 null |
-| `feedback` | str \| null | null | `up` \| `down` \| null（仅 assistant 消息可被评分） |
+| `feedback` | str \| null | null | `up` \| `down` \| null（仅 assistant 消息页面赞踩与刷新恢复；不进入评估数据、不写 Langfuse） |
 | `handoff_suggested` | bool | false | 强烈负面/投诉/账户异常暗示时为 true；仅提示，不代表已建工单 |
 | `handoff_requested` | bool | false | 服务端/内部记录本轮是否因关键词转入模拟人工；Message JSON 可省略 |
 | `handoff` | object \| null | null | 已创建模拟工单时 `{ticket_no, agent_badge_no, agent_name, simulated}` |
