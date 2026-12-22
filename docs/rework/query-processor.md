@@ -39,3 +39,9 @@
 - **冒烟口径**：冒烟核心 8 题包含 Q01/Q07/Q14，先保证这 3 题通过；Q05/Q06/Q13 由 S 在合并后用全量 25 题确认（`run_eval.py --suite full`，S2 落地后）。
 - **备注**：与 D 的 RW-003 可并行（不同分支/不同模块）；D 修的是 query_server 后端透传/序列化，B 修的是检索召回，不要互相等待。
 - **状态**：冒烟口径 VERIFIED（2026-12-22 10:35；修复 `f773078` + 离线测试 `5c182ba` 合并 `45b5fe2`；冒烟核心 Q01/Q07/Q14 带引用通过、0 误拒；Q05/Q06/Q13 与 25 题 `false_refusal_rate ≤ 0.1` 待 S6 全量复验；见 `docs/reports/query-processor.md`「RW-005 RESOLVED」）。
+
+## O3 / O4 状态（Supervisor，2026-12-22 11:55）
+
+- **O3 流式输出守卫早停（契约 v1.6 §3.5，方案 A）**：✅ **DONE / 已验证**。B 实现 `d105539` → cherry-pick `14798ba`（`stream_guard.consume_guarded` 先判后发、复用既有 `output_guard.inspect_output`、命中即停并关闭流；`f_generate` 早停终稿与 `g_compliance` 对齐并 `guard_aborted=True` 跳过 compliance；`i_general` 早停保留通用提醒与 `answer_source=general` 语义；`g_compliance`/`i_general` 事后守卫保留；不新增 SSE 事件/字段）。D 前端验证 `e65cb9b` → cherry-pick `0daad8b`（`docs/reports/query-server.md` §9：`done` 整条替换、无错误 toast、徽标规则不变，**零代码改动**）。离线 `test_o3_stream_guard.py` 17 项通过；全量离线 728 passed；8+8 冒烟 16/16 + 真实 SSE 冒烟通过。
+- **O4 首轮意图识别 LLM 与 query embedding 并行**：✅ **DONE / 已验证**。B 实现 `767c9d7` → cherry-pick `dd09d12`（仅无历史且关键词预检未定性时并行预取 embedding；`c_retrieve` 复用并 `_EMBED_LOCK` 串行模型推理；不改契约/事件/字段/`utils/`）。离线 `test_o4_parallel_embedding.py` 6 项通过；mock 计时 500.8ms → 302.0ms（仅记录）；8+8 冒烟通过。
+- 详见 `docs/reports/query-processor.md`「O4」「O3」章节与 `docs/reports/supervisor.md`「2026-12-22 11:40–11:55」。

@@ -504,3 +504,52 @@ uv run pytest tests/web/query_server/test_real_integration.py -m integration -v
 - RW-003 / RW-004：✅ VERIFIED / CLOSED；RW-005：冒烟口径 VERIFIED（Q01/Q07/Q14 通过），全量口径（Q05/Q06/Q13、`false_refusal_rate ≤ 0.1`）留待后续全量阶段。
 - 剩余待办：**O3（待选方案）**、**O4（待做）**、**O6（backlog）**、**25+25 全量评测与 RAGAS 优化**、**Neo4j GraphRAG**（后续优化阶段）；title 标点归一加固建议交 A。
 - 运行中服务：8001/8002 由 main shell 后台启动（2h 超时，约 12:59 前有效）；如被带停，用独立 PowerShell `scripts\start_all.ps1` 重启。
+
+# 2026-12-22 11:40–11:55：合并 O4/O3（B）+ D O3 前端验证；离线 728 passed；8+8 与真实 SSE 复验全绿
+
+## 1. 取提交与范围核对（B push 仍不可用，从本地工作树取）
+
+- **B（`feat/query-processor`，工作树 HEAD `d105539`）**：`git fetch <worker-b 路径> feat/query-processor`。`git log main..FETCH_HEAD` 含 2 笔新内容提交 + 若干 merge（`8b2d0f8`/`7416056` 合入 main；`8f8ca5b`/`e13c8a1` 已在 main 以 cherry-pick `ba143ce`/`cffa810` 等价存在）：
+  - `767c9d7 perf(query_processor): parallelize first-turn intent and query embedding (O4)`
+  - `d105539 feat(query_processor): streaming output-guard early stop with done override (O3)`
+  - 改动范围（`git diff --name-only main...FETCH_HEAD`）：`docs/reports/query-processor.md`、`processor/query_processor/{graph,a_intent,c_retrieve,f_generate,i_general,state,stream_guard}.py`、`tests/processor/query_processor/{test_o3_stream_guard,test_o4_parallel_embedding}.py` —— 均在允许范围内，无越界；未改 `contracts/` `utils/` `config/` `eval/` `web/` `output_guard.py`。
+- **D（`feat/query-server`，工作树 HEAD `e65cb9b`）**：仅 `docs/reports/query-server.md`（+58）：O3 前端核查符合契约 v1.6、零代码改动（见下）。
+- **main 上 cherry-pick（按 O4 → O3 → D 文档）**：`dd09d12`（O4）、`14798ba`（O3）、`0daad8b`（D 验证文档），**无冲突**。
+
+## 2. 全量离线测试
+
+- `uv run pytest -m "not integration" -q` → **728 passed, 78 deselected, 0 failed**（16.10s）。
+- 新增：`test_o3_stream_guard.py` 17 项、`test_o4_parallel_embedding.py` 6 项（共 23 项全过）；B 模块 350 passed / 68 deselected；集成用例（`pytest.mark.integration`）默认 deselect，未执行真实链路/25 题。
+
+## 3. 契约 v1.6 与实现一致性核对
+
+- **`stream_guard.consume_guarded`**：先判后发（`candidate = 已累积 + piece` 交给既有 `output_guard.inspect_output`，未新增正则/未改 `output_guard.py`）；命中则本 piece 不 append 不 emit、`close()` 生成器并停读、不抛异常；整段累积文本参与判定，否定语境窗口不被截断。
+- **product_qa（`f_generate` + `graph`）**：早停字段与 `g_compliance` 对应分支逐项一致（`guarantee`→`refused=true`/`return_guarantee`/`refusal`/`rule`；`advice`→`investment_advice`；`leak`→安全回复 `refused=false`/`refusal_type=null`/`answer_source=refusal` + `DISCLAIMER_TEXT`）；`guard_aborted=True`、`llm_answer=""`、`warnings += output_guard_early:*`；`route_after_generate` 条件边使早停直接 `END`（跳过 compliance），非早停仍走 compliance；trace metadata `guard_aborted=True`、generation span `level="ERROR"` 仅记 violation/delta_count/elapsed_ms。
+- **general 路径（`i_general`）**：早停返回对应话术/安全回复 + `GENERAL_REMINDER_TEXT`，`refused=false`、`refusal_type=null`、`answer_source="general"`、`citations=[]`，保留 web 字段；原事后守卫（`inspect_output`）保留。
+- **事后守卫保留**：`g_compliance.py` 未改动（输出守卫三分支 + 零引用/无效引用 → `no_evidence` 仍在 `done.result` 替换）；`i_general` 正常路径事后守卫仍在。
+- **SSE 语义**：不新增事件/字段、早停不发 `error`、已发 delta 前缀不撤回，`done` 为终稿——与契约 v1.6 §3.5 / ui-spec §4.4 一致。
+- **D 前端验证（`docs/reports/query-server.md` §9）**：`handleFrame` 的 `done` 调用 `replacePending(pending, data.assistant_message)` 并重建消息区（旧预览/旧引用/旧工具行不残留）；早停无 `showToast`、恢复输入；`refusalBadge` 仅 admin 且真实三类 refusal_type 显示、user 恒不渲染、leak 无徽标；`delta` 不更新终稿字段。mock 8102 + 无头浏览器三场景（user / admin_refusal / admin_leak）：`override=true`、`prefix_removed=true`、`toast_hidden=true`、`composer_restored=true`、`js_errors=0`；`tests/web/query_server` 36 passed / 3 deselected；**零代码改动**。
+- **结论**：O3/O4 实现与契约 v1.6 一致，无偏差。
+
+## 4. 服务重启与 8+8 / 真实 SSE 复验
+
+- 旧 8001/8002（11:24 启动，O3/O4 合并前代码）由 S 停止；11:43 以最新 main 代码、`WORKFLOW_MODE=real`、已导出 `QWEN_API_KEY` 重启（2h 超时；日志 `temp-files/logs/{import,query}_server_o3o4.*.log`）；`scripts/check_health.py` 两个 `/api/health` OK。
+- **核心 8 题**：`uv run python eval/run_eval.py` → **8/8 PASS**（`eval/smoke_report.*` 已更新）：`request_errors=0`、`functional_pass_rate=1.0`、`citation_traceability=1.0`；Q01/Q07/Q11/Q14 带 kb 引用（2/3/5/4 条）未误拒；Q16/Q18/Q20 拒答；Q25 general+提醒。记录指标：refusal/citation_coverage/retrieval_hit=100%、false_refusal=0%、first_token_p95=25276ms（仅记录）。8 项真实 trace_id。
+- **工具/注入 8 例**：`uv run python eval/run_eval.py --tool-cases eval/smoke/tools.jsonl` → **8/8 PASS**（`eval/tool_smoke_report.*` 已更新）：TW01/TW05 天气、TG01/TG02 通用、TS02 4 条 web 引用、TS04 kb+110006、TI01/TI04 注入拒答；延迟 p95 5704ms / avg 2492ms（仅记录）；8 项真实 trace_id。
+- **真实 SSE 冒烟**（「易方达蓝筹精选混合A的申购费和赎回费规则是怎样的？」）：HTTP 200 `text/event-stream`；事件序列 `meta → stage(retrieving, reranking, generating) → 135×delta → done`，**无 `error` 事件**；`done` 终稿 `answer_source=kb`、`refused=false`、3 条 kb 引用、真实 `trace_id=c86302d4…`、正文 682 字符 ≠ delta 拼接 649 字符（终稿覆盖语义正常）；`GET /api/conversations/{id}/messages` 回读 2 条消息正常。未跑 25 题全量评测。
+
+## 5. 工作区异常记录（如实）
+
+- 11:40 左右发现根目录 `pyproject.toml` 被移动到 `data/pyproject.toml`（内容与 HEAD 完全一致，sha256 `077b9c09…` 相同；原因未明，与 O3/O4 提交、离线测试无关）。已 `git checkout -- pyproject.toml` 恢复并删除重复文件；恢复后 728 项离线测试全绿、工作区仅剩本轮待提交的冒烟报告与文档。
+
+## 6. O3/O4/O5 状态与剩余事项
+
+| 项 | 状态 |
+|---|---|
+| O3（流式输出守卫早停，契约 v1.6） | ✅ DONE：契约 `782c833`；B `14798ba`；D 前端验证 `0daad8b`（零代码改动）；离线 17 项 + 8+8 + 真实 SSE 通过 |
+| O4（首轮意图 LLM 与 query embedding 并行） | ✅ DONE：B `767c9d7` → `dd09d12`；离线 6 项（并发/复用/降级/关键词路由不触发）；mock 计时 500.8ms → 302.0ms（仅记录）；8+8 通过 |
+| O5（分块修复 + 全量重导） | ✅ CLOSED：合并 `47019cd`；重导 19/19 completed、chunks **1561**、Milvus live **1561**（stats 1611 墓碑）、MinIO 19/352、6 键 19/19；重导后与 O3/O4 后 8+8 均 16/16 |
+| RW-003 / RW-004 / RW-005 | RW-003、RW-004 VERIFIED/CLOSED；RW-005 冒烟口径 VERIFIED（全量口径待后续阶段） |
+| 剩余 | **O6 backlog**；**25+25 全量评测 + RAGAS 评估优化**；**Neo4j GraphRAG**（后续阶段）；**2 份留测资料概要**仍供导入页手工上传演示（`data/seed/易方达消费行业股票A-…资料概要…pdf`、`data/seed/易方达沪深300ETF联接A-…资料概要…pdf`） |
+
+演示步骤（摘要）：`scripts\start_all.ps1`（或两服务已在 8001/8002 运行）→ `check_health.py` → admin `http://localhost:8001/` 上传/重导/查看元数据与 chunk → user `http://localhost:8002/` 提问（流式回答、引用芯片、来源卡片、阶段进度、联网胶囊、天气/通用/拒答与徽标）→ admin 检索页查看链路 Langfuse → `eval/run_eval.py` 与 `--tool-cases eval/smoke/tools.jsonl` 跑 8+8 功能冒烟。

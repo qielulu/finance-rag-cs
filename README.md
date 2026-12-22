@@ -130,7 +130,7 @@ powershell -ExecutionPolicy Bypass -File scripts\stop_all.ps1
 ## 6. 演示步骤
 
 1. **管理员导入**：打开 `http://localhost:8001/` → admin 登录（「易方达基金智能客服」导入工作台：上导入工作区、下全宽文档列表）→ 点选/拖拽/Ctrl+V 或「粘贴文本」导入 `data/seed/` 中的易方达公告（可先用 `易方达货币A-基金产品资料概要更新-20261118.pdf` 等小文件；`data/seed/` 中另留有 `易方达消费行业股票A-基金产品资料概要更新-20261130.pdf` 与 `易方达沪深300ETF联接A-基金产品资料概要更新-20261130.pdf` 两份供导入页手工测试）→ 观察进度条（MinerU 解析 → 清洗 → 元数据 → 分块 → 向量化 → 入库）→ 完成后查看详情（元数据、MD 预览、chunk 列表）。
-2. **普通用户问答**：打开 `http://localhost:8002/` → user 登录 → 点示例问题或输入「易方达货币A的基金代码、管理费和托管费分别是多少？」→ 等待中显示阶段进度，随后流式回答 + `[n]` 引用芯片 + 来源卡片 + 免责声明 + 赞/踩。
+2. **普通用户问答**：打开 `http://localhost:8002/` → user 登录 → 点示例问题或输入「易方达货币A的基金代码、管理费和托管费分别是多少？」→ 等待中显示阶段进度，随后流式回答 + `[n]` 引用芯片 + 来源卡片 + 免责声明 + 赞/踩。流式中的 `delta` 为临时预览，最终以 `done` 整条覆盖当前助手消息；输出守卫可在生成中早停，由 `done` 返回最终拒答/安全回复（不产生错误提示，见契约 v1.6 §3.5）。
 3. **合规拒答**：问「推荐一只基金」→ 投资建议拒答；问「保本吗 / 稳赚吗」→ 收益承诺拒答；问知识库没有的问题 → 无依据话术；问天气 → 越界话术。
 4. **多轮追问**：先问「易方达蓝筹精选混合A的管理费是多少？」再问「它的赎回费呢？」→ 改写后引用仍指向正确产品。
 5. **筛选**：页面「产品类型」「风险等级」下拉生效；问题中提及已入库产品名时自动聚焦该产品。
@@ -185,12 +185,13 @@ uv run python eval/run_eval.py --suite full --tool-cases eval/tool_cases.jsonl  
 - 冒烟只记录不阻塞：`first_token_p95_ms`（延迟）、`retrieval_hit_rate`、`refusal_accuracy`、`citation_coverage`、`false_refusal_rate`；报告标题注明「功能冒烟（非最终评估）」。
 - 产物隔离：冒烟写 `eval/smoke_report.*`、`eval/tool_smoke_report.*`；`eval/report.*`、`eval/tool_report.*` 仅由 `--suite full` 写入（存档证据不被覆盖）。
 
-当前状态（2026-12-22 11:35）：
+当前状态（2026-12-22 11:55）：
 
-- 离线单测：`uv run pytest -m "not integration"` → **705 passed, 78 deselected**（0 failed；集成用例默认 deselect）。
-- 8+8 功能冒烟（真实服务 8002，`WORKFLOW_MODE=real`）：**核心 8/8 + 工具/注入 8/8 全绿**（`eval/smoke_report.md/.json`、`eval/tool_smoke_report.md/.json`）；`answer_source`、多来源 citations、SSE `stage`（retrieving/reranking/generating/web_search/weather）、真实 `trace_id` 均已验证；O5 全量重导后已复跑，仍 16/16 全绿。
+- 离线单测：`uv run pytest -m "not integration"` → **728 passed, 78 deselected**（0 failed；集成用例默认 deselect；含 O3 流式守卫 17 项、O4 并行 embedding 6 项）。
+- 8+8 功能冒烟（真实服务 8002，`WORKFLOW_MODE=real`）：**核心 8/8 + 工具/注入 8/8 全绿**（`eval/smoke_report.md/.json`、`eval/tool_smoke_report.md/.json`）；`answer_source`、多来源 citations、SSE `stage`（retrieving/reranking/generating/web_search/weather）、真实 `trace_id` 均已验证；O5 全量重导后与 O3/O4 合并后均已复跑，仍 16/16 全绿。
+- O3（契约 v1.6）：流式生成过程增量输出守卫早停——`delta` 为临时预览、`done` 为唯一终稿；早停不产生 `error` 事件，终稿 `refusal_type`/`answer_source` 与事后守卫一致；零引用仍由事后 compliance 在 `done` 替换；前端收到 `done` 整条替换助手消息。O4：首轮（无历史）意图识别 LLM 与 query embedding 并行（不改契约/事件/字段）。
 - 服务演示入口：admin `http://localhost:8001/`（导入工作台）、user `http://localhost:8002/`（检索页）。
 - 数据状态（O5 后）：19 份文档已完成全量导入（reset + 官方 upload API，2026-12-22 11:00–11:21），Mongo `chunks` = **1561**（旧分块 1252 → 新分块 1561，与 A 报告 O5 预估逐份一致）、Milvus `fin_chunks_v1` live = 1561、MinIO originals 19 / markdown 352；6 键元数据 19/19 与 manifest 一致；2 份留测资料概要未入库。
-- 后续（留待优化阶段）：25+25 全量评测（`--suite full`）+ RAGAS 优化、Neo4j GraphRAG；backlog：O3 待选方案、O4 待做、O6。
+- 后续（留待优化阶段）：25+25 全量评测（`--suite full`）+ RAGAS 优化、Neo4j GraphRAG；backlog：O6。2 份留测资料概要仍可通过导入页手工上传测试。
 
 契约与数据模型见 `contracts/data-model.md`、`contracts/api.md`、`contracts/ui-spec.md`、`contracts/CHANGELOG.md`。

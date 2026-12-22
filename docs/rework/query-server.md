@@ -49,3 +49,7 @@
 - 只改 `web/query_server/**`、`tests/web/query_server/**`、`docs/reports/query-server.md`、`docs/change-requests/query-server.md`；`git merge origin/main` 后小步提交并 push。
 - 在 `docs/reports/query-server.md` 追加 `RW-003 RESOLVED: 改动文件 + 验证输出`；supervisor 复验后在 `docs/reports/supervisor.md` 写 `VERIFIED` 并复跑 eval/tool_cases。
 - **优先级**：P0 / 高（阻断 v1.5 天气/联网/通用问答端到端、SSE 进度、8+8 冒烟与 25+25 评测）。
+
+## O3 前端验证（Supervisor，2026-12-22 11:55）
+
+- 契约 v1.6（O3 流式输出守卫早停：`delta` 临时预览、`done` 终稿）前端核查：✅ 符合契约、**零代码改动**（D 提交 `e65cb9b` → cherry-pick `0daad8b`；证据见 `docs/reports/query-server.md` §9：`done` 经 `replacePending` 整条替换并重建消息区、早停无错误 toast、admin/user 拒答徽标规则不变、`delta` 不更新终稿字段；mock 8102 + 无头浏览器三场景 `override=true`/`toast_hidden=true`/`js_errors=0`；`tests/web/query_server` 36 passed / 3 deselected）。

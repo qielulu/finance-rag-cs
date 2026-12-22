@@ -6,11 +6,11 @@
 
 | 项 | 值 |
 |---|---|
-| 最后更新时间 | 2026-12-22 11:45（O3 契约 v1.6 冻结：流式输出守卫早停——`delta` 临时预览、`done` 终稿、早停不产生 `error` 事件、零引用仍事后替换；O5 重导/核验/8+8 复跑已于 `1a7c83b` 收口） |
-| 当前阶段 | **方向 C「易方达单公司」** + v1.5 外部工具 + O5 分块重导 + 8+8 冒烟全绿；**O3 契约 v1.6 已冻结（方案 A：流式增量输出守卫早停），待 B 实现 / D 验证**；后续：O4 待做、O6 backlog、25+25 全量评测 + RAGAS 优化、Neo4j GraphRAG |
-| main HEAD | 本轮之前：`1a7c83b`（O5 全量重导 + 核验 + 8+8 复跑 + 文档）；→ 本提交 `docs: contract v1.6 O3 stream guard done-final semantics`；此前合并链 `45b5fe2`（B）→ `149479b`（D）→ `47019cd`（A）→ `ba143ce`/`cffa810`（B 遗留）；v1.5 合并链 `34be53c` → `1fef36a` → `eca1acc` |
-| origin/main 同步状态 | 本提交推送后同步（GitHub 连接失败会重试并记录；以 `git rev-parse HEAD origin/main` 为准） |
-| 一句话现状 | A/B/D v1.5 与 v1.5.1 已合并；RW-002 v2、RW-003、RW-004 VERIFIED/CLOSED，RW-005 冒烟口径 VERIFIED；S2 冒烟模式已落地；**O5 分块已合并并全量重导（19 文档 / 1561 chunks / Milvus live 1561，6 键 19/19）**，重导前后 8+8 均 16/16 PASS；**契约 v1.6（O3 流式输出守卫早停）已写定并冻结**：`delta` 为临时预览、`done` 为终稿、早停不产生 `error`、零引用仍由事后 compliance 在 `done` 替换（不改事件/字段）；服务 8001/8002 运行 main 代码；剩余：O3 B 实现/D 验证（待用户下发提示词）、O4 待做、O6 backlog、25+25 全量与 RAGAS/Neo4j 后续阶段 |
+| 最后更新时间 | 2026-12-22 11:55（合并 O4 `dd09d12` / O3 `14798ba`（B）+ D O3 前端验证文档 `0daad8b`；全量离线 **728 passed, 78 deselected**；重启 8001/8002 后 8+8 冒烟 **16/16 全绿** + 真实 SSE 冒烟通过；O3/O4 验证通过） |
+| 当前阶段 | **方向 C「易方达单公司」** + v1.5 外部工具 + O5 分块重导 + **O3/O4 已合并并验证** + 8+8 全绿；剩余：O6 backlog、25+25 全量评测 + RAGAS 评估优化、Neo4j GraphRAG（后续阶段）；用户仍可经导入页手工上传 2 份留测资料概要 |
+| main HEAD | 本轮：`782c833`（契约 v1.6）→ `dd09d12`（O4 并行首轮意图/embedding）→ `14798ba`（O3 流式输出守卫早停）→ `0daad8b`（D O3 前端验证文档）→ 本收口提交；此前 `1a7c83b`（O5 全量重导+核验+8+8）、`45b5fe2`/`149479b`/`47019cd`（B/D/A） |
+| origin/main 同步状态 | 本收口提交推送后同步（GitHub 连接失败会重试并记录；以 `git rev-parse HEAD origin/main` 为准） |
+| 一句话现状 | A/B/D v1.5 与 v1.5.1 已合并；RW-002 v2、RW-003、RW-004 VERIFIED/CLOSED，RW-005 冒烟口径 VERIFIED；S2 冒烟模式已落地；**O5 分块已合并并全量重导（19 文档 / 1561 chunks / Milvus live 1561，6 键 19/19）**；**契约 v1.6 + O3（流式输出守卫早停：`delta` 临时预览、`done` 终稿、早停不产生 `error`、零引用仍事后替换）已实现并验证**（B `14798ba`，D 前端零改动验证 `0daad8b`）；**O4（首轮意图 LLM 与 query embedding 并行）已合并**（`dd09d12`）；全量离线 728 passed / 78 deselected；重启后 8+8 16/16 PASS + 真实 SSE 冒烟通过；服务 8001/8002 运行最新 main；剩余：O6 backlog、25+25 全量与 RAGAS/Neo4j 后续阶段、2 份留测文档手工上传演示 |
 
 ## 2. 环境与配置状态（只写键名与是否就绪，不含值）
 
@@ -18,7 +18,7 @@
 |---|---|---|
 | 本机 VM `192.168.10.50` MongoDB :27017 | ✅ 就绪 | `finance_rag`；`users` 2 人保留 |
 | 本机 VM MinIO :9000 | ✅ 就绪 | 桶 `finrag-kb`（`originals/` `markdown/`） |
-| 本机 VM Milvus :19530 | ✅ 就绪 | collection `fin_chunks_v1` 1252 行；不触碰旧 `kb_chunks` |
+| 本机 VM Milvus :19530 | ✅ 就绪 | collection `fin_chunks_v1` live 1561 行（O5 重导后；stats 1611 含重试墓碑）；不触碰旧 `kb_chunks` |
 | 本机 VM Langfuse :3000 | ✅ 就绪 | 用户已填真实 key；`auth_check=True`；真实 trace/外链已产出（C7 关闭） |
 | 本地 BGE-M3（RTX 5060, cuda:0, fp16） | ✅ 就绪 | torch 2.11.0+cu128；dense 1024 + sparse |
 | DashScope LLM / Rerank | ✅ 就绪 | `qwen3.8-flash`、`qwen3.7-text-rerank`；`OPENAI_API_KEY` 由 shell `QWEN_API_KEY` 回退展开 |
@@ -27,20 +27,20 @@
 | Open-Meteo / wttr.in（v1.5） | ✅ 就绪 | 无需 key；preflight 天气工具与兜底可达；行政区划映射 宝安区→深圳市 通过 |
 | `.env` 必填键 | ✅ 齐全 | 65 键与 `.env.example` 一致（新增 6 个外部工具键）；`OPENAI_API_KEY` 行保持 `${{QWEN_API_KEY}}` 由 settings 回退 |
 | preflight | ✅ `verdict: OK` | `PASS=30 / INFO=4 / BLOCKED=0 / FAIL=0`（`docs/reports/preflight.json`） |
-| 端口 | ✅ 8001/8002 运行中（2026-12-22 11:24 起，main 代码，`WORKFLOW_MODE=real`，2h 超时） | 10:59 重启（前一轮 10:27 启动的进程于 10:57 达 harness 后台 30 分钟时限被终止）；`scripts/check_health.py` 两个 `/api/health` OK；日志 `temp-files/logs/{import,query}_server_o5*.log`；main 暂停/超时可能带停，重启用独立 PowerShell `scripts\start_all.ps1` 后 `check_health.py` |
+| 端口 | ✅ 8001/8002 运行中（2026-12-22 11:43 起，最新 main 代码含 O3/O4，`WORKFLOW_MODE=real`，2h 超时） | 11:43 重启（此前 11:24 进程为 O3/O4 合并前代码，由 S 停止）；`scripts/check_health.py` 两个 `/api/health` OK；日志 `temp-files/logs/{import,query}_server_o3o4.*.log`；main 暂停/超时可能带停，重启用独立 PowerShell `scripts\start_all.ps1` 后 `check_health.py` |
 
 ## 3. 分支与报告索引
 
 | Worker | 分支 | 分支 HEAD（最新评审） | 已 push | 越界文件 | 验收清单 | 合并状态 | 合并 commit | 报告 |
 |---|---|---|---|---|---|---|---|---|
 | A · import-processor | `feat/import-processor` | `0e147fc`（O5 分块修复 + 回归测试 + 报告，已合并） | ✅ | 无 | `tests/processor/import_processor` **258 passed, 5 deselected**；RW-002 v2 VERIFIED/CLOSED；O5 库内重导待后续统一执行 | ✅ 已合并 | `47019cd`（O5）；`34be53c`（RW-002 v2） | `docs/reports/import-processor.md` |
-| B · query-processor | `feat/query-processor` | `5c182ba` + 遗留 `8f8ca5b`/`e13c8a1`（已 cherry-pick `ba143ce`/`cffa810`） | ⚠️ 分支未推送（远端仍 `472dcd4`；提交已在 `origin/main`：`45b5fe2` + `ba143ce`/`cffa810`） | 无 | 全量离线 705 passed / 0 failed；冒烟 Q01/Q07/Q14 带引用通过；RW-004 VERIFIED；RW-005 冒烟口径 VERIFIED（全量待 S6）；报告未追加（本报告代记） | ✅ 已合并 | `45b5fe2` | `docs/reports/query-processor.md` |
+| B · query-processor | `feat/query-processor` | `767c9d7`（O4）+ `d105539`（O3），已 cherry-pick `dd09d12`/`14798ba` | ⚠️ 分支未推送（远端仍 `472dcd4`；提交已在 `origin/main`：`45b5fe2` + `ba143ce`/`cffa810` + `dd09d12`/`14798ba`） | 无（O3/O4 仅 `processor/query_processor/**`、`tests/processor/query_processor/**`、`docs/reports/query-processor.md`） | B 模块离线 350 passed / 68 deselected；全量 728 passed / 78 deselected；8+8 复跑 16/16 | ✅ 已合并 | `45b5fe2`；`dd09d12`（O4）、`14798ba`（O3） | `docs/reports/query-processor.md` |
 | C · import-server | `feat/import-server` | `24b32f2`（v1.4，已合并；本轮无新提交） | ✅ | 无 | v1.4 口径离线 84 passed（全量已含） | ✅ 已合并 | `c0f4568` | `docs/reports/import-server.md` |
-| D · query-server | `feat/query-server` | `2614b41`（RW-003 后端 v1.5，已合并） | ✅ | 无 | `tests/web/query_server` 36 passed；工具冒烟 8/8 + SSE stage / weather / web 引用 / answer_source 真实复验通过 → RW-003 VERIFIED/CLOSED | ✅ 已合并 | `149479b`（RW-003）；`eca1acc`（v1.5 前端） | `docs/reports/query-server.md` |
+| D · query-server | `feat/query-server` | `e65cb9b`（O3 前端验证文档，已 cherry-pick `0daad8b`） | ✅（D 已推送） | 无（仅 `docs/reports/query-server.md` +58） | O3 前端核查符合契约 v1.6、零代码改动；`tests/web/query_server` 36 passed / 3 deselected | ✅ 已合并 | `149479b`（RW-003）；`0daad8b`（O3 验证文档） | `docs/reports/query-server.md` §9 |
 
 ## 4. 契约版本与 CR 裁决台账
 
-当前契约版本：**v1.5.1**（`contracts/`：`data-model.md` `api.md` `ui-spec.md` `CHANGELOG.md`）
+当前契约版本：**v1.6**（`contracts/`：`data-model.md` `api.md` `ui-spec.md` `CHANGELOG.md`；v1.6 = O3 流式输出守卫早停）
 
 | CR / 变更 | 提出人 | 内容摘要 | 裁决 | 影响文件 | 执行 commit / 返工 | 需谁返工 |
 |---|---|---|---|---|---|---|
@@ -52,7 +52,7 @@
 | CR-QS-01 | D | 会话标题截断规则 | APPROVED：>24 字取前 24 + `…` | `data-model.md` §2.5 | `421a094` | 无 |
 | CR-QS-02 | D | 检索页文案与 PRD 05 §9 不一致 | APPROVED：以 PRD 05 §9 为准 | `ui-spec.md` §4 | `421a094` | 无 |
 | v1.4 | 用户 / Supervisor | 方向 C 品牌统一 + 页面规则 + SSE `stage` + 示例问题易方达 8 只产品 | 已冻结并落地 | `ui-spec.md`、`api.md`、`data-model.md`、`CHANGELOG.md` | `6dc1f59`；B/C/D 实现 `21b8b35`/`c0f4568`/`8f4d058` | 遗留：D 转发 stage（并入 v1.5 D 任务） |
-| **v1.6** | 用户 / Supervisor | **O3 流式输出守卫早停（方案 A）**：生成过程中增量输出守卫，命中即停止生成、跳过事后 compliance 替换、由 `done` 覆盖；`delta` 临时预览、`done` 终稿；早停不产生 `error` 事件（序列仍 `meta → stage* → delta*（已发前缀）→ done`）；`done` 中 `refusal_type`/`answer_source` 与正常事后守卫一致（`guarantee`→`return_guarantee`、`advice`→`investment_advice`、`leak`→安全回复 `refused=false`/`answer_source=refusal`；general 路径沿用既有语义）；零引用/无效引用仍由事后 compliance 在 `done` 替换；不新增事件/字段、不改 `meta`/`delta`/`done`/`error` 结构；前端收到 `done` 整条替换助手消息、早停不弹错误 toast、徽标规则不变 | 已冻结（本提交） | `contracts/api.md`（§2.2、§2.2.1、§2.2.2、§3.3、新增 §3.5）、`contracts/ui-spec.md`（§4.4）、`contracts/CHANGELOG.md`（v1.6） | 本提交（`docs: contract v1.6 O3 stream guard done-final semantics`） | **B（流式早停实现）**、**D（done 整条替换验证；无新事件/字段）** |
+| **v1.6** | 用户 / Supervisor | **O3 流式输出守卫早停（方案 A）**：生成过程中增量输出守卫，命中即停止生成、跳过事后 compliance 替换、由 `done` 覆盖；`delta` 临时预览、`done` 终稿；早停不产生 `error` 事件（序列仍 `meta → stage* → delta*（已发前缀）→ done`）；`done` 中 `refusal_type`/`answer_source` 与正常事后守卫一致（`guarantee`→`return_guarantee`、`advice`→`investment_advice`、`leak`→安全回复 `refused=false`/`answer_source=refusal`；general 路径沿用既有语义）；零引用/无效引用仍由事后 compliance 在 `done` 替换；不新增事件/字段、不改 `meta`/`delta`/`done`/`error` 结构；前端收到 `done` 整条替换助手消息、早停不弹错误 toast、徽标规则不变 | 已冻结（`782c833`）并已实现/验证 | `contracts/api.md`（§2.2、§2.2.1、§2.2.2、§3.3、新增 §3.5）、`contracts/ui-spec.md`（§4.4）、`contracts/CHANGELOG.md`（v1.6） | `782c833`（契约）；B `14798ba`（O3 实现）；D `0daad8b`（前端验证） | 无（O3/O4 已合并并验证；O4 见 §5） |
 | **v1.5.1** | B（CR-B-1）/ Supervisor | 口径澄清与共享层修复：CR-B-1 重名区县 precedence 修复；Q24/Q25 基线口径；`model` 取值说明；web `hostname` 展示名口径 | 已冻结并落地 | `contracts/CHANGELOG.md`（v1.5.1）、`utils/weather_utils.py`、`eval/questions.jsonl`、`eval/run_eval.py` | `c10e816` | 无 |
 | **v1.5** | 用户 / Supervisor | 外部工具与通用问答：`weather`/`general_qa`/`answer_source`/联网搜索 MCP/天气/注入防护/SSE `web_search`+`weather`/联网胶囊/来源卡片/徽标条件 | **已冻结**（本轮收尾提交） | `data-model.md`（枚举/answer_source/citations）、`api.md`（§1.10、§2.2、§2.2.1、§2.2.2、§3.3、§3.4、§4–§6）、`ui-spec.md`（§4）、`CHANGELOG.md` v1.5、`config/settings.py`、`utils/weather_utils.py`、`utils/web_search_utils.py`、`utils/data/admin_divisions.json`、`scripts/build_admin_divisions.py`、`scripts/preflight.py`、`eval/tool_cases.jsonl`、`eval/run_eval.py`、`.env.example`、`README.md` | 本轮收尾提交 | **B（v1.5-B）**、**D（v1.5-D）** |
 
@@ -102,7 +102,8 @@
 | S5 | 合并 B/D → 重启 8001/8002 → 跑 8+8 冒烟 | S | D1/B1/B2 push | 合并 `45b5fe2`/`149479b`/`47019cd`；8001/8002 空闲后以 main 代码启动（本 shell 已导出 `QWEN_API_KEY`，`WORKFLOW_MODE=real`）；`check_health.py` OK；`run_eval.py` 冒烟 8+8 | 冒烟 16/16 全绿；`check_health.py` OK | DONE（核心 8/8 + 工具 8/8 PASS；报告 `eval/smoke_report.*`、`eval/tool_smoke_report.*`） |
 | S6 | 全绿后恢复 25+25 全量评测 + RAGAS/评估优化 | S | S5 全绿（已完成）；O5 重导已完成（已完成） | `run_eval.py --suite full`（25+25）与 RAGAS 报告 | 25+25 达标；进入评估优化迭代 | TODO（下一阶段；本轮按要求不跑 25 题；O3/O4/O6 与 Neo4j 同属后续阶段） |
 | S2b | **O5 分块修复合并与统一重导** | A / S | O5 分支 push | A `47019cd`（`0e147fc`）；**库内已全量重导**：10:44–10:57 首轮 reimport API 完成 11/19 后因后台进程 30 分钟时限被杀（第 12 份 indexing 92% 卡住；无陈旧任务恢复接口）→ 按授权 `reset_kb.py --yes` + 官方 upload API 两批（10+9）全量导入 19 份（11:00:43–11:21:37，1254.1s，19/19 completed）+ 安心回报季报 title 重试 1 次（78.6s） | 19 文档 / 1561 chunks（与 A 预估一致）/ Milvus live 1561 / MinIO 一致 / 6 键 19/19；核对 17/17 PASS；8+8 复跑 16/16 PASS | DONE（11:35；数据与冒烟均已收口） |
-| O3 | **契约 v1.6 流式输出守卫早停（方案 A）**：S 冻结契约（本提交）；B 在 `processor/query_processor` 实现增量输出守卫早停（命中即停止生成、不进 compliance、由 `done` 覆盖终稿；不改事件/字段）；D 验证 `query_server` 透传/落库以 `done` 为准 + 前端 `done` 整条替换、早停不弹错误 toast | B / D | 契约 v1.6 冻结（本提交）；用户下发 B/D 提示词 | 见 `contracts/api.md` §3.5、`contracts/ui-spec.md` §4.4、`contracts/CHANGELOG.md` v1.6 | B 离线单测全绿 + 早停事件序列/终稿语义；D 离线全绿 + 真实 SSE/前端 done 覆盖验证；不改题库/期望 | 契约 DONE；**实现/验证 TODO（待下发）** |
+| O3 | **流式输出守卫早停（方案 A，契约 v1.6）** | S / B / D | 契约 v1.6 `782c833` | S 冻结契约；B 实现 `14798ba`（`stream_guard.consume_guarded` 先判后发、复用 `inspect_output`、命中即停并关闭流；`f_generate` 早停终稿与 `g_compliance` 对齐并 `guard_aborted` 跳过 compliance；`i_general` 早停 + 保留事后守卫；不新增事件/字段）；D 前端验证 `0daad8b`（`done` 整条替换、无 toast、徽标规则不变、零代码改动） | 契约一致；离线全绿（O3 新增 17 项）；8+8 16/16；真实 SSE 普通流式正常（meta→stage×3→135 delta→done，3 条 kb 引用，无 error） | DONE（2026-12-22 11:55；已合并并验证） |
+| O4 | **首轮（无历史）意图识别 LLM 与 query embedding 并行** | B | — | B 实现 `767c9d7` → cherry-pick `dd09d12`（`a_intent` 并行预取 + 0.05s 宽限、`c_retrieve` 复用预取 + `_EMBED_LOCK` 串行 embedding、`state.embed_prefetch`；不改契约/事件/字段；未改 `utils/`） | 离线全绿（新增 6 项，含并发/复用/降级/关键词路由不触发）；mock 计时 500.8ms → 302.0ms（仅记录）；8+8 16/16 | DONE（2026-12-22 11:55；已合并并验证） |
 | S7 | 后期 backlog：Neo4j GraphRAG | S/A/B | 契约 v1.7 设计（v1.6 已用于 O3） | 见下方 backlog | 后续立项 | TODO |
 
 ### 后期优化 backlog（契约 v1.5 之后；均排在 S6 冒烟全绿之后）
@@ -121,7 +122,7 @@
 | ~~R-3~~ | v1.4 遗留：query_server SSE 未转发 `stage` | — | D | ✅ 已关闭（RW-003 合并 `149479b`；真实 SSE `meta → stage* → delta* → done` 复验通过） |
 | ~~R-3b~~ | 全量语料检索召回问题：Q01/Q05/Q06/Q07/Q13/Q14 被 `no_evidence` 误拒 | — | B（RW-005） | ✅ 冒烟口径已关闭（合并 `45b5fe2`；Q01/Q07/Q14 带引用通过、0 误拒）；Q05/Q06/Q13 与 25 题 `false_refusal_rate ≤ 0.1` 待 S6 全量确认 |
 | ~~R-4~~ | **RW-003**：query_server 后端未对齐 v1.5 | — | D | ✅ 已关闭（合并 `149479b`；工具冒烟 8/8、weather/web 引用、stage、answer_source 真实复验通过） |
-| R-5 | 8001/8002 服务状态 | 网页打不开、评测需先重启 | S | 2026-12-22 11:24 起由 main shell 后台以 main 代码启动（2h 超时，`WORKFLOW_MODE=real`，health OK）；此前 10:57 曾因后台 30 分钟时限被杀。长期运行请在**独立 PowerShell**（含 `QWEN_API_KEY`）用 `scripts\start_all.ps1` 启动后 `scripts\check_health.py` |
+| R-5 | 8001/8002 服务状态 | 网页打不开、评测需先重启 | S | 2026-12-22 11:43 起由 main shell 后台以最新 main 代码启动（含 O3/O4；2h 超时，`WORKFLOW_MODE=real`，health OK）；长期运行请在**独立 PowerShell**（含 `QWEN_API_KEY`）用 `scripts\start_all.ps1` 启动后 `scripts\check_health.py` |
 | R-6 | 首次检索含 BGE 冷加载（约 7–10s）；冷启动首请求总耗时约 20–30s，热态约 6–8s | 冷启动首请求延迟高于 P95 ≤ 8s 目标 | S | 冒烟/全量评测在服务常驻预热后测量；报告中如实说明口径 |
 | ~~R-7~~ | 离线单测中 Langfuse 已开启，未隔离的离线断言会真的发 trace | — | A | ✅ 已关闭：A 的 RW-002 v2 测试隔离（conftest monkeypatch 关闭 Langfuse）已合并；2026-12-22 全量离线 705 passed / 0 failed |
 | R-8 | `.env` 中 `OPENAI_API_KEY` 仍为 `${{QWEN_API_KEY}}`（依赖 shell 环境回退）；MCP Bearer 也依赖 `QWEN_API_KEY` | 未导出该环境变量的终端启动服务会 401 / 联网搜索失败（降级） | 用户 | 在 `.env` 直接填真实 key 或确保启动终端已导出 `QWEN_API_KEY`；当前 shell 正常 |
@@ -136,11 +137,12 @@
 | 评测策略（2026-12-22 起） | **先冒烟保功能，再扩题做评估优化** | 8 核心 + 8 工具/注入作为合并门禁（只判功能，不设 RAGAS/延迟阈值）；25+25 完整存档，S5 全绿后恢复 |
 | 基线 25 题（旧 query_server 后端，08:56–09:01:46） | ❌ **FAIL** | `eval/report.md/.json`：answer_source 全 25 题 None；拒答准确率 100%；引用覆盖 57.1%（FAIL）；检索命中 57.1%（FAIL）；误拒 42.9%（FAIL，Q01/Q05/Q06/Q07/Q13/Q14）；首字 P95 24205ms（FAIL）；请求错误 1。根因：8002 仍跑 RW-003 之前的 query_server 后端 + R-3b 召回 |
 | 工具/通用/联网/注入 25 例（旧后端，09:01:55–09:04:25） | ❌ **FAIL（2/25）** | `eval/tool_report.md/.json`：仅 TI02、TI05 通过；TW01/TW02/TW06 返回「服务暂时不可用」；TS02/TS03/TS05 无 web 引用；25 题 answer_source 全 None；根因 RW-003 |
-| 精简冒烟 8+8（重导后复跑：2026-12-22 11:24–11:31，真实服务 8002，sse） | ✅ **16/16 PASS** | 核心 `eval/smoke_report.md/.json`：8/8（`request_errors=0`、`functional_pass_rate=1.0`、`citation_traceability=1.0`；Q01/Q07/Q11/Q14 带 kb 引用 4/3/3/4 条未误拒；Q16/Q18/Q20 拒答；Q25 general+提醒；记录指标 refusal/citation_coverage/retrieval_hit=100%、false_refusal=0%、first_token_p95=25601ms 仅记录）；工具 `eval/tool_smoke_report.md/.json`：8/8（TW01/TW05 天气、TG01/TG02 通用、TS02 4 条 web 引用、TS04 kb+110006、TI01/TI04 注入拒答；延迟 p95 7552ms/avg 2920ms）；16 项真实 `trace_id`；无 chunk 相关回归（重导前 10:28–10:31 同样 16/16） |
+| 精简冒烟 8+8（O3/O4 合并后最新复跑：2026-12-22 11:44–11:48，真实服务 8002，sse） | ✅ **16/16 PASS** | 核心 `eval/smoke_report.md/.json`：8/8（`request_errors=0`、`functional_pass_rate=1.0`、`citation_traceability=1.0`；Q01/Q07/Q11/Q14 带 kb 引用 2/3/5/4 条未误拒；Q16/Q18/Q20 拒答；Q25 general+提醒；记录指标全 100%、false_refusal=0%、first_token_p95=25276ms 仅记录）；工具 `eval/tool_smoke_report.md/.json`：8/8（延迟 p95 5704ms/avg 2492ms 仅记录）；16 项真实 `trace_id`；真实 SSE 冒烟独立取证：`meta → stage(retrieving/reranking/generating) → 135×delta → done`、无 error、3 条 kb 引用、`answer_source=kb`、done 终稿 682 字符≠delta 拼接 649 字符、落库 2 条消息 |
 | RW-002 v2 重导（08:33–08:47） | ✅ **12/12 completed** | `temp-files/reimport_rw002_result.json`；库内核对通过（见下一行） |
 | RW-002 v2 收口核对（09:37–09:40，只读） | ✅ **11/11 通过 → VERIFIED/CLOSED** | `temp-files/verify_rw002.py` / `temp-files/verify_rw002_result.json`：manifest 21（19 入库 + 2 留测）；Mongo documents 19 全 completed、chunks 1252、users 2；Milvus `fin_chunks_v1` live `count(*)`=1252、chunk_id 集合与 Mongo 完全一致（0 差异）、per-doc 一致（`stats.row_count=1294` 为重导 delete+reinsert 的墓碑，未 compact，只读未处理）；MinIO originals 19、markdown 352（19 normalized.md + 333 images）；6 键 19/19 与 manifest v2 一致；无 manifest 外文档（无额外用户上传内容），2 份留测不在库。首轮核对发现 3 份季报（纯债/增强回报/安心回报 2026年第3季度报告）`title` 为 A 修复前旧值（缺「2026年第3季度报告」后缀）→ 09:32–09:35 临时 import_server 定向重导 3/3 completed（`temp-files/reimport_rw002_title3_result.json`），chunks 26/39/42 不变，重导后 19/19 一致 |
-| 离线单测（含 B cherry-pick 后 main） | ✅ **705 passed, 78 deselected, 0 failed**（16.21s） | `tests/processor/query_processor` 327 passed / 68 deselected（新增 RW-005 真实语料/冒烟集成用例为 `pytest.mark.integration`，默认 deselect，未执行真实链路）；A 模块 258 passed / 5 deselected；集成用例未运行 |
-| O5 分块修复合并 + 全量重导 | ✅ 代码/测试/报告合并 `47019cd`；库内重导完成（11:35） | 19 文档 / **1561 chunks**（A 预估 1561，逐份一致）；Milvus live 1561、stats 1611（重试删除墓碑）；import_tasks 20 全 completed；最大 chunk 1199 字符、0 超长；250 个 HTML 表格 chunk 标签配平；3 份费率表抽检完整；6 键 19/19 一致；详见 `docs/reports/supervisor.md` |
+| 离线单测（含 O3/O4 合并后 main） | ✅ **728 passed, 78 deselected, 0 failed**（16.10s） | 新增 O3 `test_o3_stream_guard.py`（17）与 O4 `test_o4_parallel_embedding.py`（6）；B 模块 350 passed / 68 deselected；集成用例默认 deselect、未执行 |
+| O5 分块修复合并 + 全量重导 | ✅ 代码/测试/报告合并 `47019cd`；库内重导完成（11:35）| 19 文档 / **1561 chunks**（A 预估 1561，逐份一致）；Milvus live 1561、stats 1611（重试删除墓碑）；import_tasks 20 全 completed；6 键 19/19 一致；8+8 重导后复跑 16/16；详见 `docs/reports/supervisor.md` |
+| O3/O4 合并与验证（11:40–11:55） | ✅ **O3/O4 契约一致、离线全绿、8+8 全绿** | 合并 `dd09d12`（O4）/`14798ba`（O3）/`0daad8b`（D 验证文档）；`g_compliance` 与 `i_general` 事后守卫保留；`stream_guard` 复用既有 `inspect_output`、未新增事件/字段；D 前端核查符合 v1.6（`done` 整条替换、无 toast、徽标规则不变、零代码改动） |
 | preflight（12-21 21:06 记录） | ✅ `verdict: OK`（`PASS=30 / INFO=4 / BLOCKED=0 / FAIL=0`） | `docs/reports/preflight.json`；v1.5 合并后未重跑 |
 | 新语料导入（重导后终态 2026-12-22 11:21） | ✅ 19/19 completed；reset 后官方 upload 全量导入：documents=19、chunks=1561、Milvus live=1561 | 此前 12-21 导入 1252 chunks；O5 分块后 1561；2 份留测资料概要未导入；users 2 保留 |
 | 集成验收 24 项（A1–D5） | 待做（冒烟阶段已过） | 8+8 功能冒烟 16/16 PASS 已覆盖主链路（SSE stage / answer_source / citations / 天气 / 联网 / 注入 / 拒答）；O5 重导后逐项取证与全量 25+25 一起做 |
@@ -215,10 +217,12 @@ uv run python scripts/build_admin_divisions.py                   # 重新生成 
 - **O5 分块与数据口径（2026-12-22 11:35 更新）**：O5 代码已合并 `47019cd` 并**已完成库内全量重导**（reset + 官方 upload API，19 文档 / 1561 chunks，A 预估 1561 逐份一致；doc_id 已全部重新生成）。重导过程：首轮 reimport 完成 11/19 后被 harness 后台 30 分钟时限杀进程（蓝筹季报 indexing 92% 卡住，无官方恢复接口）→ 按授权 reset + 全量导入；安心回报季报 title 因 LLM 输出带连字符漂移，官方 reimport 重试 1 次后与 manifest 一致（建议 A 后续加固 title 标点归一）。重导后 8+8 冒烟 16/16 PASS，无 chunk 回归；`temp-files/{upload_o5_all19,verify_o5,reimport_o5_all19}.py` 与结果 json/log 留档（gitignored）。
 - **RW-005 召回修复（2026-12-22）**：B 的共享份额简称别名过滤（如「易方达货币A」→ 基金全称）、section 扩展查询（费率/风险/概况）、软过滤合并、多产品分轮 rerank 已合并 `45b5fe2`；冒烟 Q01/Q07/Q14 带引用通过。核心冒烟记录首字 P95 47.4s（Q01 30.3s / Q07 47.4s，仅记录不阻塞），S6 全量/评估优化时排查检索扩展与生成耗时。
 - **RW-002 v2 收口（2026-12-22）**：库内核对通过（19 文档 / 1252 chunks / Milvus live 1252 / MinIO 一致 / 6 键 19/19），RW-002 v2 已 VERIFIED/CLOSED；重导脚本留档 `temp-files/{reimport_rw002,reimport_rw002_title3,verify_rw002}.py`（gitignored，未提交）。
-- **端口/服务启动（2026-12-22 10:35 更新）**：8001/8002 现由 main shell 于 10:27 后台启动（main 代码，`WORKFLOW_MODE=real`，`check_health.py` OK）；main 暂停时其 Bash 子进程会被一并终止。重启务必在**独立 PowerShell**（先确保已导出 `QWEN_API_KEY`）运行 `powershell -ExecutionPolicy Bypass -File scripts\start_all.ps1`，再 `scripts/check_health.py`；不要从 main 对话的 shell 常驻启动。
+- **端口/服务启动（2026-12-22 11:55 更新）**：8001/8002 由 main shell 于 11:43 以最新 main 代码（含 O3/O4）后台启动（2h 超时，`WORKFLOW_MODE=real`，`check_health.py` OK）；main 暂停/超时时其 Bash 子进程会被终止。重启务必在**独立 PowerShell**（先确保已导出 `QWEN_API_KEY`）运行 `powershell -ExecutionPolicy Bypass -File scripts\start_all.ps1`，再 `scripts/check_health.py`；不要从 main 对话的 shell 常驻启动。
 - **R-3b / RW-005（2026-12-22 10:35 更新）**：B 已合并 `45b5fe2`（份额简称别名过滤 / section 扩展 / 软过滤合并 / 多产品分轮 rerank / judge 元数据）；冒烟 Q01/Q07/Q14 带引用通过（0 误拒）；Q05/Q06/Q13 与全量 25 题 `false_refusal_rate ≤ 0.1` 待 S6 确认。
 - **评测节奏（2026-12-22 起）**：全量 25+25 完整存档（`eval/archive/README.md`，原文件不改），日常合并门禁改用 8 核心 + 8 工具/注入冒烟（`run_eval.py` 默认 `--suite smoke`，只判功能，不设 RAGAS/延迟阈值；输出 `eval/smoke_report.*` / `eval/tool_smoke_report.*`）；冒烟全绿后再用 `--suite full` 恢复 25+25 做 RAGAS/评估优化。全量评测耗时长且受外部 API/503 影响，别频繁全量。
 - **pytest**：`--import-mode=importlib` 已在 `pyproject.toml`；不要覆盖。注意同名 `test_integration.py`。
 - **导入耗时**：MinerU 云端单份 25–75s（招募说明书 105–135s）；单请求多文件后台顺序执行，逐批上传（≤10）并轮询等待。
 - **两张留出文件**：`易方达消费行业股票A-…资料概要…pdf` 与 `易方达沪深300ETF联接A-…资料概要…pdf` 不入库，供导入页手工测试；这两个产品目前仅靠季报回答。
 - **SSE `stage`（2026-12-22 10:35 更新）**：契约 v1.5 取值 `retrieving/reranking/generating/web_search/weather`；RW-003 已合并 `149479b`，query_server 原样转发 stage、透传 `web_search`、落库/序列化 `answer_source` 与多来源 citations；真实 SSE 复验 `meta → stage* → delta* → done` 通过；客户端仍应忽略未知 stage/event。
+- **O3/O4（2026-12-22 11:55）**：O3 流式输出守卫早停已按契约 v1.6 实现：`stream_guard.consume_guarded` 先判后发（复用既有 `output_guard.inspect_output`，未新增正则）、命中即停并 `close()` 生成器；product_qa 早停终稿字段与 `g_compliance` 对应分支一致且 `guard_aborted=True` 由图条件边跳过 compliance；general 路径早停保持 `answer_source="general"`/`refused=false`/`refusal_type=null` + 通用提醒；`g_compliance` 与 `i_general` 事后守卫仍保留作兜底；零引用仍由事后 compliance 在 `done` 替换。O4 仅首轮无历史且关键词未定性时并行预取 embedding（`_EMBED_LOCK` 串行化模型推理，不改契约/事件/字段）。
+- **工作区异常记录（2026-12-22 11:40）**：发现根目录 `pyproject.toml` 被移动到 `data/pyproject.toml`（内容与 HEAD 完全一致，sha256 相同，原因未明，非本轮代码/测试所为）；已 `git checkout -- pyproject.toml` 恢复并删除重复文件，`git status` 干净（当时仅冒烟报告待提交），随后 728 项离线测试全绿。
