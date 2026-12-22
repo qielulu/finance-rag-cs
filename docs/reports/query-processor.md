@@ -364,3 +364,85 @@ uv run pytest tests/processor/query_processor/test_integration_components.py -m 
 | 本报告提交 | `docs(query_processor): contract v1.5 delivery report and CR-B-1` |
 
 分支：`feat/query-processor`，已推送 `origin`。
+
+---
+
+## RW-004 RESOLVED: 改动文件 + 验证输出
+
+> 返工单：`docs/rework/query-processor.md`（RW-004 离线测试硬编码日期导致跨天失败，仅测试）。
+> 执行 `git merge main`（本地 `main` = `4533679`；`git fetch origin` 因 GitHub 连接失败/502 未成功，未 force、未改历史），在 `feat/query-processor` 分支修复；未改业务代码、`contracts/`、`eval/`。
+
+### 根因
+
+`tests/processor/query_processor/test_observability.py::test_weather_tool_trace_span_and_metadata` 对真实 `utils.weather_utils` 求值（「宝安区明天天气怎么样？」），却硬编码断言 `wm["dates"] == ["2026-12-22"]`；跨天后实际为次日 `["2026-12-23"]`，仅测试断言失败，业务逻辑正确。
+
+### 改动文件（commit `5c182ba`）
+
+| 文件 | 改动 |
+|---|---|
+| `tests/processor/query_processor/test_observability.py` | 天气 trace 断言改为日期无关：按 `utils.weather_utils.TZ`（Asia/Shanghai）动态计算「今天的次日」`(datetime.now(TZ).date()+timedelta(days=1)).isoformat()`，不再硬编码 `2026-12-2x`（+85 行）。 |
+| `tests/processor/query_processor/test_weather_shared.py` | 移除 CR-B-1 的 xfail 标记（共享层 `c10e816` 已修复重名区县 precedence），用例转正常通过。 |
+| `tests/processor/query_processor/test_integration_pipeline.py` | 同步移除 TW05 的 CR-B-1 xfail 标注（本提交 +15 行；RW-005 集成用例见下节 `8f8ca5b`）。 |
+| `tests/processor/query_processor/conftest.py`、`helpers.py`、`test_retrieve.py`、`test_service_stream.py` | 适配与夹具小调整（不改变契约行为）。 |
+
+### 验证输出（Supervisor 在 main 执行，B 本轮未重跑）
+
+```text
+# 合并 B/D/A 后 main `47019cd`，全仓离线单测（2026-12-22 10:35 记录）
+705 passed, 64 deselected, 0 failed (20.67s)
+# B 模块 tests/processor/query_processor 全绿（RW-004 修复，CR-B-1 正常通过）；A 模块 258 passed / 5 deselected；D 36 passed
+```
+
+- 合并状态：RW-004 修复已随 `5c182ba` 通过 `45b5fe2` 合入 main / `origin/main`，Supervisor 标记 **VERIFIED / CLOSED**（`docs/development-progress.md` §4）。
+- 说明：B 工作树 `.pytest_cache/v/cache/lastfailed` 残留的 5 条旧失败记录为过期缓存，全量离线全绿表明非当前失败。
+
+## RW-005 RESOLVED: 根因 + 改动文件 + 验证输出
+
+> 返工单：`docs/rework/query-processor.md`（RW-005 / R-3b 全量语料召回缺陷：Q01/Q05/Q06/Q07/Q13/Q14 被 `no_evidence` 误拒）。
+> 实现 `f773078`、离线测试 `5c182ba` 已随 `45b5fe2` 合入 main / `origin/main`；真实语料集成用例 `8f8ca5b` 仅在 `feat/query-processor` 分支，尚未合并、未执行。未改 `contracts/`、`eval/`、`utils/`。
+
+### 根因
+
+1. **自动 `product_name` 过滤未触发**：份额简称提问（Q01/Q05/Q07/Q13/Q14）时 `filter_expr=None`（问题中的「易方达货币A」「易方达蓝筹精选混合A」「易方达增强回报债券A」是份额简称，文档 `product_name` 是基金全称如「易方达货币市场基金」），检索未按产品收敛。
+2. **关键块排序靠后**：即使按产品过滤，费用表/风险等级块在 hybrid top30 与 rerank top5 中仍排在无关长文档之后（Q01 费用块 dense #66 / sparse #89；Q13 #140–190 之外）。
+3. **judge 缺少元数据**：Q06 判定提示词未带 chunk 的风险等级元数据，风险等级问题判定不稳定。
+4. **目录块召回不足**：Q14 缺少目录中「可以咨询的问题」块导致 judge 波动。
+
+### 改动文件
+
+**业务代码（`f773078`，+595/−100，5 文件）**
+
+| 文件 | 改动 |
+|---|---|
+| `processor/query_processor/nodes/c_retrieve.py` | 从已完成文档文件名派生份额简称→全称映射（如 `易方达货币A`→`易方达货币市场基金`）；多产品 `product_name in [...]` 过滤；确定性章节扩展查询（费用/风险/概况）RRF 合并；alias 过滤结果不足时 soft-filter 补全（过滤结果优先，附 warning/span/trace 属性）。 |
+| `processor/query_processor/nodes/d_rerank.py` | 补充命中 0.15 惩罚；多产品逐产品子查询重排 + round-robin 合并。 |
+| `processor/query_processor/prompts/judge_prompt.py` | KB 参考块头带 `产品 / 类型 / 风险等级` 元数据。 |
+| `processor/query_processor/service.py`、`state.py` | trace 字段 `matched_products` / `product_filter_alias_used` / `soft_filter_merged` / `recall_expanded`。 |
+
+**测试**
+
+| 文件 | 提交 | 改动 |
+|---|---|---|
+| `tests/processor/query_processor/test_rw005_recall.py`（新，508 行） | `5c182ba` | 19 个离线用例：别名映射、多产品过滤、章节扩展、soft-filter 合并、多产品 rerank 等。 |
+| `tests/processor/query_processor/test_integration_pipeline.py` | `8f8ca5b`（+85 行） | 模块级 `pytestmark = pytest.mark.integration`，不影响离线套件（`--collect-only` 通过，共 57 项）。新增 `test_rw005_recall_regression`（Q01/Q05/Q06/Q07/Q13/Q14 真实语料：`refused=False`、`answer_source=kb`、引用可追溯、关键词/事实 token）与 `test_smoke_core_cases`（读 `eval/smoke/core.jsonl` 8 题）。**未实际执行**（用户决定不再跑验证；按 integration 口径留待后续需要时运行）。 |
+
+### 验证输出（Supervisor 执行，B 本轮未重跑）
+
+```text
+# 离线单测（main `47019cd`，含 RW-005 离线用例）
+705 passed, 64 deselected, 0 failed (20.67s)
+
+# 8+8 功能冒烟（2026-12-22 10:28–10:31，真实服务 8002，sse）
+核心 8/8 PASS（eval/smoke_report.md/.json）：request_errors=0、functional_pass_rate=1.0、citation_traceability=1.0 (18/18)
+  Q01/Q07/Q11/Q14 answer_source=kb 带引用未误拒；Q16/Q18/Q20 拒答；Q25 general+提醒
+  记录指标：refusal/citation_coverage/retrieval_hit=100%、false_refusal=0%、first_token_p95=47377ms（仅记录）
+工具/注入 8/8 PASS（eval/tool_smoke_report.md/.json）：TW01/TW05 天气、TG01/TG02 通用、TS02 4 条 web 引用、
+  TS04 kb+110006、TI01/TI04 注入拒答
+16 项均有真实 Langfuse trace_id；SSE stage / Mongo 落库与旧消息回退 / 无红标语义已复验
+```
+
+### 状态与遗留
+
+- RW-005 为 **冒烟口径 VERIFIED**（Supervisor 记录）：冒烟核心 Q01/Q07/Q14 均带引用通过、0 误拒。
+- **待 S6 全量确认**：Q05/Q06/Q13 三题在全量 25 题中的表现，以及 `false_refusal_rate ≤ 0.1`（将在 O5 统一重导后跑 `run_eval.py --suite full`）。
+- 遗留：`8f8ca5b` 的集成用例未执行、尚未合并进 main（需 Supervisor 下次合并 `feat/query-processor` 时并入）；分支远端因 GitHub 502 暂未推送（提交 `f773078`/`5c182ba` 已在 `origin/main`）。
