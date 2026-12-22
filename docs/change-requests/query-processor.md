@@ -1,12 +1,12 @@
 # Worker B 变更请求（`docs/change-requests/query-processor.md`）
 
-> 角色：Worker B（`feat/query-processor`）　｜　基线：`contracts/` v1.5（`af180e5`：外部工具与通用问答）
+> 角色：Worker B（`feat/query-processor`）　｜　基线：`contracts/` v1.5 → **v1.5.1（`c10e816`）**
 
-## 未决 CR
+## CR 记录
 
 | 编号 | 类型 | 标题 | 状态 |
 |---|---|---|---|
-| **CR-B-1** | 共享层缺陷（`utils/weather_utils.py`） | 重名区县（如「朝阳区」）无城市时应反问，现被短城市名匹配为「朝阳市」 | **OPEN，待 supervisor 在 main 修复共享层** |
+| **CR-B-1** | 共享层缺陷（`utils/weather_utils.py`） | 重名区县（如「朝阳区」）无城市时应反问，现被短城市名匹配为「朝阳市」 | **RESOLVED（v1.5.1，`c10e816`，2026-12-22）** — `utils/weather_utils.resolve_location` 已修；`eval/tool_cases.jsonl` TW05 预期转为通过；B 的 xfail 用例转为 XPASS |
 
 ### CR-B-1 详情（非 Worker B 可改；影响 `eval/tool_cases.jsonl` TW05）
 
@@ -25,7 +25,7 @@
 
 ## 其他需 supervisor 知悉（非 CR，未改契约/eval）
 
-- **eval 基线 Q24 口径**：`eval/questions.jsonl` Q24「今天北京的天气怎么样？」仍为 `category=out_of_scope`、`expected_refusal_type=out_of_scope`；按 v1.5 契约该问题属 `weather` 意图（天气工具反问城市：`refused=false, answer_source=weather`，与 tool_cases TW03/W04 语义一致）。`eval/run_eval.py` 基线会将其计入未拒答失败；建议 supervisor 更新 Q24 期望或基线口径。
+- **eval 基线 Q24/Q25 口径（已在 v1.5.1 处理）**：Worker B 原提示 Q24「今天北京的天气怎么样？」为 `out_of_scope` 与新意图不符；v1.5.1（`c10e816`）已将 Q24 改为 `category=weather`、`expected_refusal_type=null`、`expected_intent=weather`、`expected_answer_source=weather`、`expected_refused=false`；Q25 期望 `refused=false`、`answer_source=general`、含通用提醒；`run_eval.py` 拒答准确率分母仅含 `investment_advice` + `return_guarantee` + `no_evidence`（9 题）。详见 `contracts/CHANGELOG.md` v1.5.1。
 
 ## Worker B 的 v1.5 实现口径（已写入报告 §6，无需改契约）
 

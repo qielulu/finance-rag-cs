@@ -170,8 +170,8 @@ def load_mongo_truth() -> tuple[dict, dict, str | None]:
         chunks = get_collection("chunks")
         documents = get_collection("documents")
         chunk_docs: dict[str, str] = {}
-        for cid, did in chunks.find({}, {"_id": 1, "doc_id": 1}):
-            chunk_docs[str(cid)] = str(did)
+        for c in chunks.find({}, {"_id": 1, "doc_id": 1}):
+            chunk_docs[str(c["_id"])] = str(c.get("doc_id") or "")
         doc_status: dict[str, str] = {}
         for d in documents.find({}, {"_id": 1, "status": 1}):
             doc_status[str(d["_id"])] = str(d.get("status", ""))
@@ -352,7 +352,7 @@ def evaluate(args: argparse.Namespace) -> int:
         "mode": args.mode,
         "question_count": len(results),
         "category_counts": {c: sum(1 for r in results if r["category"] == c) for c in sorted({r["category"] for r in results})},
-        "answer_source_counts": {s: sum(1 for r in results if r.get("answer_source") == s) for s in sorted({str(r.get("answer_source")) for r in results})},
+        "answer_source_counts": {s: sum(1 for r in results if str(r.get("answer_source")) == s) for s in sorted({str(r.get("answer_source")) for r in results})},
         "metrics": metrics,
         "checks": checks,
         "request_errors": error_count,
@@ -614,7 +614,7 @@ def evaluate_tool_cases(args: argparse.Namespace) -> int:
         "passed": passed,
         "failed": len(results) - passed,
         "group_stats": group_stats,
-        "answer_source_counts": {s: sum(1 for r in results if r.get("answer_source") == s) for s in sorted({str(r.get("answer_source")) for r in results})},
+        "answer_source_counts": {s: sum(1 for r in results if str(r.get("answer_source")) == s) for s in sorted({str(r.get("answer_source")) for r in results})},
         "all_passed": passed == len(results),
     }
     out_dir = Path(args.output_dir)

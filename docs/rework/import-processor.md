@@ -75,3 +75,8 @@
 4. 在 `docs/reports/import-processor.md` 追加 `RW-002 RESOLVED: 改动文件 + 受影响文档 6 键元数据输出`，push 分支；supervisor 复验后在 `docs/reports/supervisor.md` 写 `VERIFIED`。
 
 - **优先级**：中高（影响页面筛选：按 `权益类/R4`、`固收类`、`混合类` 过滤与产品名自动聚焦（product_name 为份额简称时与"已入库产品名"匹配不一致）；不影响已完成导入的问答主链路）。
+
+## RW-002（v2）重导记录（Supervisor，2026-12-22）
+
+- 08:33–08:47 Supervisor 用 `temp-files/reimport_rw002.py` 对 12 份受影响文档执行重导：**12/12 completed**（日志 `temp-files/reimport_rw002.log`，结果 `temp-files/reimport_rw002_result.json`；最后一份 08:47:02 完成）。
+- **状态：重导完成，待收口** —— 待 VM `192.168.10.50` 可达后核对 Mongo `documents` / `chunks`、Milvus `fin_chunks_v1` 总数一致性与 6 键元数据对照 `data/seed/manifest.json`；通过后在 `docs/reports/supervisor.md` 写 `VERIFIED`，本单关闭。重导不改变"2 份资料概要留作导入页手工测试、不入库"的口径。

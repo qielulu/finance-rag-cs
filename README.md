@@ -164,7 +164,21 @@ powershell -ExecutionPolicy Bypass -File scripts\stop_all.ps1
 ```powershell
 uv run pytest -m "not integration"     # 离线单测
 uv run pytest                          # 含 integration 标记（需真实基础设施）
-uv run python eval/run_eval.py         # 需两服务运行、WORKFLOW_MODE=real、种子语料已导入
+```
+
+评测采用「**冒烟优先，再扩题**」（2026-12-22 起）：
+
+- **完整存档**：`eval/questions.jsonl`（25 核心）+ `eval/tool_cases.jsonl`（25 工具/通用/联网/注入），**原文件冻结勿改**；哈希与存档说明见 `eval/archive/README.md`。
+- **精简冒烟**：`eval/smoke/core.jsonl`（8 核心：Q01/Q07/Q11/Q14/Q16/Q18/Q20/Q25）+ `eval/smoke/tools.jsonl`（8 工具/注入：TW01/TW05/TG01/TG02/TS02/TS04/TI01/TI04），只判功能，不设 RAGAS/延迟阈值。
+- 冒烟 8+8 全绿后再恢复 25+25 全量做 RAGAS/评估优化；两套评测均需两服务运行、`WORKFLOW_MODE=real`、种子语料已导入。
+
+```powershell
+# 冒烟（run_eval.py 冒烟模式与 --suite 由 S 落地后生效；当前脚本默认仍为 25 题）
+uv run python eval/run_eval.py                                      # 默认冒烟：8 核心 → eval/smoke_report.*
+uv run python eval/run_eval.py --tool-cases eval/smoke/tools.jsonl  # 8 工具/注入 → eval/tool_smoke_report.*
+# 全量回归（存档 25+25；冒烟全绿后再跑）
+uv run python eval/run_eval.py --suite full                         # 25 核心 → eval/report.*
+uv run python eval/run_eval.py --suite full --tool-cases eval/tool_cases.jsonl  # 25 工具/注入 → eval/tool_report.*
 ```
 
 契约与数据模型见 `contracts/data-model.md`、`contracts/api.md`、`contracts/ui-spec.md`、`contracts/CHANGELOG.md`。

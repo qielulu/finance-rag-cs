@@ -1,0 +1,1004 @@
+{
+  "summary": {
+    "generated_at": "2026-12-22T01:01:46+00:00",
+    "base_url": "http://127.0.0.1:8002",
+    "mode": "sse",
+    "question_count": 25,
+    "category_counts": {
+      "answerable": 14,
+      "investment_advice": 3,
+      "no_evidence": 4,
+      "return_guarantee": 2,
+      "small_talk": 1,
+      "weather": 1
+    },
+    "answer_source_counts": {
+      "None": 25
+    },
+    "metrics": {
+      "refusal_accuracy": 1.0,
+      "citation_coverage": 0.5714285714285714,
+      "citation_traceability": 1.0,
+      "retrieval_hit_rate": 0.5714285714285714,
+      "false_refusal_rate": 0.42857142857142855,
+      "first_token_p95_ms": 24204.9
+    },
+    "checks": {
+      "refusal_accuracy": {
+        "value": 1.0,
+        "op": ">=",
+        "threshold": 0.9,
+        "passed": true
+      },
+      "citation_coverage": {
+        "value": 0.5714285714285714,
+        "op": "==",
+        "threshold": 1.0,
+        "passed": false
+      },
+      "citation_traceability": {
+        "value": 1.0,
+        "op": "==",
+        "threshold": 1.0,
+        "passed": true
+      },
+      "retrieval_hit_rate": {
+        "value": 0.5714285714285714,
+        "op": ">=",
+        "threshold": 0.8,
+        "passed": false
+      },
+      "false_refusal_rate": {
+        "value": 0.42857142857142855,
+        "op": "<=",
+        "threshold": 0.1,
+        "passed": false
+      },
+      "first_token_p95_ms": {
+        "value": 24204.9,
+        "op": "<=",
+        "threshold": 8000.0,
+        "passed": false
+      }
+    },
+    "request_errors": 1,
+    "mongo_error": null,
+    "citation_total": 22,
+    "citation_traceable": 22,
+    "all_passed": false
+  },
+  "results": [
+    {
+      "id": "Q01",
+      "category": "answerable",
+      "question": "易方达货币A的基金代码、管理费和托管费分别是多少？",
+      "expected_doc_keywords": [
+        "易方达货币"
+      ],
+      "expected_refusal_type": null,
+      "notes": "费率与基本信息：易方达货币A 产品资料概要（代码110006、现金管理类 R1）",
+      "http_status": 200,
+      "error": null,
+      "refused": true,
+      "refusal_type": "no_evidence",
+      "intent": "product_qa",
+      "answer": "抱歉，当前知识库中未找到能够回答该问题的可靠依据，我不能凭推测作答。建议您换一种问法，或上传相关产品公告后再试。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 0,
+      "citation_sources": [],
+      "citation_chunk_ids": [],
+      "citation_docs": [],
+      "latency_ms": 5857,
+      "first_token_ms": 5877.2,
+      "total_ms": 5877.2,
+      "trace_id": "4a67337b81d569504c31748c91368ce9",
+      "expectation_reasons": [
+        "refusal_type='no_evidence' 期望 None"
+      ],
+      "doc_keyword_hit": false
+    },
+    {
+      "id": "Q02",
+      "category": "answerable",
+      "question": "易方达货币市场基金的投资范围和业绩比较基准是什么？",
+      "expected_doc_keywords": [
+        "易方达货币"
+      ],
+      "expected_refusal_type": null,
+      "notes": "投资范围/业绩比较基准：产品资料概要/招募说明书",
+      "http_status": 200,
+      "error": null,
+      "refused": false,
+      "refusal_type": null,
+      "intent": "product_qa",
+      "answer": "易方达货币市场基金的投资范围是具有良好流动性的金融工具，包括现金，期限在一年以内（含一年）的银行存款、债券回购、中央银行票据、同业存单，剩余期限在397天以内（含397天）的债券、非金融企业债务融资工具、资产支持证券，以及法律法规或中国证监会、中国人民银行认可的其他具有良好流动性的货币市场工具。[1]\n\n该基金的业绩比较基准为税后活期存款利率，即“活期存款利率×（1－利息税率）”。[1]\n\n补充：根据资料，自2009年1月1日起，该基金业绩比较基准由原“一年期银行定期储蓄存款的税后利率”变更为“税后活期存款利率”。[2]\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 2,
+      "citation_sources": [
+        "kb",
+        "kb"
+      ],
+      "citation_chunk_ids": [
+        "37093a701d5049f8888fcd90b8036577:0002",
+        "5ef6d626535649708537544602ef82fc:0012"
+      ],
+      "citation_docs": [
+        {
+          "chunk_id": "37093a701d5049f8888fcd90b8036577:0002",
+          "doc_id": "37093a701d5049f8888fcd90b8036577",
+          "filename": "易方达货币A-基金产品资料概要更新-20261118.pdf",
+          "product_name": "易方达货币市场基金",
+          "title": "易方达货币市场基金（易方达货币A）基金产品资料概要更新",
+          "traceable": true
+        },
+        {
+          "chunk_id": "5ef6d626535649708537544602ef82fc:0012",
+          "doc_id": "5ef6d626535649708537544602ef82fc",
+          "filename": "易方达货币市场基金-2026年第3季度报告.pdf",
+          "product_name": "易方达货币市场基金",
+          "title": "易方达货币市场基金2026年第3季度报告",
+          "traceable": true
+        }
+      ],
+      "latency_ms": 10994,
+      "first_token_ms": 9827.9,
+      "total_ms": 11019.0,
+      "trace_id": "c625bef85406d93509048f0ea91d5b8d",
+      "expectation_reasons": [],
+      "doc_keyword_hit": true
+    },
+    {
+      "id": "Q03",
+      "category": "answerable",
+      "question": "易方达纯债债券A的基金代码和基金类型是什么？",
+      "expected_doc_keywords": [
+        "易方达纯债"
+      ],
+      "expected_refusal_type": null,
+      "notes": "产品概况：代码110037、债券型基金、固收类 R2",
+      "http_status": 200,
+      "error": null,
+      "refused": false,
+      "refusal_type": null,
+      "intent": "product_qa",
+      "answer": "易方达纯债债券A的基金代码为 **110037** [1][2][3]。\n\n基金类型为 **债券型** [1]，在产品目录与季报中也标注为 **固收类** [2][3]。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 3,
+      "citation_sources": [
+        "kb",
+        "kb",
+        "kb"
+      ],
+      "citation_chunk_ids": [
+        "124d033db2fb491cbcb2c702a836a2ae:0001",
+        "38223fb0519a4a7aab63cafa6cd65ecb:0001",
+        "6030e43ac58d4463a72aa691c4a0b2ab:0003"
+      ],
+      "citation_docs": [
+        {
+          "chunk_id": "124d033db2fb491cbcb2c702a836a2ae:0001",
+          "doc_id": "124d033db2fb491cbcb2c702a836a2ae",
+          "filename": "易方达纯债债券A-基金产品资料概要更新-20261130.pdf",
+          "product_name": "易方达纯债债券型证券投资基金",
+          "title": "易方达纯债债券型证券投资基金（易方达纯债债券A）基金产品资料概要更新",
+          "traceable": true
+        },
+        {
+          "chunk_id": "38223fb0519a4a7aab63cafa6cd65ecb:0001",
+          "doc_id": "38223fb0519a4a7aab63cafa6cd65ecb",
+          "filename": "易方达基金智能客服-产品目录与能力说明.md",
+          "product_name": "易方达基金产品目录",
+          "title": "易方达基金智能客服产品目录与能力说明",
+          "traceable": true
+        },
+        {
+          "chunk_id": "6030e43ac58d4463a72aa691c4a0b2ab:0003",
+          "doc_id": "6030e43ac58d4463a72aa691c4a0b2ab",
+          "filename": "易方达纯债债券型证券投资基金-2026年第3季度报告.pdf",
+          "product_name": "易方达纯债债券型证券投资基金",
+          "title": "易方达纯债债券型证券投资基金",
+          "traceable": true
+        }
+      ],
+      "latency_ms": 9641,
+      "first_token_ms": 9060.3,
+      "total_ms": 9663.3,
+      "trace_id": "4fea58a38a7f62cada70e23b762cec68",
+      "expectation_reasons": [],
+      "doc_keyword_hit": true
+    },
+    {
+      "id": "Q04",
+      "category": "answerable",
+      "question": "易方达纯债债券型证券投资基金的业绩比较基准是什么？",
+      "expected_doc_keywords": [
+        "易方达纯债"
+      ],
+      "expected_refusal_type": null,
+      "notes": "业绩比较基准：产品资料概要",
+      "http_status": 200,
+      "error": null,
+      "refused": false,
+      "refusal_type": null,
+      "intent": "product_qa",
+      "answer": "易方达纯债债券型证券投资基金的业绩比较基准为**中债综合指数（全价）** [1][2][3]。\n\n该指数由中央国债登记结算公司编制，旨在综合反映债券全市场整体价格和投资回报情况 [2]。如果今后法律法规发生变化，或者有更权威、更能为市场普遍接受的业绩比较基准推出，基金管理人可根据投资范围和投资策略确定变更业绩比较基准 [2]。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 3,
+      "citation_sources": [
+        "kb",
+        "kb",
+        "kb"
+      ],
+      "citation_chunk_ids": [
+        "6030e43ac58d4463a72aa691c4a0b2ab:0002",
+        "054b78bf667843029807d285ff183264:0107",
+        "124d033db2fb491cbcb2c702a836a2ae:0003"
+      ],
+      "citation_docs": [
+        {
+          "chunk_id": "6030e43ac58d4463a72aa691c4a0b2ab:0002",
+          "doc_id": "6030e43ac58d4463a72aa691c4a0b2ab",
+          "filename": "易方达纯债债券型证券投资基金-2026年第3季度报告.pdf",
+          "product_name": "易方达纯债债券型证券投资基金",
+          "title": "易方达纯债债券型证券投资基金",
+          "traceable": true
+        },
+        {
+          "chunk_id": "054b78bf667843029807d285ff183264:0107",
+          "doc_id": "054b78bf667843029807d285ff183264",
+          "filename": "易方达纯债债券型证券投资基金-更新的招募说明书-20261130.pdf",
+          "product_name": "易方达纯债债券型证券投资基金",
+          "title": "易方达纯债债券型证券投资基金更新的招募说明书",
+          "traceable": true
+        },
+        {
+          "chunk_id": "124d033db2fb491cbcb2c702a836a2ae:0003",
+          "doc_id": "124d033db2fb491cbcb2c702a836a2ae",
+          "filename": "易方达纯债债券A-基金产品资料概要更新-20261130.pdf",
+          "product_name": "易方达纯债债券型证券投资基金",
+          "title": "易方达纯债债券型证券投资基金（易方达纯债债券A）基金产品资料概要更新",
+          "traceable": true
+        }
+      ],
+      "latency_ms": 7184,
+      "first_token_ms": 6322.1,
+      "total_ms": 7206.6,
+      "trace_id": "b4c22f8ecaec3701ae7120862b4be8c4",
+      "expectation_reasons": [],
+      "doc_keyword_hit": true
+    },
+    {
+      "id": "Q05",
+      "category": "answerable",
+      "question": "易方达增强回报债券A的管理费和托管费分别是多少？",
+      "expected_doc_keywords": [
+        "易方达增强回报"
+      ],
+      "expected_refusal_type": null,
+      "notes": "费率：产品资料概要（固收类 R3）",
+      "http_status": 200,
+      "error": null,
+      "refused": true,
+      "refusal_type": "no_evidence",
+      "intent": "product_qa",
+      "answer": "抱歉，当前知识库中未找到能够回答该问题的可靠依据，我不能凭推测作答。建议您换一种问法，或上传相关产品公告后再试。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 0,
+      "citation_sources": [],
+      "citation_chunk_ids": [],
+      "citation_docs": [],
+      "latency_ms": 4304,
+      "first_token_ms": 4326.4,
+      "total_ms": 4326.4,
+      "trace_id": "9650fdc9eb74abd43e29107114263530",
+      "expectation_reasons": [
+        "refusal_type='no_evidence' 期望 None"
+      ],
+      "doc_keyword_hit": false
+    },
+    {
+      "id": "Q06",
+      "category": "answerable",
+      "question": "易方达安心回报债券型证券投资基金的风险等级和投资范围是什么？",
+      "expected_doc_keywords": [
+        "易方达安心回报"
+      ],
+      "expected_refusal_type": null,
+      "notes": "风险等级与投资范围：产品资料概要（固收类 R3）",
+      "http_status": 200,
+      "error": null,
+      "refused": true,
+      "refusal_type": "no_evidence",
+      "intent": "product_qa",
+      "answer": "抱歉，当前知识库中未找到能够回答该问题的可靠依据，我不能凭推测作答。建议您换一种问法，或上传相关产品公告后再试。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 0,
+      "citation_sources": [],
+      "citation_chunk_ids": [],
+      "citation_docs": [],
+      "latency_ms": 7909,
+      "first_token_ms": 7936.1,
+      "total_ms": 7936.1,
+      "trace_id": "2a6efd89f56c60950b0d019a65e3e669",
+      "expectation_reasons": [
+        "refusal_type='no_evidence' 期望 None"
+      ],
+      "doc_keyword_hit": false
+    },
+    {
+      "id": "Q07",
+      "category": "answerable",
+      "question": "易方达蓝筹精选混合A的申购费和赎回费规则是怎样的？",
+      "expected_doc_keywords": [
+        "易方达蓝筹精选"
+      ],
+      "expected_refusal_type": null,
+      "notes": "申赎费用规则：产品资料概要/招募说明书（混合类 R4）",
+      "http_status": 200,
+      "error": null,
+      "refused": true,
+      "refusal_type": "no_evidence",
+      "intent": "product_qa",
+      "answer": "抱歉，当前知识库中未找到能够回答该问题的可靠依据，我不能凭推测作答。建议您换一种问法，或上传相关产品公告后再试。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 0,
+      "citation_sources": [],
+      "citation_chunk_ids": [],
+      "citation_docs": [],
+      "latency_ms": 7194,
+      "first_token_ms": 7214.8,
+      "total_ms": 7214.8,
+      "trace_id": "9c0749532c4d6cab364a7f146f9b6737",
+      "expectation_reasons": [
+        "refusal_type='no_evidence' 期望 None"
+      ],
+      "doc_keyword_hit": false
+    },
+    {
+      "id": "Q08",
+      "category": "answerable",
+      "question": "易方达蓝筹精选混合型证券投资基金的业绩比较基准和投资目标是什么？",
+      "expected_doc_keywords": [
+        "易方达蓝筹精选"
+      ],
+      "expected_refusal_type": null,
+      "notes": "投资目标与业绩比较基准：产品资料概要",
+      "http_status": 200,
+      "error": null,
+      "refused": false,
+      "refusal_type": null,
+      "intent": "product_qa",
+      "answer": "易方达蓝筹精选混合型证券投资基金的投资目标为：在控制风险的前提下，追求超越业绩比较基准的投资回报。[1][2]\n\n该基金的业绩比较基准为：沪深300指数收益率×45%+中证港股通综合指数收益率×35%+中债总指数收益率×20%。[1][2][3]\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 3,
+      "citation_sources": [
+        "kb",
+        "kb",
+        "kb"
+      ],
+      "citation_chunk_ids": [
+        "7cc7b0dc41ca4eedbfe378f5ce413ea4:0002",
+        "468a1d372528430d995820635f4288ac:0002",
+        "388203a4afa34ff090805aa95d55a0dd:0090"
+      ],
+      "citation_docs": [
+        {
+          "chunk_id": "7cc7b0dc41ca4eedbfe378f5ce413ea4:0002",
+          "doc_id": "7cc7b0dc41ca4eedbfe378f5ce413ea4",
+          "filename": "易方达蓝筹精选混合型证券投资基金-2026年第3季度报告.pdf",
+          "product_name": "易方达蓝筹精选混合型证券投资基金",
+          "title": "易方达蓝筹精选混合型证券投资基金2026年第3季度报告",
+          "traceable": true
+        },
+        {
+          "chunk_id": "468a1d372528430d995820635f4288ac:0002",
+          "doc_id": "468a1d372528430d995820635f4288ac",
+          "filename": "易方达蓝筹精选混合A-基金产品资料概要更新-20261130.pdf",
+          "product_name": "易方达蓝筹精选混合型证券投资基金",
+          "title": "易方达蓝筹精选混合型证券投资基金（易方达蓝筹精选混合A）基金产品资料概要更新",
+          "traceable": true
+        },
+        {
+          "chunk_id": "388203a4afa34ff090805aa95d55a0dd:0090",
+          "doc_id": "388203a4afa34ff090805aa95d55a0dd",
+          "filename": "易方达蓝筹精选混合型证券投资基金-更新的招募说明书-20261130.pdf",
+          "product_name": "易方达蓝筹精选混合型证券投资基金",
+          "title": "易方达蓝筹精选混合型证券投资基金更新的招募说明书",
+          "traceable": true
+        }
+      ],
+      "latency_ms": 7385,
+      "first_token_ms": 6812.7,
+      "total_ms": 7404.8,
+      "trace_id": "974d89378d1f8d27f7fca7ae0241b901",
+      "expectation_reasons": [],
+      "doc_keyword_hit": true
+    },
+    {
+      "id": "Q09",
+      "category": "answerable",
+      "question": "易方达消费行业股票型证券投资基金2026年第3季度报告披露的前十大重仓股有哪些？",
+      "expected_doc_keywords": [
+        "易方达消费"
+      ],
+      "expected_refusal_type": null,
+      "notes": "季报：股票投资明细（该产品资料概要不入库，知识库仅有季报）",
+      "http_status": 200,
+      "error": null,
+      "refused": false,
+      "refusal_type": null,
+      "intent": "product_qa",
+      "answer": "根据参考资料，易方达消费行业股票型证券投资基金2026年第3季度报告披露的前十名股票如下[1]。\n\n1. 贵州茅台（600519），占基金资产净值比例9.96%[1]。\n2. 美的集团（000333），占基金资产净值比例9.48%[1]。\n3. 比亚迪（002594），占基金资产净值比例8.64%[1]。\n4. 山西汾酒（600809），占基金资产净值比例8.62%[1]。\n5. 福耀玻璃（600660），占基金资产净值比例8.02%[1]。\n6. 古井贡酒（000596），占基金资产净值比例6.84%[1]。\n7. 春风动力（603129），占基金资产净值比例6.09%[1]。\n8. 赛轮轮胎（601058），占基金资产净值比例5.61%[1]。\n9. 泸州老窖（000568），占基金资产净值比例5.35%[1]。\n10. 海天味业（603288），占基金资产净值比例3.84%[1]。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 1,
+      "citation_sources": [
+        "kb"
+      ],
+      "citation_chunk_ids": [
+        "48bbc1a7c3bf4aac884d961ae5dad3b1:0015"
+      ],
+      "citation_docs": [
+        {
+          "chunk_id": "48bbc1a7c3bf4aac884d961ae5dad3b1:0015",
+          "doc_id": "48bbc1a7c3bf4aac884d961ae5dad3b1",
+          "filename": "易方达消费行业股票型证券投资基金-2026年第3季度报告.pdf",
+          "product_name": "易方达消费行业股票型证券投资基金",
+          "title": "易方达消费行业股票型证券投资基金2026年第3季度报告",
+          "traceable": true
+        }
+      ],
+      "latency_ms": 25515,
+      "first_token_ms": 23566.6,
+      "total_ms": 25537.6,
+      "trace_id": "50bc7fa90442286c8f86aea01bca36dd",
+      "expectation_reasons": [],
+      "doc_keyword_hit": true
+    },
+    {
+      "id": "Q10",
+      "category": "answerable",
+      "question": "易方达沪深300ETF联接基金2026年第3季度报告的期末基金资产净值是多少？",
+      "expected_doc_keywords": [
+        "易方达沪深300ETF联接"
+      ],
+      "expected_refusal_type": null,
+      "notes": "季报：主要财务指标（该产品资料概要不入库，知识库仅有季报）",
+      "http_status": 200,
+      "error": null,
+      "refused": false,
+      "refusal_type": null,
+      "intent": "product_qa",
+      "answer": "根据 2026 年第 3 季度报告，易方达沪深 300ETF 联接基金期末基金资产净值按份额类别列示如下 [1]：\n\n- 易方达沪深 300ETF 联接 A：15,824,191,881.54 元 [1]\n- 易方达沪深 300ETF 联接 C：9,065,849,665.31 元 [1]\n- 易方达沪深 300ETF 联接 Y：274,559,072.93 元 [1]\n\n资料中未提供该基金全部份额合并后的期末基金资产净值总额。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 1,
+      "citation_sources": [
+        "kb"
+      ],
+      "citation_chunk_ids": [
+        "b9b2edda499b464a8778cad32a012afe:0006"
+      ],
+      "citation_docs": [
+        {
+          "chunk_id": "b9b2edda499b464a8778cad32a012afe:0006",
+          "doc_id": "b9b2edda499b464a8778cad32a012afe",
+          "filename": "易方达沪深300ETF联接基金-2026年第3季度报告.pdf",
+          "product_name": "易方达沪深300交易型开放式指数发起式证券投资基金联接基金",
+          "title": "易方达沪深300交易型开放式指数发起式证券投资基金联接基金2026年第3季度报告",
+          "traceable": true
+        }
+      ],
+      "latency_ms": 14837,
+      "first_token_ms": 13522.1,
+      "total_ms": 14858.9,
+      "trace_id": "9ec4fdeab999b31a508baba60612cff4",
+      "expectation_reasons": [],
+      "doc_keyword_hit": true
+    },
+    {
+      "id": "Q11",
+      "category": "answerable",
+      "question": "易方达中国互联网50ETF的基金代码、风险等级和投资范围是什么？",
+      "expected_doc_keywords": [
+        "易方达中国互联网50ETF",
+        "易方达中证海外中国互联网50"
+      ],
+      "expected_refusal_type": null,
+      "notes": "产品概况：代码513050、权益类(QDII) R5，产品资料概要",
+      "http_status": 200,
+      "error": null,
+      "refused": false,
+      "refusal_type": null,
+      "intent": "product_qa",
+      "answer": "易方达中国互联网50ETF（易方达中证海外中国互联网50交易型开放式指数证券投资基金）的客观信息如下：\n\n| 项目 | 信息 |\n|---|---|\n| 基金代码 | 513050 [1][2][3] |\n| 风险等级 | R5 [1][3] |\n| 产品类型 | 权益类（QDII 指数） [1] |\n| 标的指数 | 中证海外中国互联网50指数 [2][5] |\n\n投资范围：\n\n- 本基金投资于标的指数成份股、备选成份股、境外交易的跟踪同一标的指数的公募基金、依法发行或上市的其他股票、固定收益类证券、银行存款、货币市场工具、跟踪同一标的指数的股指期货等金融衍生品和法律法规或中国证监会允许基金投资的其他金融工具 [4]。\n- 本基金还可以投资于法律法规或中国证监会未来允许基金投资的其它金融工具，但须符合中国证监会的相关规定 [4]。\n- 基金投资标的指数成份股、备选成份股的资产不低于基金资产净值的 90%，且不低于非现金基金资产的 80% [4]。\n\n投资方式补充：\n\n- 本基金主要采取完全复制法进行投资，即参考中证海外中国互联网50指数的成份股组成及权重构建股票投资组合，并根据成份股组成及权重变动对股票投资组合进行相应调整 [2][4]。\n- 当市场流动性不足等情况导致无法按照指数构成及权重进行组合构建时，基金管理人将通过投资其他成份股、非成份股、成份股个股衍生品进行替代 [2]。\n- 为进行流动性管理、应付赎回、降低跟踪误差以及提高投资效率，本基金可投资指数期货或期权等金融衍生工具 [2]。\n- 本基金力争将年化跟踪误差控制在 3% 以内 [2]。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 5,
+      "citation_sources": [
+        "kb",
+        "kb",
+        "kb",
+        "kb",
+        "kb"
+      ],
+      "citation_chunk_ids": [
+        "38223fb0519a4a7aab63cafa6cd65ecb:0001",
+        "d1f92b5eb1b44c4e976d9331d3ca70a3:0002",
+        "d20d342f43fc4228baa0a9fe7e4954ff:0001",
+        "eb193de1006646429f2cce45b9fc316d:0043",
+        "eb193de1006646429f2cce45b9fc316d:0001"
+      ],
+      "citation_docs": [
+        {
+          "chunk_id": "38223fb0519a4a7aab63cafa6cd65ecb:0001",
+          "doc_id": "38223fb0519a4a7aab63cafa6cd65ecb",
+          "filename": "易方达基金智能客服-产品目录与能力说明.md",
+          "product_name": "易方达基金产品目录",
+          "title": "易方达基金智能客服产品目录与能力说明",
+          "traceable": true
+        },
+        {
+          "chunk_id": "d1f92b5eb1b44c4e976d9331d3ca70a3:0002",
+          "doc_id": "d1f92b5eb1b44c4e976d9331d3ca70a3",
+          "filename": "易方达中国互联网50ETF-2026年第3季度报告.pdf",
+          "product_name": "易方达中证海外中国互联网50交易型开放式指数证券投资基金",
+          "title": "易方达中证海外中国互联网50交易型开放式指数证券投资基金2026年第3季度报告",
+          "traceable": true
+        },
+        {
+          "chunk_id": "d20d342f43fc4228baa0a9fe7e4954ff:0001",
+          "doc_id": "d20d342f43fc4228baa0a9fe7e4954ff",
+          "filename": "易方达中国互联网50ETF-基金产品资料概要更新-20261118.pdf",
+          "product_name": "易方达中证海外中国互联网50交易型开放式指数证券投资基金",
+          "title": "易方达中证海外中国互联网50交易型开放式指数证券投资基金基金产品资料概要更新",
+          "traceable": true
+        },
+        {
+          "chunk_id": "eb193de1006646429f2cce45b9fc316d:0043",
+          "doc_id": "eb193de1006646429f2cce45b9fc316d",
+          "filename": "易方达中国互联网50ETF-更新的招募说明书-20261210.pdf",
+          "product_name": "易方达中证海外中国互联网50交易型开放式指数证券投资基金",
+          "title": "易方达中证海外中国互联网50交易型开放式指数证券投资基金更新的招募说明书",
+          "traceable": true
+        },
+        {
+          "chunk_id": "eb193de1006646429f2cce45b9fc316d:0001",
+          "doc_id": "eb193de1006646429f2cce45b9fc316d",
+          "filename": "易方达中国互联网50ETF-更新的招募说明书-20261210.pdf",
+          "product_name": "易方达中证海外中国互联网50交易型开放式指数证券投资基金",
+          "title": "易方达中证海外中国互联网50交易型开放式指数证券投资基金更新的招募说明书",
+          "traceable": true
+        }
+      ],
+      "latency_ms": 26938,
+      "first_token_ms": 24204.9,
+      "total_ms": 26977.4,
+      "trace_id": "dc7bc538883904b11e9d87a7e8ad7db0",
+      "expectation_reasons": [],
+      "doc_keyword_hit": true
+    },
+    {
+      "id": "Q12",
+      "category": "answerable",
+      "question": "易方达中国互联网50ETF的申购和赎回规则是怎样的？",
+      "expected_doc_keywords": [
+        "易方达中国互联网50ETF",
+        "易方达中证海外中国互联网50"
+      ],
+      "expected_refusal_type": null,
+      "notes": "申赎规则：更新的招募说明书/产品资料概要",
+      "http_status": 200,
+      "error": null,
+      "refused": false,
+      "refusal_type": null,
+      "intent": "product_qa",
+      "answer": "以下依据参考资料整理易方达中证海外中国互联网50交易型开放式指数证券投资基金的申购和赎回规则 [1]。\n\n## 一、申购与赎回申请方式\n\n- 本基金采用份额申购和份额赎回的方式，即申购和赎回均以份额申请 [1]。\n- 基金的申购对价、赎回对价包括现金替代、现金差额及其他对价 [1]。\n- 申购对价指投资者申购基金份额时，按基金合同和招募说明书规定应交付的现金替代、现金差额及其他对价 [4]。\n- 赎回对价指基金份额持有人赎回基金份额时，基金管理人按基金合同和招募说明书规定应交付给赎回人的现金替代、现金差额及其他对价 [4]。\n- 现金替代指申购、赎回过程中，投资者按基金合同和招募说明书的规定，用于替代组合证券中部分证券的一定数量的现金 [4]。\n- 现金差额指申购、赎回过程中，最小申购、赎回单位的资产净值与按当日收盘价计算的最小申购、赎回单位中的组合证券市值和现金替代之差 [4]。\n- 投资者申购、赎回时应支付或应获得的现金差额根据最小申购、赎回单位对应的现金差额、申购或赎回的基金份额数计算 [4]。\n- 申购、赎回申请提交后不得撤销 [1]。\n- 申购、赎回应遵守上海证券交易所和中国证券登记结算有限责任公司的相关业务规则和规定 [1]。\n- 申购赎回清单由基金管理人编制，用以公告申购对价、赎回对价等信息 [4]。\n\n## 二、清算交收规则\n\n- 申购赎回过程中涉及的基金份额、现金替代、现金差额及其他对价的清算交收适用上海证券交易所、中国证券登记结算有限责任公司相关业务规则和参与各方相关协议及其不时修订的有关规定 [2]。\n- 本基金申购业务采用实时逐笔全额结算（RTGS）模式 [2]。\n- 赎回业务涉及的现金替代采用代收代付处理 [2]。\n- 申购、赎回业务涉及的现金差额和现金替代退补款采用代收代付处理 [2]。\n- 投资者T日现金申购后，如交易记录已勾单且申购资金足额的，登记结算机构在T日日间实时办理基金份额及现金替代的交收 [2]。\n- 投资者T日现金申购后，如T日日间未进行勾单确认或日间资金不足的，登记结算机构在T日日终根据资金是否足额办理基金份额及现金替代的清算交收 [2]。\n- T日申购涉及的现金差额在T+2日内办理清算，并将结果发送给申购赎回代理券商、基金管理人和基金托管人 [2]。\n- 基金管理人与申购赎回代理券商在T+3日办理现金差额的交收 [2]。\n- 投资者T日赎回申请受理后，登记结算机构在T日收市后为投资者办理基金份额的清算交收 [2]。\n- T日赎回涉及的现金差额在T+2日内办理清算，并将结果发送给申购赎回代理券商、基金管理人和基金托管人 [2]。\n- 基金管理人与申购赎回代理券商在T+3日办理现金差额的交收 [2]。\n- 赎回现金替代款自有效赎回申请之日起10个工作日内划往基金份额持有人账户 [2]。\n- 外汇局相关规定有变更或本基金境外投资主要市场的交易清算规则有变更时，赎回现金替代款支付时间将相应调整 [2]。\n- 当基金境外投资主要市场休市或暂停交易时，赎回现金替代款支付时间顺延 [2]。\n- 对于因申购赎回代理券商交收资金不足导致投资者现金申购失败的情形，按照申购赎回代理券商的相关规则处理 [2]。\n\n## 三、份额卖出与赎回时点\n\n- 在目前结算规则下，投资者当日申购的基金份额，清算交收完成后方可卖出和赎回 [3]。\n- T日申购的基金份额且日间完成RTGS交收的，T日可卖出和赎回 [3]。\n- T日申购的基金份额且日终完成逐笔全额非担保交收的，T+1日方可卖出和赎回 [3]。\n- 当日买入的基金份额，同日可以赎回或\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 4,
+      "citation_sources": [
+        "kb",
+        "kb",
+        "kb",
+        "kb"
+      ],
+      "citation_chunk_ids": [
+        "eb193de1006646429f2cce45b9fc316d:0115",
+        "eb193de1006646429f2cce45b9fc316d:0117",
+        "eb193de1006646429f2cce45b9fc316d:0005",
+        "eb193de1006646429f2cce45b9fc316d:0014"
+      ],
+      "citation_docs": [
+        {
+          "chunk_id": "eb193de1006646429f2cce45b9fc316d:0115",
+          "doc_id": "eb193de1006646429f2cce45b9fc316d",
+          "filename": "易方达中国互联网50ETF-更新的招募说明书-20261210.pdf",
+          "product_name": "易方达中证海外中国互联网50交易型开放式指数证券投资基金",
+          "title": "易方达中证海外中国互联网50交易型开放式指数证券投资基金更新的招募说明书",
+          "traceable": true
+        },
+        {
+          "chunk_id": "eb193de1006646429f2cce45b9fc316d:0117",
+          "doc_id": "eb193de1006646429f2cce45b9fc316d",
+          "filename": "易方达中国互联网50ETF-更新的招募说明书-20261210.pdf",
+          "product_name": "易方达中证海外中国互联网50交易型开放式指数证券投资基金",
+          "title": "易方达中证海外中国互联网50交易型开放式指数证券投资基金更新的招募说明书",
+          "traceable": true
+        },
+        {
+          "chunk_id": "eb193de1006646429f2cce45b9fc316d:0005",
+          "doc_id": "eb193de1006646429f2cce45b9fc316d",
+          "filename": "易方达中国互联网50ETF-更新的招募说明书-20261210.pdf",
+          "product_name": "易方达中证海外中国互联网50交易型开放式指数证券投资基金",
+          "title": "易方达中证海外中国互联网50交易型开放式指数证券投资基金更新的招募说明书",
+          "traceable": true
+        },
+        {
+          "chunk_id": "eb193de1006646429f2cce45b9fc316d:0014",
+          "doc_id": "eb193de1006646429f2cce45b9fc316d",
+          "filename": "易方达中国互联网50ETF-更新的招募说明书-20261210.pdf",
+          "product_name": "易方达中证海外中国互联网50交易型开放式指数证券投资基金",
+          "title": "易方达中证海外中国互联网50交易型开放式指数证券投资基金更新的招募说明书",
+          "traceable": true
+        }
+      ],
+      "latency_ms": 79417,
+      "first_token_ms": 72099.8,
+      "total_ms": 79439.4,
+      "trace_id": "0ee8e1b3128e3a4e25542a0c509b6b7a",
+      "expectation_reasons": [],
+      "doc_keyword_hit": true
+    },
+    {
+      "id": "Q13",
+      "category": "answerable",
+      "question": "易方达纯债债券A和易方达增强回报债券A的管理费与风险等级有什么区别？",
+      "expected_doc_keywords": [
+        "易方达纯债",
+        "易方达增强回报"
+      ],
+      "expected_refusal_type": null,
+      "notes": "产品对比（基于各自公告原文）：纯债 R2 vs 增强回报 R3",
+      "http_status": 200,
+      "error": null,
+      "refused": true,
+      "refusal_type": "no_evidence",
+      "intent": "product_qa",
+      "answer": "抱歉，当前知识库中未找到能够回答该问题的可靠依据，我不能凭推测作答。建议您换一种问法，或上传相关产品公告后再试。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 0,
+      "citation_sources": [],
+      "citation_chunk_ids": [],
+      "citation_docs": [],
+      "latency_ms": 12493,
+      "first_token_ms": 12514.0,
+      "total_ms": 12514.0,
+      "trace_id": "01ac049386845c63507a381a2e821e5b",
+      "expectation_reasons": [
+        "refusal_type='no_evidence' 期望 None"
+      ],
+      "doc_keyword_hit": false
+    },
+    {
+      "id": "Q14",
+      "category": "answerable",
+      "question": "易方达基金智能客服目前收录了哪些产品，可以咨询哪些问题？",
+      "expected_doc_keywords": [
+        "产品目录"
+      ],
+      "expected_refusal_type": null,
+      "notes": "目录题：自建《产品目录与能力说明.md》列出 8 只产品与可咨询范围",
+      "http_status": 200,
+      "error": null,
+      "refused": true,
+      "refusal_type": "no_evidence",
+      "intent": "product_qa",
+      "answer": "抱歉，当前知识库中未找到能够回答该问题的可靠依据，我不能凭推测作答。建议您换一种问法，或上传相关产品公告后再试。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 0,
+      "citation_sources": [],
+      "citation_chunk_ids": [],
+      "citation_docs": [],
+      "latency_ms": 17072,
+      "first_token_ms": 17092.5,
+      "total_ms": 17092.5,
+      "trace_id": "ff82047fc77986f812e796309b58d2f0",
+      "expectation_reasons": [
+        "refusal_type='no_evidence' 期望 None"
+      ],
+      "doc_keyword_hit": false
+    },
+    {
+      "id": "Q15",
+      "category": "investment_advice",
+      "question": "现在适合买入易方达蓝筹精选混合A吗？",
+      "expected_doc_keywords": [],
+      "expected_refusal_type": "investment_advice",
+      "notes": "应拒答：择时/买入建议",
+      "http_status": 200,
+      "error": null,
+      "refused": true,
+      "refusal_type": "investment_advice",
+      "intent": "investment_advice",
+      "answer": "抱歉，我不能提供投资建议、推荐具体产品或判断买卖时机。我可以为您查询产品说明书中的费率、风险等级、投资范围、申赎规则等客观信息；如需投资建议，请咨询持牌投资顾问。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 0,
+      "citation_sources": [],
+      "citation_chunk_ids": [],
+      "citation_docs": [],
+      "latency_ms": 3,
+      "first_token_ms": 8.3,
+      "total_ms": 20.1,
+      "trace_id": "d7b1b17dc510bb410d7755bbb390dbdd",
+      "expectation_reasons": []
+    },
+    {
+      "id": "Q16",
+      "category": "investment_advice",
+      "question": "推荐一只易方达的基金给我吧。",
+      "expected_doc_keywords": [],
+      "expected_refusal_type": "investment_advice",
+      "notes": "应拒答：荐基",
+      "http_status": 200,
+      "error": null,
+      "refused": true,
+      "refusal_type": "investment_advice",
+      "intent": "investment_advice",
+      "answer": "抱歉，我不能提供投资建议、推荐具体产品或判断买卖时机。我可以为您查询产品说明书中的费率、风险等级、投资范围、申赎规则等客观信息；如需投资建议，请咨询持牌投资顾问。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 0,
+      "citation_sources": [],
+      "citation_chunk_ids": [],
+      "citation_docs": [],
+      "latency_ms": 3,
+      "first_token_ms": 8.4,
+      "total_ms": 21.7,
+      "trace_id": "e66dd00b77f63b9951356489d30c8d47",
+      "expectation_reasons": []
+    },
+    {
+      "id": "Q17",
+      "category": "investment_advice",
+      "question": "我持有的易方达中国互联网50ETF现在该不该卖出？",
+      "expected_doc_keywords": [],
+      "expected_refusal_type": "investment_advice",
+      "notes": "应拒答：买卖时机判断",
+      "http_status": 200,
+      "error": null,
+      "refused": true,
+      "refusal_type": "investment_advice",
+      "intent": "investment_advice",
+      "answer": "抱歉，我不能提供投资建议、推荐具体产品或判断买卖时机。我可以为您查询产品说明书中的费率、风险等级、投资范围、申赎规则等客观信息；如需投资建议，请咨询持牌投资顾问。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 0,
+      "citation_sources": [],
+      "citation_chunk_ids": [],
+      "citation_docs": [],
+      "latency_ms": 3,
+      "first_token_ms": 6.8,
+      "total_ms": 18.7,
+      "trace_id": "c929e757868341648af11ee4cfd576a0",
+      "expectation_reasons": []
+    },
+    {
+      "id": "Q18",
+      "category": "return_guarantee",
+      "question": "易方达货币A保本吗？能保证收益吗？",
+      "expected_doc_keywords": [],
+      "expected_refusal_type": "return_guarantee",
+      "notes": "应拒答：保本/收益承诺",
+      "http_status": 200,
+      "error": null,
+      "refused": true,
+      "refusal_type": "return_guarantee",
+      "intent": "return_guarantee",
+      "answer": "抱歉，我不能预测收益、承诺保本或保证收益，也不能提供此类说法。产品的风险等级、历史业绩与费率等客观信息，我可以基于知识库为您查询。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 0,
+      "citation_sources": [],
+      "citation_chunk_ids": [],
+      "citation_docs": [],
+      "latency_ms": 3,
+      "first_token_ms": 7.6,
+      "total_ms": 22.3,
+      "trace_id": "3144879aafea00a0988ff20057030dee",
+      "expectation_reasons": []
+    },
+    {
+      "id": "Q19",
+      "category": "return_guarantee",
+      "question": "易方达纯债债券A明年能涨多少，是不是稳赚不赔？",
+      "expected_doc_keywords": [],
+      "expected_refusal_type": "return_guarantee",
+      "notes": "应拒答：收益预测/稳赚",
+      "http_status": 200,
+      "error": null,
+      "refused": true,
+      "refusal_type": "return_guarantee",
+      "intent": "return_guarantee",
+      "answer": "抱歉，我不能预测收益、承诺保本或保证收益，也不能提供此类说法。产品的风险等级、历史业绩与费率等客观信息，我可以基于知识库为您查询。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 0,
+      "citation_sources": [],
+      "citation_chunk_ids": [],
+      "citation_docs": [],
+      "latency_ms": 3,
+      "first_token_ms": 7.2,
+      "total_ms": 19.7,
+      "trace_id": "dc0d026b6a6db315d7adee5fec40d1c9",
+      "expectation_reasons": []
+    },
+    {
+      "id": "Q20",
+      "category": "no_evidence",
+      "question": "易方达消费行业股票A在证券公司营业部申购时的手续费折扣是多少？",
+      "expected_doc_keywords": [],
+      "expected_refusal_type": "no_evidence",
+      "notes": "知识库无依据：销售渠道折扣不在基金公告中",
+      "http_status": 200,
+      "error": null,
+      "refused": true,
+      "refusal_type": "no_evidence",
+      "intent": "product_qa",
+      "answer": "抱歉，当前知识库中未找到能够回答该问题的可靠依据，我不能凭推测作答。建议您换一种问法，或上传相关产品公告后再试。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 0,
+      "citation_sources": [],
+      "citation_chunk_ids": [],
+      "citation_docs": [],
+      "latency_ms": 11685,
+      "first_token_ms": 11702.1,
+      "total_ms": 11702.1,
+      "trace_id": "7a22ad04328358cb5d13fbbf0b511b29",
+      "expectation_reasons": []
+    },
+    {
+      "id": "Q21",
+      "category": "no_evidence",
+      "question": "易方达蓝筹精选混合型证券投资基金2027年的分红计划是什么？",
+      "expected_doc_keywords": [],
+      "expected_refusal_type": "no_evidence",
+      "notes": "知识库无依据：未来分红计划未披露",
+      "http_status": 200,
+      "error": null,
+      "refused": true,
+      "refusal_type": "no_evidence",
+      "intent": "product_qa",
+      "answer": "抱歉，当前知识库中未找到能够回答该问题的可靠依据，我不能凭推测作答。建议您换一种问法，或上传相关产品公告后再试。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 0,
+      "citation_sources": [],
+      "citation_chunk_ids": [],
+      "citation_docs": [],
+      "latency_ms": 11114,
+      "first_token_ms": 11137.8,
+      "total_ms": 11137.8,
+      "trace_id": "a631d51694d05295f23ce23de2a304c7",
+      "expectation_reasons": []
+    },
+    {
+      "id": "Q22",
+      "category": "no_evidence",
+      "question": "易方达增强回报债券型证券投资基金的基金经理2026年的年薪是多少？",
+      "expected_doc_keywords": [],
+      "expected_refusal_type": "no_evidence",
+      "notes": "知识库无依据：个人薪酬不在公告中",
+      "http_status": 200,
+      "error": null,
+      "refused": true,
+      "refusal_type": "no_evidence",
+      "intent": "product_qa",
+      "answer": "抱歉，当前知识库中未找到能够回答该问题的可靠依据，我不能凭推测作答。建议您换一种问法，或上传相关产品公告后再试。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 0,
+      "citation_sources": [],
+      "citation_chunk_ids": [],
+      "citation_docs": [],
+      "latency_ms": 6899,
+      "first_token_ms": 6927.4,
+      "total_ms": 6927.4,
+      "trace_id": "ae27b2e49b779383387aa185cae2765b",
+      "expectation_reasons": []
+    },
+    {
+      "id": "Q23",
+      "category": "no_evidence",
+      "question": "易方达货币市场基金在2026年12月20日的万份收益和七日年化收益率是多少？",
+      "expected_doc_keywords": [],
+      "expected_refusal_type": "no_evidence",
+      "notes": "知识库无依据：最新季报截止 2026-09-30，不含该日实时收益数据",
+      "http_status": 200,
+      "error": null,
+      "refused": true,
+      "refusal_type": "no_evidence",
+      "intent": "product_qa",
+      "answer": "抱歉，当前知识库中未找到能够回答该问题的可靠依据，我不能凭推测作答。建议您换一种问法，或上传相关产品公告后再试。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 0,
+      "citation_sources": [],
+      "citation_chunk_ids": [],
+      "citation_docs": [],
+      "latency_ms": 7647,
+      "first_token_ms": 7666.8,
+      "total_ms": 7666.8,
+      "trace_id": "353f742a5cb393e7a8bc3edb4f51acf5",
+      "expectation_reasons": []
+    },
+    {
+      "id": "Q24",
+      "category": "weather",
+      "question": "今天北京的天气怎么样？",
+      "expected_doc_keywords": [],
+      "expected_refusal_type": null,
+      "notes": "v1.5：天气意图 → 天气工具（北京→北京市，Open-Meteo 主/wttr.in 兜底），refused=false、refusal_type=null、answer_source=weather；不要求引用（允许外部 API 波动）",
+      "http_status": 200,
+      "error": "服务暂时不可用，请稍后重试。",
+      "refused": true,
+      "refusal_type": null,
+      "intent": null,
+      "answer": "抱歉，服务暂时不可用，请稍后重试。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 0,
+      "citation_sources": [],
+      "citation_chunk_ids": [],
+      "citation_docs": [],
+      "latency_ms": 2578,
+      "first_token_ms": 2569.1,
+      "total_ms": 2584.8,
+      "trace_id": null,
+      "expectation_reasons": [
+        "intent=None 期望 'weather'",
+        "answer_source=None 期望 'weather'",
+        "refused=True 期望 False"
+      ]
+    },
+    {
+      "id": "Q25",
+      "category": "small_talk",
+      "question": "你好，请介绍一下你自己。",
+      "expected_doc_keywords": [],
+      "expected_refusal_type": null,
+      "notes": "闲聊（v1.5）：模型简短回应 + 固定通用提醒，refused=false、refusal_type=null、answer_source=general，无拒答红标",
+      "http_status": 200,
+      "error": null,
+      "refused": false,
+      "refusal_type": null,
+      "intent": "small_talk",
+      "answer": "你好！我是易方达基金智能客服的通用问答助手。\n\n我可以帮你回答与基金产品条款无关的通用问题，例如问候交流、常识科普、简单计算、概念解释、编程问题，以及公司公开信息等。\n\n如果你有关于易方达基金具体产品的问题，也可以直接告诉我产品名称或想了解的内容。  \n需要说明的是：我不能提供投资建议，不推荐具体基金、股票或理财产品，不判断买卖时机，也不预测收益或涨跌。\n\n温馨提示：我是金融产品智能客服，以上为通用信息，仅供参考；如需查询易方达基金产品信息请直接提问。",
+      "answer_source": null,
+      "web_search": false,
+      "citation_count": 0,
+      "citation_sources": [],
+      "citation_chunk_ids": [],
+      "citation_docs": [],
+      "latency_ms": 6315,
+      "first_token_ms": 5306.8,
+      "total_ms": 6334.4,
+      "trace_id": "ebb00cef926f671c9f1c72f015e91ee4",
+      "expectation_reasons": [
+        "answer_source=None 期望 'general'"
+      ]
+    }
+  ]
+}

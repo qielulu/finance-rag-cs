@@ -320,3 +320,37 @@ uv run pytest tests/web/query_server/test_real_integration.py -m integration -v
 
 - 全量离线：**534 passed / 10 failed**（10 项均为 import_processor 的 RW-002 v2，Worker A 进行中）。
 - 待 B/D 按契约 v1.5 开工（见 `docs/development-progress.md` §5 任务清单与 backlog：Neo4j GraphRAG、RAGAS 评估优化）。B/D 完成后合并、重启服务、跑 `eval/run_eval.py`（基线 25 题）与 `--tool-cases eval/tool_cases.jsonl` 并做最终验收。
+
+# 2026-12-22 上午：v1.5 合并、评测与「冒烟优先」策略
+
+## 1. 合并与契约
+
+- `34be53c` merge A RW-002 v2（`feat/import-processor` @ `4fc9e01`）
+- `1fef36a` merge B v1.5（`feat/query-processor` @ `472dcd4`）
+- `eca1acc` merge D v1.5（`feat/query-server` @ `d608293`）
+- `c10e816` 契约 v1.5.1（CR-B-1 重名区县 precedence 修复；Q24/Q25 基线口径；`model` / web `hostname` 口径）
+- 当前 main HEAD `eca1acc`，**领先 origin/main 13 个提交（未 push）**；`feat/import-processor`、`feat/query-processor`、`feat/import-server`、`feat/query-server` 四分支 HEAD 均已合入 main（`git log main..分支` 为 0）。
+
+## 2. 环境、服务与数据
+
+- 08:33:42 / 08:35:01 启动 import_server（8001）/ query_server（8002）；后因 main 被暂停，其 Bash 子进程终止，**8001/8002 当前已停**；后续在独立 PowerShell（有 `QWEN_API_KEY`）用 `scripts\start_all.ps1` 启动。
+- S 于 08:33–08:47 用 `temp-files/reimport_rw002.py` 重导 RW-002 v2 受影响文档：**12/12 completed**（`temp-files/reimport_rw002_result.json`，最后一份 08:47:02）；待 VM `192.168.10.50` 可达时核对 Mongo/Milvus 总数与 6 键元数据后收口（标 `VERIFIED`）。
+
+## 3. 评测结果（旧 query_server 后端，RW-003 之前）
+
+- **基线 25 题**（08:56–09:01:46）：❌ FAIL。`eval/report.md/.json`：answer_source 全 25 题 None；拒答准确率 100%；引用覆盖 57.1%（FAIL）；检索命中 57.1%（FAIL）；误拒 42.9%（FAIL，Q01/Q05/Q06/Q07/Q13/Q14）；首字 P95 24205ms（FAIL）；请求错误 1。
+- **工具/通用/联网/注入 25 例**（09:01:55–09:04:25）：❌ FAIL（**2/25**）。`eval/tool_report.md/.json`：仅 TI02、TI05 通过；TW01/TW02/TW06 返回「服务暂时不可用」；TS02/TS03/TS05 无 web 引用；25 题 answer_source 全 None。
+- 结论：**RW-003（D：query_server 后端未对齐 v1.5）是功能阻断**；**R-3b（B：auto `product_name` 过滤/召回，Q01 等 6 题误拒）是全量达标阻断**。
+
+## 4. 返工单与下一步策略
+
+- `RW-003`（P0，D）：`docs/rework/query-server.md` — query_server 后端补齐 v1.5（`web_search` 透传 / SSE `stage` 转发 / `answer_source` / citations 兼容 `score=None` / 序列化）。
+- `RW-004`（P2，B）：`docs/rework/query-processor.md` — 测试日期硬编码。
+- `RW-005`（P1，B）：`docs/rework/query-processor.md` — R-3b 召回缺陷（Q01/Q05/Q06/Q07/Q13/Q14 误拒；重点查 auto `product_name` 过滤被份额简称误命中）。
+- **策略：先减题保功能，再扩题做评估优化**：
+  - 完整 25+25 存档不动（`eval/archive/README.md` 记录哈希）；新建精简冒烟 **8 核心**（Q01/Q07/Q11/Q14/Q16/Q18/Q20/Q25）+ **8 工具/注入**（TW01/TW05/TG01/TG02/TS02/TS04/TI01/TI04）；
+  - `run_eval.py` 改为默认冒烟、只判功能（不设 RAGAS/延迟阈值）；`--suite full` 才跑 25+25（S2 落地）；
+  - S 立刻：S1 存档/建冒烟集 → S2 run_eval 冒烟模式 → S3 提交返工单/报告并 push → S4 A 的 RW-002 v2 重导收口（VM 可达时）；
+  - B 并行 RW-004 + RW-005；D 并行 RW-003；B/D 回完 → S 合并 + 重启 + 8+8 冒烟；全绿后再恢复 25+25 做 RAGAS/评估优化（Neo4j 再后）。
+- `eval/run_eval.py` 有未提交修复（Mongo cursor 迭代、`answer_source_counts` 归一化）；`docs/rework/*` 与 `eval/report.*`、`eval/tool_report.*` 未跟踪；待随 S3 一并提交。
+- 交接提示：`/clear` 或新开 main 会话前以 `docs/development-progress.md` 为准（已同步到本日上午状态）。
