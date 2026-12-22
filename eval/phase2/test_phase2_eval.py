@@ -23,6 +23,7 @@ RAGAS20_DIR = PHASE2_DIR / "ragas20"
 if str(RAGAS20_DIR) not in sys.path:
     sys.path.insert(0, str(RAGAS20_DIR))
 
+import build_context_v3  # noqa: E402
 import build_score_rag20  # noqa: E402
 import export_langfuse  # noqa: E402
 import run_ragas  # noqa: E402
@@ -551,3 +552,248 @@ def test_score_rag20_keeps_missing_metrics_blank(tmp_path: Path) -> None:
     assert by_id["P2-Q002"]["faithfulness"] == ""
     assert by_id["P2-Q002"]["context_recall"] == ""
     assert by_id["P2-Q002"]["metric_errors"] == ""
+
+
+# ---------------------------------------------------------------------------
+# RAGAS20 v3 context scope (full cited chunks from Mongo chunks, offline mocks)
+# ---------------------------------------------------------------------------
+
+
+def _v3_source_row() -> dict:
+    return {
+        "id": "P2-Q001",
+        "question": "q",
+        "category": "answerable",
+        "answer": "answer [1] [2]",
+        "retrieved_contexts": ["snippet-one…", "snippet-two…"],
+        "citations": [
+            {
+                "index": 1,
+                "source": "kb",
+                "chunk_id": "doc-a:0001",
+                "doc_id": "doc-a",
+                "filename": "a.pdf",
+                "risk_level": "R2",
+                "section_path": "s1",
+                "snippet": "snippet-one…",
+                "score": 0.9,
+            },
+            {
+                "index": 2,
+                "source": "kb",
+                "chunk_id": "doc-b:0002",
+                "doc_id": "doc-b",
+                "filename": "b.pdf",
+                "risk_level": "R3",
+                "section_path": "s2",
+                "snippet": "snippet-two…",
+                "score": 0.8,
+            },
+        ],
+        "refused": False,
+        "refusal_type": None,
+        "intent": "product_qa",
+        "answer_source": "kb",
+        "trace_id": "trace-abc",
+        "latency_ms": 1234,
+        "error": "",
+    }
+
+
+def _v3_chunk_docs() -> dict:
+    full_one = "A" * 260 + " body-one"
+    full_two = "B" * 420 + " body-two"
+    return {
+        "doc-a:0001": {
+            "_id": "doc-a:0001",
+            "doc_id": "doc-a",
+            "text": full_one,
+            "char_count": len(full_one),
+            "section_path": "s1",
+            "filename": "a.pdf",
+            "risk_level": "R2",
+            "chunk_index": 1,
+        },
+        "doc-b:0002": {
+            "_id": "doc-b:0002",
+            "doc_id": "doc-b",
+            "text": full_two,
+            "char_count": len(full_two),
+            "section_path": "s2",
+            "filename": "b.pdf",
+            "risk_level": "R3",
+            "chunk_index": 2,
+        },
+    }
+
+
+def test_context_v3_uses_full_chunks_in_citation_order_and_keeps_snippets() -> None:
+    row = _v3_source_row()
+    docs = _v3_chunk_docs()
+    built = build_context_v3.build_prediction_row(
+        row, docs, source_label="mongo:test.chunks"
+    )
+    assert built["retrieved_context_scope"] == "cited_full_chunks_v3"
+    # Full chunks replace the 200-char snippets, in citation order, same count.
+    assert built["retrieved_contexts"] == [docs["doc-a:0001"]["text"], docs["doc-b:0002"]["text"]]
+    assert len(built["retrieved_contexts"]) == len(row["citations"])
+    assert all(len(ctx) > 200 for ctx in built["retrieved_contexts"])
+    # Old snippet scope is preserved for comparison; answer/citations unchanged.
+    assert built["retrieved_context_snippets"] == row["retrieved_contexts"]
+    assert built["answer"] == row["answer"]
+    assert built["citations"] == row["citations"]
+    assert built["retrieved_context_meta"][0]["chunk_id"] == "doc-a:0001"
+    assert built["retrieved_context_meta"][1]["chunk_id"] == "doc-b:0002"
+    assert built["retrieved_context_meta"][0]["text_sha256"] == build_context_v3.sha256_text(
+        docs["doc-a:0001"]["text"]
+    )
+    assert built["retrieved_context_meta"][0]["source"] == "mongo:test.chunks"
+    # No metadata header is injected into context text (risk_level stays metadata only).
+    assert not built["retrieved_contexts"][0].startswith(
+        "[chunk metadata"
+    )
+    assert built["context_errors"] == []
+    # Input row is not mutated.
+    assert row["retrieved_contexts"] == ["snippet-one…", "snippet-two…"]
+
+
+def test_context_v3_missing_chunk_is_recorded_and_never_snippet_fallback(
+    tmp_path: Path,
+) -> None:
+    row = _v3_source_row()
+    docs = _v3_chunk_docs()
+    del docs["doc-b:0002"]
+    built = build_context_v3.build_prediction_row(row, docs)
+    assert built["retrieved_contexts"] == [docs["doc-a:0001"]["text"]]
+    assert built["retrieved_context_snippets"] == row["retrieved_contexts"]
+    assert len(built["context_errors"]) == 1
+    error = built["context_errors"][0]
+    assert error["chunk_id"] == "doc-b:0002"
+    assert error["error"] == "chunk_not_found_in_mongo"
+    # The snippet must not be silently promoted to a full-chunk context.
+    assert "snippet-two…" not in built["retrieved_contexts"]
+
+    # The CLI-level builder must refuse to write predictions on context errors.
+    source_path = tmp_path / "v1" / "predictions.jsonl"
+    source_path.parent.mkdir(parents=True)
+    source_path.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+    before = source_path.read_bytes()
+    out_dir = tmp_path / "v3"
+    code, result = build_context_v3.run_build(
+        source_path=source_path,
+        output_dir=out_dir,
+        chunk_loader=lambda ids: docs,
+    )
+    assert code == 2
+    assert result["error"] == "context_errors"
+    assert (out_dir / "context_errors.json").is_file()
+    assert not (out_dir / "predictions.jsonl").exists()
+    errors_payload = json.loads((out_dir / "context_errors.json").read_text(encoding="utf-8"))
+    assert errors_payload["context_errors"][0]["chunk_id"] == "doc-b:0002"
+    assert "snippet-two…" not in json.dumps(errors_payload, ensure_ascii=False)
+    # v1 source predictions are untouched.
+    assert source_path.read_bytes() == before
+
+
+def test_context_v3_missing_chunk_id_is_error_not_fallback() -> None:
+    row = _v3_source_row()
+    del row["citations"][1]["chunk_id"]
+    built = build_context_v3.build_prediction_row(row, _v3_chunk_docs())
+    assert len(built["retrieved_contexts"]) == 1
+    assert built["context_errors"] == [
+        {
+            "citation_position": 1,
+            "citation_index": 2,
+            "chunk_id": "",
+            "error": "missing_chunk_id",
+        }
+    ]
+
+
+def test_context_v3_run_build_writes_meta_and_does_not_modify_v1_source(
+    tmp_path: Path,
+) -> None:
+    row = _v3_source_row()
+    source_dir = tmp_path / "v1"
+    source_dir.mkdir()
+    source_path = source_dir / "predictions.jsonl"
+    source_path.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+    (source_dir / "meta.json").write_text(
+        json.dumps({"capture_commit": "abc123"}), encoding="utf-8"
+    )
+    before = source_path.read_bytes()
+    out_dir = tmp_path / "v3"
+    code, result = build_context_v3.run_build(
+        source_path=source_path,
+        output_dir=out_dir,
+        chunk_loader=lambda ids: _v3_chunk_docs(),
+        source_label="mongo:test.chunks",
+        run_id="pure-rag20-v3",
+        created_at="2026-12-22T00:00:00Z",
+    )
+    assert code == 0
+    assert result["context_errors"] == 0
+    assert source_path.read_bytes() == before
+    meta = json.loads((out_dir / "meta.json").read_text(encoding="utf-8"))
+    assert meta["context_scope"] == "cited_full_chunks_v3"
+    assert meta["include_metadata_header"] is False
+    assert meta["context_sources"]["type"] == "mongodb_read_only"
+    assert meta["summary"]["contexts_total"] == 2
+    assert meta["summary"]["snippet_lengths"]["max"] < meta["summary"]["full_chunk_lengths"]["max"]
+    assert meta["summary"]["context_errors"] == 0
+    assert meta["source_predictions"]["sha256"] == build_context_v3.sha256_canonical_lf(before)
+    assert meta["capture_commit"] == "abc123"
+    predictions = build_context_v3.load_jsonl(out_dir / "predictions.jsonl")
+    assert len(predictions) == 1
+    assert predictions[0]["retrieved_contexts"] == [
+        _v3_chunk_docs()["doc-a:0001"]["text"],
+        _v3_chunk_docs()["doc-b:0002"]["text"],
+    ]
+    # Re-running into a non-empty directory is refused (never overwrite).
+    code2, result2 = build_context_v3.run_build(
+        source_path=source_path,
+        output_dir=out_dir,
+        chunk_loader=lambda ids: _v3_chunk_docs(),
+        run_id="pure-rag20-v3",
+    )
+    assert code2 == 2
+    assert "not empty" in result2["error"]
+
+
+def test_context_v3_artifacts_are_consistent_with_v1_predictions() -> None:
+    v1_dir = RAGAS20_DIR / "runs" / "pure-rag20-v1"
+    v3_dir = RAGAS20_DIR / "runs" / "pure-rag20-v3"
+    v1_path = v1_dir / "predictions.jsonl"
+    v3_path = v3_dir / "predictions.jsonl"
+    if not v3_path.is_file():
+        pytest.skip("pure-rag20-v3 artifacts not built yet")
+    v1_rows = build_context_v3.load_jsonl(v1_path)
+    v3_rows = build_context_v3.load_jsonl(v3_path)
+    meta = json.loads((v3_dir / "meta.json").read_text(encoding="utf-8"))
+    assert len(v1_rows) == 20 and len(v3_rows) == 20
+    assert [r["id"] for r in v1_rows] == [r["id"] for r in v3_rows]
+    assert meta["context_scope"] == "cited_full_chunks_v3"
+    assert meta["source_predictions"]["sha256"] == build_context_v3.sha256_canonical_lf(
+        v1_path.read_bytes()
+    )
+    assert meta["predictions_file"]["sha256"] == build_context_v3.sha256_canonical_lf(
+        v3_path.read_bytes()
+    )
+    assert meta["summary"]["context_errors"] == 0
+    by_id = {r["id"]: r for r in v3_rows}
+    assert by_id["P2-Q013"]["retrieved_contexts"] == []
+    assert by_id["P2-Q013"]["context_errors"] == []
+    for row_v1, row_v3 in zip(v1_rows, v3_rows):
+        assert row_v3["answer"] == row_v1["answer"]
+        assert row_v3["citations"] == row_v1["citations"]
+        assert row_v3["trace_id"] == row_v1["trace_id"]
+        assert row_v3["latency_ms"] == row_v1["latency_ms"]
+        assert row_v3["retrieved_context_scope"] == "cited_full_chunks_v3"
+        assert row_v3["retrieved_context_snippets"] == row_v1["retrieved_contexts"]
+        assert len(row_v3["retrieved_contexts"]) == len(row_v3["retrieved_context_meta"])
+        for ctx, ctx_meta in zip(
+            row_v3["retrieved_contexts"], row_v3["retrieved_context_meta"]
+        ):
+            assert ctx_meta["text_length"] == len(ctx)
+            assert ctx_meta["text_sha256"] == build_context_v3.sha256_text(ctx)
+            assert ctx_meta["source"].startswith("mongo:")

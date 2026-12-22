@@ -101,6 +101,44 @@ def render_markdown(summary: dict[str, Any]) -> str:
         f"- 无引用的题：{c['requests']['no_citation_ids'] or '无'}；"
         f"错误题：{c['requests']['failed_ids'] or '无'}。",
         "",
+    ]
+    if c.get("prediction_reuse_note"):
+        lines.append(f"- 预测复用说明：{c['prediction_reuse_note']}")
+        lines.append("")
+    cs = summary.get("context_scope")
+    if cs:
+        stats = cs.get("summary") or {}
+        snip = stats.get("snippet_lengths") or {}
+        full = stats.get("full_chunk_lengths") or {}
+        lines.extend(
+            [
+                f"## 评估 contexts 口径（`{cs['context_scope']}`）",
+                "",
+                f"- 定义：{cs.get('definition')}",
+                f"- 是否注入 chunk 元数据 header：`{cs.get('include_metadata_header')}`；"
+                f"理由：{cs.get('rationale')}",
+                f"- 来源：{json.dumps(cs.get('context_sources'), ensure_ascii=False)}",
+                f"- 上下文条数：{stats.get('contexts_total')}（"
+                f"{stats.get('rows_with_contexts')} 题有上下文，"
+                f"{stats.get('rows_without_contexts')} 题无上下文 "
+                f"{stats.get('zero_context_ids') or '无'}）；"
+                f"引用总数 {stats.get('kb_citations_total')}，"
+                f"去重 chunk ids {stats.get('unique_chunk_ids_referenced')}，"
+                f"context_errors {stats.get('context_errors')}。",
+                f"- 旧口径 snippet 长度：count={snip.get('count')}，"
+                f"mean={snip.get('mean')}，p50={snip.get('p50')}，"
+                f"p95={snip.get('p95')}，min={snip.get('min')}，max={snip.get('max')}；"
+                f"截断到 200+省略号的条数 {stats.get('snippet_truncated_200_count')}。",
+                f"- 新口径 full chunk 长度：count={full.get('count')}，"
+                f"mean={full.get('mean')}，p50={full.get('p50')}，"
+                f"p95={full.get('p95')}，min={full.get('min')}，max={full.get('max')}。",
+                f"- 源预测：`{json.dumps(cs.get('source_predictions'), ensure_ascii=False)}`",
+                f"- 限制：{json.dumps(cs.get('limitations'), ensure_ascii=False)}",
+                "",
+            ]
+        )
+    lines.extend(
+        [
         "## RAGAS（分母 20 eligible）",
         "",
         f"- 状态：`{r['status']}`；eligible {r['eligible']}，"
@@ -110,7 +148,8 @@ def render_markdown(summary: dict[str, Any]) -> str:
         "",
         "| 指标 | 均值 | 最小 | 最大 | observed | 报告内 missing | 按 eligible 计 missing |",
         "|---|---:|---:|---:|---:|---:|---:|",
-    ]
+        ]
+    )
     for metric in METRICS:
         item = r["metrics"][metric]
         mean = "—" if item["mean"] is None else f"{item['mean']:.6f}"
@@ -265,6 +304,21 @@ def main(argv: list[str] | None = None) -> int:
     meta = json.loads((run_dir / "meta.json").read_text(encoding="utf-8"))
     ragas_report = json.loads((report_dir / "ragas_report.json").read_text(encoding="utf-8"))
 
+    context_scope: dict[str, Any] | None = None
+    if meta.get("context_scope"):
+        context_scope = {
+            "context_scope": meta.get("context_scope"),
+            "definition": meta.get("context_scope_definition"),
+            "include_metadata_header": meta.get("include_metadata_header"),
+            "rationale": meta.get("metadata_header_rationale"),
+            "context_sources": meta.get("context_sources"),
+            "source_predictions": meta.get("source_predictions"),
+            "predictions_file": meta.get("predictions_file"),
+            "summary": meta.get("summary"),
+            "limitations": meta.get("limitations"),
+            "per_question": meta.get("per_question"),
+        }
+
     if ragas_report.get("run_id") != args.run_id:
         raise ValueError("RAGAS report run_id does not match")
     if ragas_report.get("summary", {}).get("eligible_dataset_rows") != 20:
@@ -413,12 +467,18 @@ def main(argv: list[str] | None = None) -> int:
                 "report_missing": raw.get("missing"),
                 "eligible_missing_total": prev_eligible - int(raw.get("observed") or 0),
             }
+        relationship = (
+            f"{args.run_id} reuses predictions from {args.compare_run_id} "
+            "(no re-collection; exam/questions/answers/ground_truth unchanged)"
+        )
+        if context_scope:
+            relationship += (
+                f"; retrieved_contexts rebuilt with context_scope="
+                f"{context_scope['context_scope']} from read-only Mongo chunks"
+            )
         previous_comparison = {
             "run_id": args.compare_run_id,
-            "relationship": (
-                f"{args.run_id} reuses predictions from {args.compare_run_id} "
-                "(no re-collection; exam/questions/answers/ground_truth unchanged)"
-            ),
+            "relationship": relationship,
             "status": prev_report.get("status"),
             "eligible": prev_eligible,
             "ready": prev_report["summary"]["ready_rows"],
@@ -441,6 +501,28 @@ def main(argv: list[str] | None = None) -> int:
         if path.is_file():
             http_evidence.append(json.loads(path.read_text(encoding="utf-8")))
 
+    samples_with_metric_errors = sum(
+        1
+        for row in ragas_report.get("sample_results", [])
+        if row.get("metric_errors")
+    )
+    scored_samples = len(ragas_report.get("sample_results", []))
+    if samples_with_metric_errors:
+        blockage_conclusion = (
+            "RAGAS 裁判端（DashScope qwen3.8-flash）在运行窗口出现 HTTP 400 突发/慢响应硬超时等外部阻塞，"
+            f"造成 {args.run_id} {scored_samples} 条已进入评分样本中 "
+            f"{samples_with_metric_errors} 条含 metric_errors；"
+            "缺失保持 missing（不填 0、不删题、不删指标、不改 ground_truth），门槛未冻结，"
+            "按“有外部阻塞的未完成”记录。"
+        )
+    else:
+        blockage_conclusion = (
+            f"{args.run_id} 进入评分的 {scored_samples} 条样本未记录 metric_errors"
+            f"（precheck 缺失 {ragas_report['summary']['precheck_failures']} 条，"
+            "缺失保持 missing、不填 0、不删题、不删指标、不改 ground_truth）；"
+            "门槛未冻结，仍为观察性结果。"
+        )
+
     summary: dict[str, Any] = {
         "schema_version": "ragas20-baseline-summary-v1",
         "run_id": args.run_id,
@@ -448,24 +530,15 @@ def main(argv: list[str] | None = None) -> int:
         "capture_commit": args.capture_commit,
         "previous_run_comparison": previous_comparison,
         "aborted_attempts": aborted_attempts,
+        "context_scope": context_scope,
         "external_blockage": {
-            "conclusion": (
-                "RAGAS 裁判端（DashScope qwen3.8-flash）在运行窗口出现 HTTP 400 突发与慢响应硬超时，"
-                "造成 v1 19 条已进入评分样本中 "
-                f"{sum(1 for row in ragas_report.get('sample_results', []) if row.get('metric_errors'))} "
-                "条含 metric_errors；缺失保持 missing（不填 0、不删题、不删指标、不改 ground_truth），"
-                "门槛未冻结，按“有外部阻塞的未完成”记录。"
-            ),
+            "conclusion": blockage_conclusion,
             "evidence": {
                 "http_evidence": http_evidence,
-                "v1_metric_error_type_counts": dict(sorted(error_type_counts.items())),
-                "v1_attempt_error_type_counts": dict(sorted(attempt_error_counts.items())),
-                "v1_samples_with_metric_errors": sum(
-                    1
-                    for row in ragas_report.get("sample_results", [])
-                    if row.get("metric_errors")
-                ),
-                "v1_scored_samples": len(ragas_report.get("sample_results", [])),
+                "metric_error_type_counts": dict(sorted(error_type_counts.items())),
+                "attempt_error_type_counts": dict(sorted(attempt_error_counts.items())),
+                "samples_with_metric_errors": samples_with_metric_errors,
+                "scored_samples": scored_samples,
                 "precheck_failure_ids": sorted(precheck_by_id.keys()),
                 "note": (
                     "HTTP counts derive from the local run log; they contain no keys, cookies, "
@@ -480,6 +553,13 @@ def main(argv: list[str] | None = None) -> int:
         },
         "collection": {
             "meta": meta,
+            "prediction_reuse_note": (
+                f"Reuses {meta.get('predictions_reused_from')} predictions unchanged "
+                "(no re-collection; answers/citations/trace_id/latency from v1); "
+                "only retrieved_contexts was rebuilt from read-only Mongo chunks."
+                if meta.get("context_scope")
+                else None
+            ),
             "requests": {
                 "total": len(predictions),
                 "success": len(predictions) - len(errors),
