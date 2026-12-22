@@ -302,3 +302,96 @@ $ uv run pytest tests/processor/import_processor -m integration -s -k "pdf or do
 
 - 说明：`risk_level` 为规则保守推断（非文中直接 R 级），每份文档仍带 warning（如「风险等级未在文中明确标注为 R 级，按规则推断为 R4（依据：产品类型为权益类）」）；目录 md 无 warning。`effective_date` 均来自文档自身日期（报告送出日期中文数字 / 概要送出日期 / 招募说明书的文件名日期），无「回退基金合同生效日」warning。
 - **待 supervisor 在 `main` 重导受影响文档并复核**（本分支未重导、未写库；重导后 19 份文档 chunks 总数期望仍为 1252）。
+
+---
+
+## O5 分块修复：改动文件/函数、前后对比、测试结果、需 Supervisor 合并后执行的重新导入范围说明
+
+> 来源：O5 分块细节修复（已确认）。仅改代码与测试；**未调用 MinerU、未启动导入服务、未写 Mongo/Milvus/MinIO、未重导/删除任何文档**。先 `git fetch origin && git merge origin/main` 合入 `6a59744 docs: close RW-002 v2 ...`，在 `feat/import-processor` 分支修复。
+
+### 1. 改动文件与函数
+
+| 文件 | 函数 / 位置 | 改动 |
+|---|---|---|
+| `processor/import_processor/nodes/d_chunk.py` | `chunk_markdown` 短块合并 | 仅当 `merged[-1]["section_path"] == item["section_path"]` 且合并后（`+ "\n"`）≤ `merge_limit` 时才合并；跨 section_path 短块保留为独立 chunk，`section_path` 与标题行不再漂移/混入其它章节。 |
+| 同上 | `chunk_markdown` 收尾 / `_clamp` | 删除 `_clamp` 与收尾 `text[:max_size]` 静默截断；打包阶段（text ≤ `target` ≤ `seg_max`，table ≤ `seg_max`）保证不超限；仅当表格块物理上无法在 `CHUNK_MAX_SIZE` 内安全拆分时保留完整内容，并调用新增 `_record_oversize_warning` 写入结构化 warning（`CHUNK_OVERSIZE_TABLE {json}`，含 `chunk_index/section_path/char_count/chunk_max_size/excess_chars/reason`）并 `logger.warning`。`chunk_markdown(..., warnings=None)` 新增可选列表参数。 |
+| 同上 | `chunk_node` | 通过 `ensure_warnings(state)` 传入 `state["warnings"]`（同一 list 对象），返回 `{"chunks", "warnings"}`；进度 `chunking 50`、`EMPTY_CONTENT` 异常与其它契约字段不变。 |
+| 同上 | `_split_pipe_cells` / `_render_pipe_row` / `_pipe_continuation_prefix` / `_split_pipe_row_into_pieces` / `_split_pipe_table` | 超长 pipe 表重写：数据行超限时按**单元格边界**拆分，单单元格超长时按字符分段为完整 `\| … \|` 行；续行以 ``（续）<行首单元格>`` 开头并重复表头行+分隔行；每个 chunk 都是合法 pipe 表格（表头、分隔行、每行首尾 `\|`）；删除 `row[i:i+room]`、`cur[:seg_max]`、`header[:seg_max]`、`p[:seg_max]` 等截断。拼接各段内容单元格（去掉续行前缀）可还原原始行/单元格。 |
+| 同上 | `_mark_tr_continued` / `_safe_html_cut` / `_split_html_content` / `_split_html_cell` / `_split_html_tr` / `_split_html_table` | 超长 HTML 表重写：超长 `<tr>` 按 `<td>/<th>` 单元格拆分或单元格内容分段，拆出的每个 `<tr>` 仍是完整标签；续行 `<tr data-continued="true">` 标记；每个 chunk 保持 `<table>…</table>` 包裹；分段切点避开标签/实体边界并尽量保持行内元素闭合（不截断标签）；无 `<tr>` 或 `<tr>` 内含非单元格文本时整表保留（不丢内容）。删除原 `[:seg_max]` 硬截断与按字符切 `inner` 的回退路径。 |
+| `tests/processor/import_processor/test_chunk_node.py` | — | 更新 2 个被旧行为绑定的测试为正确预期；新增 O5 回归测试（见 §3）。 |
+
+未改动 `contracts/`、`config/`、`utils/`、`web/`、`pyproject.toml`、`.env`、`data/seed/`、`eval/`；**无需新增 CR**（未改契约字段，warning 走既有 `state["warnings"]` / `ImportResult.warnings`）。
+
+### 2. 真实构造样例前后对比
+
+样例（离线构造，同一 `chunk_markdown(..., chunk_size=800, chunk_overlap=120, chunk_max_size=1200)`）：① 长「认购费率」章节后跟短「赎回费率」章节（<120 字）；② 含 1 个单单元格超长行（1582 字符）与 1 个 60 列多单元格行的超长 pipe 表；③ 含 1 个单单元格超长行（1590 字符、内含 `<b>…</b>` 嵌套标签）与 1 个 50 列多单元格行的超长 HTML 表。
+
+| 指标 | 修复前 | 修复后 |
+|---|---|---|
+| chunk 总数 | 7 | 8 |
+| 各 chunk 字符数 | `[354, 244, 1200, 571, 159, 1200, 78]` | `[325, 28, 252, 1200, 540, 185, 1200, 577]` |
+| 短「赎回费率」章节 | 被并入「认购费率」chunk（section_path 仍为 `基金产品资料概要 > 认购费率`，text 内混入 `## 赎回费率` 标题行） | 独立 chunk（28 字符，section_path `基金产品资料概要 > 赎回费率`，不再合并） |
+| pipe 超长表 | 超长行被按字符切片拼进 1200 字符块，后续行不以 `\|` 开头、单元格被截断在中间（非法表格行） | 3 个 chunk（252/1200/540），每块含表头+分隔行，所有行均为合法 `\| … \|`；续行带 `（续）超长行`；长单元格 1582 字符逐段还原完全一致，末行完整 |
+| HTML 超长表 | 超长 `<tr>` 被 `[:seg_max]` 截断在 1200 字符，`<tr>/<td>/<table>` 未闭合，丢失 `HTML超长单元格结尾HTML_END` | 3 个 chunk（185/1200/577），每块 `<table>…</table>` 包裹且标签配平；续行 `data-continued="true"`；长单元格（含 `<b>` 标签）1590 字符逐段还原完全一致，`<b>`/`</b>` 不跨段、末行完整 |
+| 丢失标记数（9 个内容探测标记） | **1**（HTML 超长单元格结尾） | **0** |
+| 超过 `CHUNK_MAX_SIZE` 的 chunk / warning | 0 / 无 | 0 / 无（该样例全部可安全拆分；物理不可拆分场景见 §3 单测） |
+
+修复前为本题开始时工作树中的旧 `d_chunk.py`（已另存副本对比），修复后为当前实现；两次运行同一输入与参数。
+
+### 3. 测试结果
+
+```text
+$ uv run pytest tests/processor/import_processor -m "not integration"
+258 passed, 5 deselected in ~1.7s
+```
+
+新增/更新用例（`tests/processor/import_processor/test_chunk_node.py`）：
+- `test_section_paths_in_chunks_and_cross_section_short_chunk_not_merged`（更新）：跨 section_path 短块不合并，`赎回费` 独立 chunk 且 section_path/文本正确，首个短块不向前合并；
+- `test_cross_section_short_chunks_not_merged_and_keep_own_section_paths`（替换旧的跨章节合并测试）：两个 `## 一/## 二` 短章节各自成块、section_path 正确、`chunk_index` 连续；
+- `test_same_section_short_chunk_still_merges_into_previous`（新增）：同一 section_path 下短尾块仍会并入前一块（且 ≤ merge_limit）；
+- `test_oversized_pipe_table_single_overlong_rows_lossless_and_valid`（新增）：含单单元格超长行与多单元格超长行的 pipe 表——每块含表头+分隔行、所有行是合法 pipe 行、续行 `（续）<首列>`、全部单元格/分段无损还原、每块 ≤ CHUNK_MAX_SIZE、无 warning；
+- `test_oversized_html_table_single_overlong_rows_lossless_and_valid`（新增）：含单单元格超长 `<tr>`（嵌套 `<b>` 标签）与多单元格超长 `<tr>` 的 HTML 表——每块 `<table>…</table>` 包裹且标签配平、续行 `data-continued="true"`、单元格与嵌套标签逐段无损还原、`<b>` 不跨段、每块 ≤ CHUNK_MAX_SIZE、无 warning；
+- `test_oversized_pipe_header_kept_whole_with_structured_warning_not_truncated`（新增）：表头本身超过 `CHUNK_MAX_SIZE`（物理不可拆分）→ 完整保留表头/分隔行/行内容不截断，每块记录可解析的 `CHUNK_OVERSIZE_TABLE {json}` warning（`char_count/excess_chars/chunk_max_size/reason`）；
+- `test_oversized_html_row_with_huge_cell_tags_kept_whole_with_warning`（新增）：`<td style="…">` 标签本身超限 → 保留全部内容、标签不被截断、chunk 不被收尾截断，记录结构化 warning；
+- `test_oversized_pipe_table_chunk_not_clamped_and_warning_flows_through_chunk_node`（新增）：经 `chunk_node` 验证超长表格块不被收尾截断、warning 写入 `state["warnings"]`（与返回值同一列表）、`chunking 50` 进度与 `_id/chunk_index/char_count` 语义不变。
+
+其它契约行为回归：`_id = {doc_id}:{idx:04d}` 从 0 连续、`char_count == len(text)`、metadata 6 键字段、图片引用行保留、代码围栏标题忽略、`EMPTY_CONTENT`、`chunk_node` progress/异常语义均由既有测试覆盖且全部通过（含 RW-002 元数据/种子语料测试）。
+
+### 4. 需 Supervisor 合并后执行的重新导入范围
+
+**建议：合并后全量重导目前已入库的 19 份文档**（`import_server` 重新导入或 `reset_kb` + 全量导入）；另有 2 份尚未入库的资料概要在首次导入时直接使用新分块即可。
+
+依据（只读核对，仅读取 MinIO 已有 `normalized.md`，用旧/新 `d_chunk` 分别离线分块对比，未写任何存储）：
+
+- 旧算法在 19 份上的 chunk 总数 = **1252**（与当前库内总数一致），新算法预估总数 = **1561**（`+309`）；**17/19 份**文档 chunk 结果发生变化（跨章节短块不再被合并，chunk 边界/section_path 更准确），2 份不变（目录 md、易方达货币A 概要）；19 份新分块均无超长 chunk（全部 ≤ `CHUNK_MAX_SIZE=1200`）、无 oversize warning。
+
+| 文档 | 旧 chunk 数 | 新 chunk 数 | 变化 |
+|---|---|---|---|
+| 易方达基金智能客服-产品目录与能力说明.md | 6 | 6 | 0（不变） |
+| 易方达货币A-基金产品资料概要更新-20261118.pdf | 11 | 11 | 0（不变） |
+| 易方达货币市场基金-2026年第3季度报告.pdf | 34 | 43 | +9 |
+| 易方达货币市场基金-更新的招募说明书-20260626.pdf | 216 | 265 | +49 |
+| 易方达纯债债券A-基金产品资料概要更新-20261130.pdf | 12 | 13 | +1 |
+| 易方达纯债债券型证券投资基金-2026年第3季度报告.pdf | 26 | 36 | +10 |
+| 易方达纯债债券型证券投资基金-更新的招募说明书-20261130.pdf | 244 | 308 | +64 |
+| 易方达增强回报债券A-基金产品资料概要更新-20261130.pdf | 12 | 14 | +2 |
+| 易方达增强回报债券型证券投资基金-2026年第3季度报告.pdf | 39 | 46 | +7 |
+| 易方达安心回报债券A-基金产品资料概要更新-20261130.pdf | 12 | 13 | +1 |
+| 易方达安心回报债券型证券投资基金-2026年第3季度报告.pdf | 42 | 50 | +8 |
+| 易方达蓝筹精选混合A-基金产品资料概要更新-20261130.pdf | 11 | 12 | +1 |
+| 易方达蓝筹精选混合型证券投资基金-2026年第3季度报告.pdf | 29 | 38 | +9 |
+| 易方达蓝筹精选混合型证券投资基金-更新的招募说明书-20261130.pdf | 215 | 275 | +60 |
+| 易方达消费行业股票型证券投资基金-2026年第3季度报告.pdf | 24 | 32 | +8 |
+| 易方达沪深300ETF联接基金-2026年第3季度报告.pdf | 36 | 43 | +7 |
+| 易方达中国互联网50ETF-基金产品资料概要更新-20261118.pdf | 9 | 10 | +1 |
+| 易方达中国互联网50ETF-2026年第3季度报告.pdf | 28 | 35 | +7 |
+| 易方达中国互联网50ETF-更新的招募说明书-20261210.pdf | 246 | 311 | +65 |
+
+- 重导后 `chunks` 总数预计由 1252 变为 **1561**（按当前库内 `normalized.md` 预估；若重导时 MinerU 输出或元数据无变化则与预估一致），Milvus 实体数应同步为 1561；只重导部分文档会导致同一库中新旧分块口径混用（因此推荐全量 19 份）。
+- 2 份未入库摘要（`易方达消费行业股票A-基金产品资料概要更新-20261130.pdf`、`易方达沪深300ETF联接A-基金产品资料概要更新-20261130.pdf`）无需额外处理，首次导入即走新分块逻辑。
+
+### 5. 未解决/边界说明
+
+- 极端畸形 HTML（`<tr>` 内无 `<td>/<th>` 单元格，或单元格之外混有文本）不做强行拆分：整表/整行原样保留；若超过 `CHUNK_MAX_SIZE` 会记录 `CHUNK_OVERSIZE_TABLE` warning，不丢内容。
+- 表头/单元格标签本身超过 `CHUNK_MAX_SIZE` 时物理上无法在限长内保持重复表头/完整标签：优先保留全部内容并记录结构化 warning（每超限 chunk 一条），符合 O5 第 2 条要求。
+- 真实 19 份语料的新分块均无超限 warning；`CHUNK_OVERSIZE*` 仅在上述病理输入下出现。
