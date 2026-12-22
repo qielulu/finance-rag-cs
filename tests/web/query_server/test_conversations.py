@@ -294,6 +294,11 @@ def test_conversation_collection_contains_no_stale_fields_after_create(database,
         "user_id",
         "title",
         "message_count",
+        "dialogue_state",
         "created_at",
         "updated_at",
     }
+    assert stored[0]["dialogue_state"]["version"] == 1
+    assert stored[0]["dialogue_state"]["slots"] == {}
+    assert stored[0]["dialogue_state"]["last_selected_products"] == []
+    assert "dialogue_state" not in created

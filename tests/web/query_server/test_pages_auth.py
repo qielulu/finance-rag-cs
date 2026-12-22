@@ -20,17 +20,24 @@ def test_health_and_shared_static_are_public(database, make_client):
         assert client.get(f"/static/{asset}").status_code == 200
 
 
-def test_unauthenticated_page_and_conversation_gate(database):
+def test_guest_page_and_conversation_access(database):
     client = TestClient(create_app(startup_checks=False))
     root = client.get("/", follow_redirects=False)
-    assert root.status_code == 302
-    assert root.headers["location"] == "/login?service=query"
+    assert root.status_code == 200
+    assert client.cookies.get("finrag_guest")
+    set_cookie = root.headers.get("set-cookie", "").lower()
+    assert "httponly" in set_cookie
+    assert "samesite=lax" in set_cookie
+    assert "path=/" in set_cookie
     login = client.get("/login")
     assert login.status_code == 200
     assert "易方达基金智能客服 · 登录" in login.text
     conversation = client.get("/api/conversations")
-    assert conversation.status_code == 401
-    assert conversation.json() == {"detail": "未登录或登录已过期"}
+    assert conversation.status_code == 200
+    assert conversation.json() == {"items": []}
+    created = client.post("/api/conversations")
+    assert created.status_code == 201
+    assert client.get("/api/conversations").json()["items"][0]["id"] == created.json()["id"]
     client.close()
 
 

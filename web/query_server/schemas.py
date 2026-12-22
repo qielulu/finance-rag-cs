@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 
 class ChatRequest(BaseModel):
@@ -14,6 +14,7 @@ class ChatRequest(BaseModel):
     question: str
     filters: dict[str, Any] | None = None
     web_search: StrictBool = False
+    selected_products: list[str] = Field(default_factory=list)
 
 
 class FeedbackRequest(BaseModel):
@@ -22,4 +23,10 @@ class FeedbackRequest(BaseModel):
     value: str
 
 
-__all__ = ["ChatRequest", "FeedbackRequest"]
+class HandoffRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    conversation_id: str
+
+
+__all__ = ["ChatRequest", "FeedbackRequest", "HandoffRequest"]

@@ -13,7 +13,7 @@ from config.settings import settings
 from utils import mongo_utils
 from utils.logger import get_logger
 from web.common.auth import SHARED_STATIC_DIR, build_auth_router
-from web.query_server.routes import chat, conversations, pages
+from web.query_server.routes import chat, conversations, handoff, holdings, pages
 
 logger = get_logger(__name__)
 QUERY_STATIC_DIR = pages.STATIC_DIR
@@ -24,6 +24,8 @@ def _initialize_mongo() -> None:
     conversations = mongo_utils.get_collection("conversations")
     messages = mongo_utils.get_collection("messages")
     users = mongo_utils.get_collection("users")
+    holdings_collection = mongo_utils.get_collection("holdings")
+    tickets = mongo_utils.get_collection("handoff_tickets")
     conversations.create_index(
         [("user_id", 1), ("updated_at", -1)],
         name="user_updated_at",
@@ -33,6 +35,24 @@ def _initialize_mongo() -> None:
         name="conversation_created_at",
     )
     users.create_index("username", unique=True, name="uniq_username")
+    holdings_collection.create_index(
+        [("username", 1), ("fund_code", 1)],
+        unique=True,
+        name="uniq_holding_user_fund",
+    )
+    tickets.create_index(
+        "ticket_no",
+        unique=True,
+        name="uniq_handoff_ticket_no",
+    )
+    tickets.create_index(
+        [("conversation_id", 1), ("created_at", -1)],
+        name="idx_handoff_conversation_created",
+    )
+    tickets.create_index(
+        [("account_id", 1), ("created_at", -1)],
+        name="idx_handoff_account_created",
+    )
 
 
 def create_app(*, startup_checks: bool = True) -> FastAPI:
@@ -52,6 +72,8 @@ def create_app(*, startup_checks: bool = True) -> FastAPI:
     app.include_router(build_auth_router())
     app.include_router(chat.router)
     app.include_router(conversations.router)
+    app.include_router(holdings.router)
+    app.include_router(handoff.router)
     app.include_router(pages.router)
 
     app.mount(

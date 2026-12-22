@@ -61,14 +61,22 @@ def test_feedback_rejects_invalid_value(database, make_client, alice):
     assert stored["feedback"] is None
 
 
-def test_feedback_requires_login(database):
+def test_feedback_guest_owns_only_its_message(database):
     from fastapi.testclient import TestClient
 
     from web.query_server.main import create_app
 
     client = TestClient(create_app(startup_checks=False))
+    guest_id = client.get("/api/conversations").cookies.get("finrag_guest")
+    assert guest_id
+    _insert_message(database, "guest-message", f"guest:{guest_id}", "assistant")
     response = client.post(
+        "/api/messages/guest-message/feedback", json={"value": "up"}
+    )
+    assert response.status_code == 200
+    assert response.json() == {"ok": True, "feedback": "up"}
+    missing = client.post(
         "/api/messages/anything/feedback", json={"value": "up"}
     )
-    assert response.status_code == 401
+    assert missing.status_code == 404
     client.close()

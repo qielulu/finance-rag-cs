@@ -71,6 +71,11 @@ class FakeDeleteResult:
 class FakeCollection:
     def __init__(self):
         self.documents: list[dict[str, Any]] = []
+        self.indexes: list[dict[str, Any]] = []
+
+    def create_index(self, keys: Any, **kwargs: Any):
+        self.indexes.append({"keys": keys, **kwargs})
+        return kwargs.get("name")
 
     def find(self, query: dict[str, Any] | None = None, projection: dict[str, int] | None = None):
         selected = [doc for doc in self.documents if _matches(doc, query)]
