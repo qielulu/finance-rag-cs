@@ -6,7 +6,7 @@
 
 | 项 | 值 |
 |---|---|
-| 最后更新时间 | 2026-12-22 11:55（合并 O4 `dd09d12` / O3 `14798ba`（B）+ D O3 前端验证文档 `0daad8b`；全量离线 **728 passed, 78 deselected**；重启 8001/8002 后 8+8 冒烟 **16/16 全绿** + 真实 SSE 冒烟通过；O3/O4 验证通过） |
+| 最后更新时间 | 2026-12-22 13:42（O3/O4 已合并并验证，`cc46763`；8001/8002 后台进程达 2h 时限已停，重启方式见 §2 端口 / §6 R-5） |
 | 当前阶段 | **方向 C「易方达单公司」** + v1.5 外部工具 + O5 分块重导 + **O3/O4 已合并并验证** + 8+8 全绿；剩余：O6 backlog、25+25 全量评测 + RAGAS 评估优化、Neo4j GraphRAG（后续阶段）；用户仍可经导入页手工上传 2 份留测资料概要 |
 | main HEAD | 本轮：`782c833`（契约 v1.6）→ `dd09d12`（O4 并行首轮意图/embedding）→ `14798ba`（O3 流式输出守卫早停）→ `0daad8b`（D O3 前端验证文档）→ 本收口提交；此前 `1a7c83b`（O5 全量重导+核验+8+8）、`45b5fe2`/`149479b`/`47019cd`（B/D/A） |
 | origin/main 同步状态 | 本收口提交推送后同步（GitHub 连接失败会重试并记录；以 `git rev-parse HEAD origin/main` 为准） |
@@ -27,7 +27,7 @@
 | Open-Meteo / wttr.in（v1.5） | ✅ 就绪 | 无需 key；preflight 天气工具与兜底可达；行政区划映射 宝安区→深圳市 通过 |
 | `.env` 必填键 | ✅ 齐全 | 65 键与 `.env.example` 一致（新增 6 个外部工具键）；`OPENAI_API_KEY` 行保持 `${{QWEN_API_KEY}}` 由 settings 回退 |
 | preflight | ✅ `verdict: OK` | `PASS=30 / INFO=4 / BLOCKED=0 / FAIL=0`（`docs/reports/preflight.json`） |
-| 端口 | ✅ 8001/8002 运行中（2026-12-22 11:43 起，最新 main 代码含 O3/O4，`WORKFLOW_MODE=real`，2h 超时） | 11:43 重启（此前 11:24 进程为 O3/O4 合并前代码，由 S 停止）；`scripts/check_health.py` 两个 `/api/health` OK；日志 `temp-files/logs/{import,query}_server_o3o4.*.log`；main 暂停/超时可能带停，重启用独立 PowerShell `scripts\start_all.ps1` 后 `check_health.py` |
+| 端口 | ⚠️ 8001/8002 已停止（2026-12-22 11:43 启动的最新 main 进程于 13:40 达 harness 后台 2h 时限被系统终止） | 数据未受影响（无导入任务在跑；19 文档 / 1561 chunks / Milvus live 1561 保持）。重启用**独立 PowerShell**（含 `QWEN_API_KEY`）：`powershell -ExecutionPolicy Bypass -File scripts\start_all.ps1` → `uv run python scripts/check_health.py`；演示入口 admin `http://localhost:8001/`、user `http://localhost:8002/` |
 
 ## 3. 分支与报告索引
 
@@ -122,7 +122,7 @@
 | ~~R-3~~ | v1.4 遗留：query_server SSE 未转发 `stage` | — | D | ✅ 已关闭（RW-003 合并 `149479b`；真实 SSE `meta → stage* → delta* → done` 复验通过） |
 | ~~R-3b~~ | 全量语料检索召回问题：Q01/Q05/Q06/Q07/Q13/Q14 被 `no_evidence` 误拒 | — | B（RW-005） | ✅ 冒烟口径已关闭（合并 `45b5fe2`；Q01/Q07/Q14 带引用通过、0 误拒）；Q05/Q06/Q13 与 25 题 `false_refusal_rate ≤ 0.1` 待 S6 全量确认 |
 | ~~R-4~~ | **RW-003**：query_server 后端未对齐 v1.5 | — | D | ✅ 已关闭（合并 `149479b`；工具冒烟 8/8、weather/web 引用、stage、answer_source 真实复验通过） |
-| R-5 | 8001/8002 服务状态 | 网页打不开、评测需先重启 | S | 2026-12-22 11:43 起由 main shell 后台以最新 main 代码启动（含 O3/O4；2h 超时，`WORKFLOW_MODE=real`，health OK）；长期运行请在**独立 PowerShell**（含 `QWEN_API_KEY`）用 `scripts\start_all.ps1` 启动后 `scripts\check_health.py` |
+| R-5 | 8001/8002 服务状态 | 网页打不开、评测需先重启 | S | 2026-12-22 13:40 起已停止（11:43 由 main shell 启动的进程达 harness 后台 2h 时限被终止）；重启用**独立 PowerShell**（含 `QWEN_API_KEY`）`scripts\start_all.ps1` 后 `scripts\check_health.py`；不要从 main 对话的 shell 常驻启动 |
 | R-6 | 首次检索含 BGE 冷加载（约 7–10s）；冷启动首请求总耗时约 20–30s，热态约 6–8s | 冷启动首请求延迟高于 P95 ≤ 8s 目标 | S | 冒烟/全量评测在服务常驻预热后测量；报告中如实说明口径 |
 | ~~R-7~~ | 离线单测中 Langfuse 已开启，未隔离的离线断言会真的发 trace | — | A | ✅ 已关闭：A 的 RW-002 v2 测试隔离（conftest monkeypatch 关闭 Langfuse）已合并；2026-12-22 全量离线 705 passed / 0 failed |
 | R-8 | `.env` 中 `OPENAI_API_KEY` 仍为 `${{QWEN_API_KEY}}`（依赖 shell 环境回退）；MCP Bearer 也依赖 `QWEN_API_KEY` | 未导出该环境变量的终端启动服务会 401 / 联网搜索失败（降级） | 用户 | 在 `.env` 直接填真实 key 或确保启动终端已导出 `QWEN_API_KEY`；当前 shell 正常 |
