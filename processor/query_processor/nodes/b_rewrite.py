@@ -16,6 +16,7 @@ from ..prompts.rewrite_prompt import REWRITE_SYSTEM_PROMPT, build_rewrite_user
 from ..query_normalization import (
     MAX_REWRITE_CHARS,
     collapse_question,
+    complete_from_slots,
     rewrite_reason,
     validate_rewritten_query,
 )
@@ -31,6 +32,11 @@ REWRITE_MAX_TOKENS = 192
 REWRITE_PREFETCH_GRACE_SECONDS = 0.05
 
 
+def _fallback_query(normalized: str, slots: dict[str, Any] | None) -> str:
+    """Fallback without dropping already-resolved dialogue slots."""
+    return collapse_question(complete_from_slots(normalized, slots)) or normalized
+
+
 def rewrite_question(
     question: str,
     history: list[dict],
@@ -40,6 +46,7 @@ def rewrite_question(
 ) -> tuple[str, bool]:
     """Return ``(rewritten_query, fell_back)``; always invokes the light model."""
     normalized = collapse_question(question)
+    fallback = _fallback_query(normalized, slots)
     try:
         raw = chat(
             [
@@ -61,15 +68,15 @@ def rewrite_question(
         )
     except Exception as exc:  # noqa: BLE001 - rewrite is strictly best-effort
         logger.warning("问题重写调用失败，回退规范化问题: %s", type(exc).__name__)
-        return normalized, True
+        return fallback, True
 
     candidate = collapse_question(raw)
     if not candidate:
         logger.warning("问题重写返回空结果，回退规范化问题")
-        return normalized, True
+        return fallback, True
     if len(candidate) > MAX_REWRITE_CHARS:
         logger.warning("问题重写结果超过 %d 字符，回退规范化问题", MAX_REWRITE_CHARS)
-        return normalized, True
+        return fallback, True
     rewritten, valid = validate_rewritten_query(
         normalized,
         candidate,
@@ -77,7 +84,7 @@ def rewrite_question(
     )
     if not valid:
         logger.warning("问题重写未通过数字/否定/产品保真校验，回退规范化问题")
-        return normalized, True
+        return fallback, True
     return rewritten, False
 
 
@@ -119,7 +126,7 @@ def _rewrite_bounded(
             )
         except Exception as exc:  # noqa: BLE001 - defensive
             logger.warning("问题重写线程异常，回退规范化问题: %s", type(exc).__name__)
-            outcome["result"] = (normalized, True)
+            outcome["result"] = (_fallback_query(normalized, slots), True)
 
     started = time.perf_counter()
     worker = threading.Thread(target=_worker, name="qp-query-rewrite", daemon=True)
@@ -136,10 +143,11 @@ def _rewrite_bounded(
         worker.join(remaining)
     if worker.is_alive():
         logger.warning("问题重写超过 %.2fs，立即回退规范化问题", REWRITE_TIMEOUT_SECONDS)
-        return normalized, True, prefetch, True
+        return _fallback_query(normalized, slots), True, prefetch, True
 
-    rewritten, fell_back = outcome.get("result") or (normalized, True)
-    return str(rewritten or normalized), bool(fell_back), prefetch, False
+    fallback = _fallback_query(normalized, slots)
+    rewritten, fell_back = outcome.get("result") or (fallback, True)
+    return str(rewritten or fallback), bool(fell_back), prefetch, False
 
 
 def run(state: QueryState) -> dict:

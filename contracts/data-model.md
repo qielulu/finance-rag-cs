@@ -117,7 +117,8 @@
   对可回答意图执行强制轻量重写 → 检索/天气/通用生成均使用最终 `rewritten_query`。
 - 拒答（投资建议/收益承诺）、`handoff`、注入安全短路与规则澄清早退可跳过重写；
   可回答路径（`product_qa`/`weather`/`general_qa`/`small_talk`）无论有无历史均必须执行一次。
-  重写超时、失败、空/超长输出或保真校验失败回退到非空 `normalized_question`，不抛基础设施异常。
+  重写超时、失败、空/超长输出或保真校验失败回退到非空 `normalized_question`（可用已知产品/
+  费用槽确定性补全，不得丢已解析槽位），不抛基础设施异常。
 - 内部状态/结果链路字段（不是 HTTP Message、Conversation 或前端字段）：
 
 | 字段 | 类型 | 说明 |

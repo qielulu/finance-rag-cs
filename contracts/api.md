@@ -252,7 +252,8 @@ def stream_answer(question: str, history: list[dict] | None = None,
   `product_qa` / `weather` / `general_qa` / `small_talk` 无论有无历史都执行一次轻量强制重写
   → 检索/天气/通用/联网使用最终 `rewritten_query`。意图在规范化之后、强制重写在意图之后。
   拒答、handoff、注入安全短路与规则澄清早退可跳过；可回答路径 `rewritten_query`
-  始终非空。失败/超时/空输出/保真校验失败回退到非空 `normalized_question`，不抛基础设施异常。
+  始终非空。失败/超时/空输出/保真校验失败回退到非空 `normalized_question`，并可用已知产品/
+  费用槽做确定性补全以避免多轮丢上下文；不抛基础设施异常。
 - 规范化/改写必须保留数字、日期、否定、产品、代码和比较条件，不得新增费率或产品事实。
   `raw_question` 只供 processor/观测使用，不得进入 meta/delta/done、Message/Conversation API
   或页面 DOM。SSE 仍只发既有 `meta → stage* → delta* → done`，不新增事件或 meta 字段。

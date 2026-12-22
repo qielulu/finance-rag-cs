@@ -174,6 +174,31 @@ def test_timeout_falls_back_immediately_to_normalized_question(monkeypatch):
     assert "rewrite_fallback" in update["warnings"]
 
 
+def test_timeout_fallback_keeps_resolved_product_and_fee_slots(monkeypatch):
+    monkeypatch.setattr(b_rewrite, "REWRITE_TIMEOUT_SECONDS", 0.03)
+    monkeypatch.setattr(b_rewrite, "REWRITE_PREFETCH_GRACE_SECONDS", 0.005)
+    monkeypatch.setattr(b_rewrite, "chat", _Chat("迟到结果", delay=0.3))
+    monkeypatch.setattr(b_rewrite, "_prefetch_embedding", lambda query: None)
+    update = b_rewrite.run(
+        {
+            "raw_question": "那托管费呢？",
+            "question": "托管费是多少？",
+            "normalized_question": "托管费是多少？",
+            "intent": "product_qa",
+            "history": [
+                {"role": "user", "content": "易方达蓝筹精选混合A的管理费是多少？"},
+                {"role": "assistant", "content": "已有回答"},
+            ],
+            "slots": {"fund_code": "005827", "fee_type": "托管费"},
+            "warnings": [],
+        }
+    )
+    assert "易方达蓝筹精选混合型证券投资基金" in update["rewritten_query"]
+    assert "托管费" in update["rewritten_query"]
+    assert update["rewrite_reason"] == "fallback"
+    assert "rewrite_fallback" in update["warnings"]
+
+
 def test_build_rewrite_user_empty_history_is_explicit():
     user = build_rewrite_user(
         "易方达货币A的管理费是多少？",
