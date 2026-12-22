@@ -52,6 +52,14 @@ SUGGESTED_THRESHOLDS = {
     "context_precision": 0.70,
     "context_recall": 0.80,
 }
+# P0 judge integrity limits: hard per-request timeout (90-120s), finite retries
+# per metric, and a concurrency cap that is never raised to save time.
+DEFAULT_JUDGE_TIMEOUT_SECONDS = 90.0
+MAX_JUDGE_TIMEOUT_SECONDS = 120.0
+DEFAULT_JUDGE_MAX_ATTEMPTS = 3
+MAX_JUDGE_MAX_ATTEMPTS = 3
+DEFAULT_JUDGE_RETRY_BACKOFF_SECONDS = 1.5
+MAX_CONCURRENCY_LIMIT = 2
 
 
 def _utc_now() -> str:
@@ -220,6 +228,57 @@ def _metric_value(result: Any) -> float:
     return number
 
 
+async def _retry_backoff_sleep(seconds: float) -> None:
+    if seconds > 0:
+        await asyncio.sleep(seconds)
+
+
+async def _run_metric_with_retry(
+    call_factory,
+    *,
+    max_attempts: int,
+    timeout_seconds: float,
+    backoff_seconds: float,
+    request_semaphore: asyncio.Semaphore | None = None,
+) -> tuple[float | None, dict[str, Any]]:
+    """Run one metric request with a hard timeout and finite retries.
+
+    ``call_factory`` must return a fresh coroutine for each attempt.  Only the
+    exception type name (never its message/headers/URLs) is recorded.  The
+    optional ``request_semaphore`` caps the total number of in-flight judge
+    metric requests at ``max_concurrency`` (<= 2) across all samples.
+    """
+    attempt_error_types: list[str] = []
+    final_error_type: str | None = None
+    for attempt in range(1, max_attempts + 1):
+        try:
+            if request_semaphore is None:
+                raw = await asyncio.wait_for(call_factory(), timeout=timeout_seconds)
+            else:
+                async with request_semaphore:
+                    raw = await asyncio.wait_for(
+                        call_factory(), timeout=timeout_seconds
+                    )
+            value = round(_metric_value(raw), 6)
+            return value, {
+                "attempts": attempt,
+                "attempt_error_types": list(attempt_error_types),
+                "final_error_type": None,
+            }
+        except asyncio.TimeoutError:
+            final_error_type = "TimeoutError"
+        except Exception as exc:  # noqa: BLE001 - never leak exception text
+            final_error_type = type(exc).__name__
+        attempt_error_types.append(final_error_type)
+        if attempt < max_attempts:
+            await _retry_backoff_sleep(backoff_seconds * attempt)
+    return None, {
+        "attempts": max_attempts,
+        "attempt_error_types": list(attempt_error_types),
+        "final_error_type": final_error_type,
+    }
+
+
 def _local_embedding_adapter():
     """Build a RAGAS embedding adapter over the existing local BGE-M3 utility."""
     from ragas.embeddings.base import BaseRagasEmbedding
@@ -267,7 +326,7 @@ def _build_ragas_components(
     judge_timeout_seconds: float = 90.0,
 ):
     # Imports intentionally occur only inside explicit --run.
-    from openai import OpenAI
+    from openai import AsyncOpenAI, OpenAI
     from ragas.llms import llm_factory
     from ragas.metrics.collections import (
         AnswerCorrectness,
@@ -286,17 +345,26 @@ def _build_ragas_components(
     )
     if not api_key or "replace-with" in api_key.lower():
         raise RuntimeError("RAGAS model credentials are not configured")
-    client = OpenAI(
+    # AsyncOpenAI lets asyncio.wait_for cancel the in-flight HTTP request on a
+    # hard timeout; SDK-internal retries are disabled so retries are finite and
+    # recorded by this runner only.
+    async_client = AsyncOpenAI(
         api_key=api_key,
         base_url=settings.OPENAI_API_BASE,
         timeout=judge_timeout_seconds,
+        max_retries=0,
     )
-    evaluator_llm = llm_factory(evaluator_model, provider="openai", client=client)
-    embeddings = (
-        _external_embedding_adapter(embedding_model, client)
-        if embedding_model
-        else _local_embedding_adapter()
-    )
+    evaluator_llm = llm_factory(evaluator_model, provider="openai", client=async_client)
+    if embedding_model:
+        sync_client = OpenAI(
+            api_key=api_key,
+            base_url=settings.OPENAI_API_BASE,
+            timeout=judge_timeout_seconds,
+            max_retries=0,
+        )
+        embeddings = _external_embedding_adapter(embedding_model, sync_client)
+    else:
+        embeddings = _local_embedding_adapter()
     metrics = {
         "faithfulness": Faithfulness(llm=evaluator_llm),
         "answer_relevancy": AnswerRelevancy(
@@ -315,47 +383,70 @@ async def _score_one(
     sample: dict[str, Any],
     metrics: dict[str, Any],
     semaphore: asyncio.Semaphore,
+    *,
+    max_attempts: int = DEFAULT_JUDGE_MAX_ATTEMPTS,
+    timeout_seconds: float = DEFAULT_JUDGE_TIMEOUT_SECONDS,
+    backoff_seconds: float = DEFAULT_JUDGE_RETRY_BACKOFF_SECONDS,
+    request_semaphore: asyncio.Semaphore | None = None,
 ) -> dict[str, Any]:
     async with semaphore:
         results: dict[str, Any] = {"id": sample["id"]}
-        metric_errors: dict[str, str] = {}
-        calls = {
-            "faithfulness": metrics["faithfulness"].ascore(
+        metric_errors: dict[str, dict[str, Any]] = {}
+        metric_attempts: dict[str, dict[str, Any]] = {}
+        factories = {
+            "faithfulness": lambda: metrics["faithfulness"].ascore(
                 user_input=sample["user_input"],
                 response=sample["response"],
                 retrieved_contexts=sample["retrieved_contexts"],
             ),
-            "answer_relevancy": metrics["answer_relevancy"].ascore(
+            "answer_relevancy": lambda: metrics["answer_relevancy"].ascore(
                 user_input=sample["user_input"],
                 response=sample["response"],
             ),
-            "answer_correctness": metrics["answer_correctness"].ascore(
+            "answer_correctness": lambda: metrics["answer_correctness"].ascore(
                 user_input=sample["user_input"],
                 response=sample["response"],
                 reference=sample["reference_answer"],
             ),
-            "context_precision": metrics["context_precision"].ascore(
+            "context_precision": lambda: metrics["context_precision"].ascore(
                 user_input=sample["user_input"],
                 reference=sample["reference"],
                 retrieved_contexts=sample["retrieved_contexts"],
             ),
-            "context_recall": metrics["context_recall"].ascore(
+            "context_recall": lambda: metrics["context_recall"].ascore(
                 user_input=sample["user_input"],
                 retrieved_contexts=sample["retrieved_contexts"],
                 reference=sample["reference"],
             ),
         }
-        settled = await asyncio.gather(*calls.values(), return_exceptions=True)
-        for name, result in zip(calls, settled, strict=True):
-            if isinstance(result, Exception):
+
+        async def _run_named(name: str):
+            value, info = await _run_metric_with_retry(
+                factories[name],
+                max_attempts=max_attempts,
+                timeout_seconds=timeout_seconds,
+                backoff_seconds=backoff_seconds,
+                request_semaphore=request_semaphore,
+            )
+            return name, value, info
+
+        settled = await asyncio.gather(*[_run_named(name) for name in METRICS])
+        for name, value, info in settled:
+            metric_attempts[name] = {
+                "attempts": info["attempts"],
+                "attempt_error_types": info["attempt_error_types"],
+            }
+            if info["final_error_type"] is not None:
                 results[name] = None
-                metric_errors[name] = type(result).__name__
+                metric_errors[name] = {
+                    "error_type": info["final_error_type"],
+                    "attempts": info["attempts"],
+                    "attempt_error_types": info["attempt_error_types"],
+                    "timeout_seconds": timeout_seconds,
+                }
             else:
-                try:
-                    results[name] = round(_metric_value(result), 6)
-                except Exception as exc:  # noqa: BLE001
-                    results[name] = None
-                    metric_errors[name] = type(exc).__name__
+                results[name] = value
+        results["metric_attempts"] = metric_attempts
         if metric_errors:
             results["metric_errors"] = metric_errors
         return results
@@ -380,22 +471,35 @@ def _aggregate(sample_results: list[dict[str, Any]]) -> dict[str, Any]:
     return summary
 
 
+def _metric_error_type(error_value: Any) -> str:
+    if isinstance(error_value, dict):
+        return str(error_value.get("error_type") or error_value.get("type") or "unknown")
+    return str(error_value)
+
+
 def _classify_failures(
     sample_results: list[dict[str, Any]], precheck_failures: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     classified: list[dict[str, Any]] = list(precheck_failures)
     for row in sample_results:
         categories: list[str] = []
-        for name, error_type in sorted(row.get("metric_errors", {}).items()):
-            categories.append(f"metric_error:{name}:{error_type}")
+        for name, error_value in sorted(row.get("metric_errors", {}).items()):
+            categories.append(
+                f"metric_error:{name}:{_metric_error_type(error_value)}"
+            )
         for metric in METRICS:
             value = row.get(metric)
             if isinstance(value, (int, float)) and value < SUGGESTED_THRESHOLDS[metric]:
                 categories.append(f"below_suggested_threshold:{metric}")
         if categories:
-            classified.append(
-                {"id": row["id"], "stage": "ragas", "categories": categories}
-            )
+            entry: dict[str, Any] = {
+                "id": row["id"],
+                "stage": "ragas",
+                "categories": categories,
+            }
+            if row.get("metric_errors"):
+                entry["metric_errors"] = row["metric_errors"]
+            classified.append(entry)
     return classified
 
 
@@ -414,8 +518,8 @@ def _render_markdown(report: dict[str, Any]) -> str:
         "",
         "## 指标",
         "",
-        "| 指标 | 均值 | 最小 | 最大 | 观测数 | 建议门槛（未冻结） |",
-        "|---|---:|---:|---:|---:|---:|",
+        "| 指标 | 均值 | 最小 | 最大 | 观测数 | 缺失数 | 建议门槛（未冻结） |",
+        "|---|---:|---:|---:|---:|---:|---:|",
     ]
     for metric in METRICS:
         item = report["metrics"][metric]
@@ -424,8 +528,53 @@ def _render_markdown(report: dict[str, Any]) -> str:
         maximum = "—" if item["max"] is None else f"{item['max']:.4f}"
         lines.append(
             f"| {metric} | {mean} | {minimum} | {maximum} | "
-            f"{item['observed']} | {item['suggested_threshold_pending_review']:.2f} |"
+            f"{item['observed']} | {item['missing']} | "
+            f"{item['suggested_threshold_pending_review']:.2f} |"
         )
+    limits = report.get("limits", {})
+    lines.extend(
+        [
+            "",
+            "## 裁判限制（P0）",
+            "",
+            f"- 单请求硬超时：`{limits.get('judge_request_timeout_seconds')}` 秒；"
+            f"最大尝试次数：`{limits.get('judge_max_attempts')}`；"
+            f"退避基数：`{limits.get('judge_retry_backoff_seconds')}` 秒；"
+            f"并发：`{limits.get('max_concurrency')}`。",
+            "- 失败只记 `metric_errors`/missing，不补 0、不删题、不删指标。",
+        ]
+    )
+    precheck = report.get("precheck_failures") or [
+        item
+        for item in report.get("failure_classifications", [])
+        if item.get("stage") == "precheck"
+    ]
+    if precheck:
+        lines.append("")
+        lines.append("## Precheck 缺项")
+        lines.append("")
+        for item in precheck:
+            lines.append(
+                f"- `{item.get('id')}`：`{', '.join(item.get('categories', []))}`"
+            )
+    metric_error_rows = [
+        row for row in report.get("sample_results", []) if row.get("metric_errors")
+    ]
+    if metric_error_rows:
+        lines.append("")
+        lines.append("## 逐题 metric_errors（尝试摘要）")
+        lines.append("")
+        for row in metric_error_rows:
+            for name, detail in sorted(row.get("metric_errors", {}).items()):
+                if isinstance(detail, dict):
+                    text = (
+                        f"{detail.get('error_type')}；尝试 "
+                        f"{detail.get('attempts')} 次；"
+                        f"每次异常 {detail.get('attempt_error_types')}"
+                    )
+                else:
+                    text = str(detail)
+                lines.append(f"- `{row.get('id')}` / `{name}`：{text}")
     lines.extend(
         [
             "",
@@ -472,8 +621,17 @@ def run_evaluation(
     evaluator_model: str,
     embedding_model: str | None,
     max_concurrency: int,
-    judge_timeout_seconds: float = 90.0,
+    judge_timeout_seconds: float = DEFAULT_JUDGE_TIMEOUT_SECONDS,
+    judge_max_attempts: int = DEFAULT_JUDGE_MAX_ATTEMPTS,
+    judge_retry_backoff_seconds: float = DEFAULT_JUDGE_RETRY_BACKOFF_SECONDS,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    if judge_timeout_seconds <= 0 or judge_timeout_seconds > MAX_JUDGE_TIMEOUT_SECONDS:
+        raise ValueError("judge_timeout_seconds must be in (0, 120]")
+    if not (1 <= judge_max_attempts <= MAX_JUDGE_MAX_ATTEMPTS):
+        raise ValueError("judge_max_attempts must be between 1 and 3")
+    if judge_retry_backoff_seconds < 0:
+        raise ValueError("judge_retry_backoff_seconds must be >= 0")
+    effective_concurrency = max(1, min(MAX_CONCURRENCY_LIMIT, max_concurrency))
     metrics, embeddings = _build_ragas_components(
         evaluator_model,
         embedding_model,
@@ -481,9 +639,24 @@ def run_evaluation(
     )
 
     async def run_all() -> list[dict[str, Any]]:
-        semaphore = asyncio.Semaphore(max(1, max_concurrency))
+        semaphore = asyncio.Semaphore(effective_concurrency)
+        # Cap total in-flight judge metric requests (across all samples and
+        # metrics) at max_concurrency (<=2) instead of letting each sample fan
+        # out 5 concurrent judge calls.
+        request_semaphore = asyncio.Semaphore(effective_concurrency)
         return await asyncio.gather(
-            *[_score_one(sample, metrics, semaphore) for sample in samples]
+            *[
+                _score_one(
+                    sample,
+                    metrics,
+                    semaphore,
+                    max_attempts=judge_max_attempts,
+                    timeout_seconds=judge_timeout_seconds,
+                    backoff_seconds=judge_retry_backoff_seconds,
+                    request_semaphore=request_semaphore,
+                )
+                for sample in samples
+            ]
         )
 
     results = asyncio.run(run_all())
@@ -567,11 +740,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--judge-timeout-seconds",
         type=float,
-        default=90.0,
+        default=DEFAULT_JUDGE_TIMEOUT_SECONDS,
         help=(
-            "Per-request timeout for the RAGAS judge client. Slow calls are "
-            "recorded as metric errors instead of blocking the full run."
+            "Hard per-request timeout for each RAGAS judge call (default 90, max 120). "
+            "Timeouts are recorded as metric errors instead of blocking the full run."
         ),
+    )
+    parser.add_argument(
+        "--judge-max-attempts",
+        type=int,
+        default=DEFAULT_JUDGE_MAX_ATTEMPTS,
+        help="Finite attempts per metric request (default 3, max 3).",
+    )
+    parser.add_argument(
+        "--judge-retry-backoff-seconds",
+        type=float,
+        default=DEFAULT_JUDGE_RETRY_BACKOFF_SECONDS,
+        help="Linear backoff base (seconds) between judge retry attempts.",
     )
     parser.add_argument(
         "--allow-incomplete",
@@ -588,8 +773,17 @@ def main(argv: list[str] | None = None) -> int:
     run_mode = bool(args.run)
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be a positive integer")
-    if args.judge_timeout_seconds <= 0:
-        parser.error("--judge-timeout-seconds must be positive")
+    if (
+        args.judge_timeout_seconds <= 0
+        or args.judge_timeout_seconds > MAX_JUDGE_TIMEOUT_SECONDS
+    ):
+        parser.error("--judge-timeout-seconds must be in (0, 120]")
+    if not (1 <= args.judge_max_attempts <= MAX_JUDGE_MAX_ATTEMPTS):
+        parser.error("--judge-max-attempts must be between 1 and 3")
+    if args.judge_retry_backoff_seconds < 0:
+        parser.error("--judge-retry-backoff-seconds must be >= 0")
+    if not (1 <= args.max_concurrency <= MAX_CONCURRENCY_LIMIT):
+        parser.error("--max-concurrency must be 1 or 2")
     if args.run and not args.predictions:
         parser.error("--run requires --predictions")
 
@@ -677,6 +871,8 @@ def main(argv: list[str] | None = None) -> int:
             embedding_model=embedding_model,
             max_concurrency=args.max_concurrency,
             judge_timeout_seconds=args.judge_timeout_seconds,
+            judge_max_attempts=args.judge_max_attempts,
+            judge_retry_backoff_seconds=args.judge_retry_backoff_seconds,
         )
     except Exception as exc:  # noqa: BLE001
         # Do not print exception messages: SDK errors can echo URLs/headers.
@@ -705,6 +901,7 @@ def main(argv: list[str] | None = None) -> int:
         "metrics": {
             name: aggregate[name] for name in METRICS
         },
+        "precheck_failures": precheck_failures,
         "failure_classifications": aggregate["failure_classifications"],
         "sample_results": sample_results,
         "limits": {
@@ -713,6 +910,26 @@ def main(argv: list[str] | None = None) -> int:
             "answer_correctness_reference": "dataset ground_truth",
             "thresholds_frozen": False,
             "judge_request_timeout_seconds": args.judge_timeout_seconds,
+            "judge_timeout_enforced_by": (
+                "asyncio.wait_for hard timeout per metric attempt around "
+                "AsyncOpenAI request"
+            ),
+            "judge_max_attempts": args.judge_max_attempts,
+            "judge_retry_backoff_seconds": args.judge_retry_backoff_seconds,
+            "judge_retry_backoff": "linear: attempt_index * backoff_seconds",
+            "judge_sdk_client_max_retries": 0,
+            "max_concurrency": args.max_concurrency,
+            "max_inflight_metric_requests": args.max_concurrency,
+            "embedding_serial_lock": True,
+            "metric_error_schema": {
+                "metric_errors[metric]": [
+                    "error_type",
+                    "attempts",
+                    "attempt_error_types",
+                    "timeout_seconds",
+                ],
+                "zero_fill_missing": False,
+            },
         },
     }
     _write_reports(output_dir, report)

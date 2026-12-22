@@ -6,6 +6,8 @@ Langfuse, or an OpenAI-compatible endpoint.
 
 from __future__ import annotations
 
+import asyncio
+import csv
 import json
 import sys
 from collections import Counter
@@ -17,10 +19,15 @@ import pytest
 PHASE2_DIR = Path(__file__).resolve().parent
 if str(PHASE2_DIR) not in sys.path:
     sys.path.insert(0, str(PHASE2_DIR))
+RAGAS20_DIR = PHASE2_DIR / "ragas20"
+if str(RAGAS20_DIR) not in sys.path:
+    sys.path.insert(0, str(RAGAS20_DIR))
 
+import build_score_rag20  # noqa: E402
 import export_langfuse  # noqa: E402
 import run_ragas  # noqa: E402
 import validate_data  # noqa: E402
+import validate_ragas20  # noqa: E402
 
 
 def test_phase2_data_is_valid_and_has_locked_frozen_sources() -> None:
@@ -236,3 +243,311 @@ def test_langfuse_default_dry_run_returns_zero_without_writing(
     assert output["mode"] == "dry-run"
     assert output["executed"] is False
     assert output["external_calls_allowed"] is False
+
+
+# ---------------------------------------------------------------------------
+# Pure-RAG 20 exam validation (offline)
+# ---------------------------------------------------------------------------
+
+
+def test_ragas20_exam_validates_offline() -> None:
+    result = validate_ragas20.validate_all()
+    assert result["ok"], result["errors"]
+    assert result["counts"]["records"] == 20
+    assert result["counts"]["existing_rows"] == 14
+    assert result["counts"]["new_rows"] == 6
+    assert result["counts"]["holdout_ids_used"] == 0
+    assert result["counts"]["allowlist_documents"] == 20
+
+
+def test_ragas20_exam_explicit_boundaries() -> None:
+    rows = validate_ragas20.load_jsonl(validate_ragas20.EXAM_JSONL)
+    ids = {row["id"] for row in rows}
+    assert ids == set(validate_ragas20.OLD_IDS + validate_ragas20.NEW_IDS)
+    assert not ids & set(validate_ragas20.HOLDOUT_IDS)
+    core = validate_ragas20.load_jsonl(validate_ragas20.CORE_QUESTIONS)
+    holdout_questions = {
+        row["question"] for row in core if row.get("dataset_split") == "holdout"
+    }
+    new_rows = [row for row in rows if row["id"] in validate_ragas20.NEW_IDS]
+    assert all(row["question"] not in holdout_questions for row in new_rows)
+    excluded = validate_ragas20.EXCLUDED_SUMMARY
+    for row in rows:
+        assert all(
+            ctx["source_document"] != excluded for ctx in row["reference_contexts"]
+        )
+        assert row["ground_truth"] == row["reference_answer_qwen_plus"]
+        assert row["ground_truth_curated"].strip()
+
+
+# ---------------------------------------------------------------------------
+# P0 judge integrity: hard timeout, finite retry, metric-level capture, no 0-fill
+# ---------------------------------------------------------------------------
+
+
+class _FakeResult:
+    def __init__(self, value: float) -> None:
+        self.value = value
+
+
+def _no_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def _sleep(_seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr(run_ragas, "_retry_backoff_sleep", _sleep)
+
+
+def test_ragas_metric_retry_is_finite_and_records_attempt_types(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _no_sleep(monkeypatch)
+    calls = {"n": 0}
+
+    def factory():
+        calls["n"] += 1
+
+        async def _raise():
+            raise ValueError("secret-like text must not leak")
+
+        return _raise()
+
+    value, info = asyncio.run(
+        run_ragas._run_metric_with_retry(
+            factory, max_attempts=3, timeout_seconds=1.0, backoff_seconds=0.0
+        )
+    )
+    assert value is None
+    assert calls["n"] == 3
+    assert info["attempts"] == 3
+    assert info["final_error_type"] == "ValueError"
+    assert info["attempt_error_types"] == ["ValueError", "ValueError", "ValueError"]
+    assert "secret-like" not in json.dumps(info)
+
+
+def test_ragas_metric_retry_recovers_after_transient_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _no_sleep(monkeypatch)
+    calls = {"n": 0}
+
+    def factory():
+        calls["n"] += 1
+
+        async def _run():
+            if calls["n"] == 1:
+                raise RuntimeError("transient")
+            return _FakeResult(0.75)
+
+        return _run()
+
+    value, info = asyncio.run(
+        run_ragas._run_metric_with_retry(
+            factory, max_attempts=3, timeout_seconds=1.0, backoff_seconds=0.0
+        )
+    )
+    assert value == 0.75
+    assert calls["n"] == 2
+    assert info["attempts"] == 2
+    assert info["attempt_error_types"] == ["RuntimeError"]
+    assert info["final_error_type"] is None
+
+
+def test_ragas_metric_hard_timeout_is_enforced(monkeypatch: pytest.MonkeyPatch) -> None:
+    _no_sleep(monkeypatch)
+
+    def factory():
+        async def _slow():
+            await asyncio.sleep(5.0)
+            return _FakeResult(1.0)
+
+        return _slow()
+
+    value, info = asyncio.run(
+        run_ragas._run_metric_with_retry(
+            factory, max_attempts=2, timeout_seconds=0.01, backoff_seconds=0.0
+        )
+    )
+    assert value is None
+    assert info["attempts"] == 2
+    assert info["final_error_type"] == "TimeoutError"
+    assert info["attempt_error_types"] == ["TimeoutError", "TimeoutError"]
+
+
+class _FakeMetric:
+    def __init__(self, *, value: float | None = None, error: Exception | None = None) -> None:
+        self.value = value
+        self.error = error
+
+    async def ascore(self, **kwargs):
+        if self.error is not None:
+            raise self.error
+        return _FakeResult(self.value if self.value is not None else 0.0)
+
+
+def test_ragas_score_one_isolates_metric_errors_and_never_zero_fills(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _no_sleep(monkeypatch)
+    metrics = {
+        "faithfulness": _FakeMetric(error=ValueError("bad output")),
+        "answer_relevancy": _FakeMetric(value=0.9),
+        "answer_correctness": _FakeMetric(value=0.6),
+        "context_precision": _FakeMetric(value=0.5),
+        "context_recall": _FakeMetric(value=0.4),
+    }
+    sample = {
+        "id": "P2-Q001",
+        "user_input": "q",
+        "response": "a",
+        "retrieved_contexts": ["ctx"],
+        "reference": "ref",
+        "reference_answer": "ref answer",
+    }
+    result = asyncio.run(
+        run_ragas._score_one(
+            sample,
+            metrics,
+            asyncio.Semaphore(1),
+            max_attempts=2,
+            timeout_seconds=1.0,
+            backoff_seconds=0.0,
+        )
+    )
+    assert result["id"] == "P2-Q001"
+    assert result["faithfulness"] is None
+    error = result["metric_errors"]["faithfulness"]
+    assert error["error_type"] == "ValueError"
+    assert error["attempts"] == 2
+    assert error["attempt_error_types"] == ["ValueError", "ValueError"]
+    assert "bad output" not in json.dumps(error)
+    assert result["answer_relevancy"] == 0.9
+    assert result["answer_correctness"] == 0.6
+    assert result["context_precision"] == 0.5
+    assert result["context_recall"] == 0.4
+    assert result["metric_attempts"]["faithfulness"]["attempts"] == 2
+
+    aggregate = run_ragas._aggregate([result])
+    assert aggregate["faithfulness"]["observed"] == 0
+    assert aggregate["faithfulness"]["missing"] == 1
+    assert aggregate["faithfulness"]["mean"] is None
+    classifications = run_ragas._classify_failures([result], [])
+    assert classifications[0]["categories"][0] == "metric_error:faithfulness:ValueError"
+    assert classifications[0]["metric_errors"]["faithfulness"]["attempts"] == 2
+
+
+def test_ragas_cli_rejects_timeout_and_concurrency_limits() -> None:
+    with pytest.raises(SystemExit):
+        run_ragas.main(["--dry-run", "--judge-timeout-seconds", "121"])
+    with pytest.raises(SystemExit):
+        run_ragas.main(["--dry-run", "--judge-max-attempts", "4"])
+    with pytest.raises(SystemExit):
+        run_ragas.main(["--dry-run", "--max-concurrency", "3"])
+
+
+def test_ragas_default_limits_are_p0_values() -> None:
+    assert run_ragas.DEFAULT_JUDGE_TIMEOUT_SECONDS == 90.0
+    assert 90.0 <= run_ragas.MAX_JUDGE_TIMEOUT_SECONDS <= 120.0
+    assert run_ragas.DEFAULT_JUDGE_MAX_ATTEMPTS == 3
+    assert run_ragas.MAX_CONCURRENCY_LIMIT == 2
+
+
+def test_ragas_metric_request_semaphore_caps_inflight() -> None:
+    state = {"active": 0, "max_active": 0}
+
+    def factory():
+        async def _run():
+            state["active"] += 1
+            state["max_active"] = max(state["max_active"], state["active"])
+            await asyncio.sleep(0.01)
+            state["active"] -= 1
+            return _FakeResult(0.5)
+
+        return _run()
+
+    async def run_all():
+        semaphore = asyncio.Semaphore(2)
+        return await asyncio.gather(
+            *[
+                run_ragas._run_metric_with_retry(
+                    factory,
+                    max_attempts=1,
+                    timeout_seconds=1.0,
+                    backoff_seconds=0.0,
+                    request_semaphore=semaphore,
+                )
+                for _ in range(6)
+            ]
+        )
+
+    results = asyncio.run(run_all())
+    assert all(value == 0.5 for value, _ in results)
+    assert state["max_active"] <= 2
+
+
+def test_score_rag20_keeps_missing_metrics_blank(tmp_path: Path) -> None:
+    exam_rows = validate_ragas20.load_jsonl(validate_ragas20.EXAM_JSONL)
+    predictions_path = tmp_path / "predictions.jsonl"
+    with predictions_path.open("w", encoding="utf-8", newline="\n") as fh:
+        for row in exam_rows:
+            fh.write(
+                json.dumps(
+                    {
+                        "id": row["id"],
+                        "question": row["question"],
+                        "category": "answerable",
+                        "answer": f"answer {row['id']}",
+                        "refused": False,
+                        "refusal_type": None,
+                        "intent": "product_qa",
+                        "answer_source": "kb",
+                        "trace_id": "trace-xxx",
+                        "latency_ms": 1000,
+                        "retrieved_contexts": ["ctx"],
+                        "error": "",
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
+    report_path = tmp_path / "ragas_report.json"
+    report_path.write_text(
+        json.dumps(
+            {
+                "run_id": "test-run",
+                "sample_results": [
+                    {
+                        "id": "P2-Q001",
+                        "faithfulness": 0.5,
+                        "answer_relevancy": 0.6,
+                        "answer_correctness": 0.7,
+                        "context_precision": 0.8,
+                        "context_recall": 0.9,
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    out_path = tmp_path / "score_rag20.csv"
+    code = build_score_rag20.main(
+        [
+            "--run-id",
+            "test-run",
+            "--predictions",
+            str(predictions_path),
+            "--ragas-report",
+            str(report_path),
+            "--output",
+            str(out_path),
+        ]
+    )
+    assert code == 0
+    with out_path.open("r", encoding="utf-8-sig", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    assert len(rows) == 20
+    by_id = {row["id"]: row for row in rows}
+    assert by_id["P2-Q001"]["faithfulness"] == "0.5"
+    assert by_id["P2-Q002"]["faithfulness"] == ""
+    assert by_id["P2-Q002"]["context_recall"] == ""
+    assert by_id["P2-Q002"]["metric_errors"] == ""

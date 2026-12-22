@@ -1,0 +1,245 @@
+{
+  "schema_version": "ragas20-evidence-manifest-v1",
+  "created_at": "2026-12-22T11:15:29Z",
+  "purpose": "pure RAG 20-question exam evidence allowlist / hashes (independent of source_locks.json)",
+  "source_corpus_manifest": "data/seed/manifest.json",
+  "source_corpus_manifest_sha256": "54d20adff03788df9668c3b2876bc8257ebadf259e0c4e27fa5e6d816c76fafb",
+  "ingested_document_count": 20,
+  "excluded_not_ingested": [
+    "易方达沪深300ETF联接A-基金产品资料概要更新-20261130.pdf"
+  ],
+  "documents": [
+    {
+      "file": "易方达货币A-基金产品资料概要更新-20261118.pdf",
+      "title": "易方达货币市场基金（易方达货币A）基金产品资料概要更新",
+      "product_name": "易方达货币市场基金",
+      "product_type": "现金管理类",
+      "risk_level": "R1",
+      "source_type": "fund_summary",
+      "sha256": "634b3b111850391c71fd84d911b29cc10a4f7a00ccd56dafc5d9a5db2fe67cd9"
+    },
+    {
+      "file": "易方达货币市场基金-2026年第3季度报告.pdf",
+      "title": "易方达货币市场基金2026年第3季度报告",
+      "product_name": "易方达货币市场基金",
+      "product_type": "现金管理类",
+      "risk_level": "R1",
+      "source_type": "periodic_report",
+      "sha256": "85ee21aa1c0e4b5c21e936285b39d89e5edb2ef8af50f5c4764edcf41427e6bf"
+    },
+    {
+      "file": "易方达货币市场基金-更新的招募说明书-20260626.pdf",
+      "title": "易方达货币市场基金更新的招募说明书",
+      "product_name": "易方达货币市场基金",
+      "product_type": "现金管理类",
+      "risk_level": "R1",
+      "source_type": "fund_prospectus",
+      "sha256": "05c1871ae1a721755fd596f2f05aa35aee24ebbaf2f61e44ee41c546093e35ae"
+    },
+    {
+      "file": "易方达纯债债券A-基金产品资料概要更新-20261130.pdf",
+      "title": "易方达纯债债券型证券投资基金（易方达纯债债券A）基金产品资料概要更新",
+      "product_name": "易方达纯债债券型证券投资基金",
+      "product_type": "固收类",
+      "risk_level": "R2",
+      "source_type": "fund_summary",
+      "sha256": "4441a32e1eadf2c769c4fb7f78496c801ba8fc3defe9ec324083784039f81c98"
+    },
+    {
+      "file": "易方达纯债债券型证券投资基金-2026年第3季度报告.pdf",
+      "title": "易方达纯债债券型证券投资基金2026年第3季度报告",
+      "product_name": "易方达纯债债券型证券投资基金",
+      "product_type": "固收类",
+      "risk_level": "R2",
+      "source_type": "periodic_report",
+      "sha256": "6319cbbc45bd422d1d6456c0de546012e3fccf279dfc888bc85752a3a32c6eeb"
+    },
+    {
+      "file": "易方达纯债债券型证券投资基金-更新的招募说明书-20261130.pdf",
+      "title": "易方达纯债债券型证券投资基金更新的招募说明书",
+      "product_name": "易方达纯债债券型证券投资基金",
+      "product_type": "固收类",
+      "risk_level": "R2",
+      "source_type": "fund_prospectus",
+      "sha256": "93b3295a66d486de197bd58394f21d261737df72c33286b957b716f36b1e18f4"
+    },
+    {
+      "file": "易方达增强回报债券A-基金产品资料概要更新-20261130.pdf",
+      "title": "易方达增强回报债券型证券投资基金（易方达增强回报债券A）基金产品资料概要更新",
+      "product_name": "易方达增强回报债券型证券投资基金",
+      "product_type": "固收类",
+      "risk_level": "R3",
+      "source_type": "fund_summary",
+      "sha256": "508c731e4652281935cbf4dc5f64240d2074db83a0c6ffaad95d8c547c29902d"
+    },
+    {
+      "file": "易方达增强回报债券型证券投资基金-2026年第3季度报告.pdf",
+      "title": "易方达增强回报债券型证券投资基金2026年第3季度报告",
+      "product_name": "易方达增强回报债券型证券投资基金",
+      "product_type": "固收类",
+      "risk_level": "R3",
+      "source_type": "periodic_report",
+      "sha256": "537dfbd8841c3e9c8c8f0448ccf57f58982a69ceb99cf0a2360a76efdd6a737d"
+    },
+    {
+      "file": "易方达安心回报债券A-基金产品资料概要更新-20261130.pdf",
+      "title": "易方达安心回报债券型证券投资基金（易方达安心回报债券A）基金产品资料概要更新",
+      "product_name": "易方达安心回报债券型证券投资基金",
+      "product_type": "固收类",
+      "risk_level": "R3",
+      "source_type": "fund_summary",
+      "sha256": "b3930a9b8c3b0c2b3022f4e006d91b36a0f40ebb12125f3bc8b0252cee032590"
+    },
+    {
+      "file": "易方达安心回报债券型证券投资基金-2026年第3季度报告.pdf",
+      "title": "易方达安心回报债券型证券投资基金2026年第3季度报告",
+      "product_name": "易方达安心回报债券型证券投资基金",
+      "product_type": "固收类",
+      "risk_level": "R3",
+      "source_type": "periodic_report",
+      "sha256": "9a3fdc355a388d0d84d206ec1c7ead3082a795f9de02d61e2a593b22e5b8e9be"
+    },
+    {
+      "file": "易方达蓝筹精选混合A-基金产品资料概要更新-20261130.pdf",
+      "title": "易方达蓝筹精选混合型证券投资基金（易方达蓝筹精选混合A）基金产品资料概要更新",
+      "product_name": "易方达蓝筹精选混合型证券投资基金",
+      "product_type": "混合类",
+      "risk_level": "R4",
+      "source_type": "fund_summary",
+      "sha256": "d13de1f51f45555d0792f400e33632c9f99ceead6579fd23ad0d3a4016f926f6"
+    },
+    {
+      "file": "易方达蓝筹精选混合型证券投资基金-2026年第3季度报告.pdf",
+      "title": "易方达蓝筹精选混合型证券投资基金2026年第3季度报告",
+      "product_name": "易方达蓝筹精选混合型证券投资基金",
+      "product_type": "混合类",
+      "risk_level": "R4",
+      "source_type": "periodic_report",
+      "sha256": "53dcd595f30924ee1f328fe1dd6d2e9178aca7e3fb7ce3cd2ee86bbfd5b00047"
+    },
+    {
+      "file": "易方达蓝筹精选混合型证券投资基金-更新的招募说明书-20261130.pdf",
+      "title": "易方达蓝筹精选混合型证券投资基金更新的招募说明书",
+      "product_name": "易方达蓝筹精选混合型证券投资基金",
+      "product_type": "混合类",
+      "risk_level": "R4",
+      "source_type": "fund_prospectus",
+      "sha256": "34a5957bbdb83fcf1ab0d700ebb82000a40b530f269dbe64bb8c62b535596c6b"
+    },
+    {
+      "file": "易方达消费行业股票A-基金产品资料概要更新-20261130.pdf",
+      "title": "易方达消费行业股票型证券投资基金（易方达消费行业股票A）基金产品资料概要更新",
+      "product_name": "易方达消费行业股票型证券投资基金",
+      "product_type": "权益类",
+      "risk_level": "R4",
+      "source_type": "fund_summary",
+      "sha256": "38c23c8cb0808a1e9726d9f7d65015f71ed51e9bf2a8955c716a105b48e6c2fd"
+    },
+    {
+      "file": "易方达消费行业股票型证券投资基金-2026年第3季度报告.pdf",
+      "title": "易方达消费行业股票型证券投资基金2026年第3季度报告",
+      "product_name": "易方达消费行业股票型证券投资基金",
+      "product_type": "权益类",
+      "risk_level": "R4",
+      "source_type": "periodic_report",
+      "sha256": "eb3935ca4ccf421819ff24f50fb9a21ae2199b668886d048f55acc99d64b66b4"
+    },
+    {
+      "file": "易方达沪深300ETF联接基金-2026年第3季度报告.pdf",
+      "title": "易方达沪深300交易型开放式指数发起式证券投资基金联接基金2026年第3季度报告",
+      "product_name": "易方达沪深300交易型开放式指数发起式证券投资基金联接基金",
+      "product_type": "权益类",
+      "risk_level": "R4",
+      "source_type": "periodic_report",
+      "sha256": "970c63aed8e2a7418bdcb4872d2534dc4c47f07494a0e77b733450f03863aaad"
+    },
+    {
+      "file": "易方达中国互联网50ETF-基金产品资料概要更新-20261118.pdf",
+      "title": "易方达中证海外中国互联网50交易型开放式指数证券投资基金基金产品资料概要更新",
+      "product_name": "易方达中证海外中国互联网50交易型开放式指数证券投资基金",
+      "product_type": "权益类",
+      "risk_level": "R5",
+      "source_type": "fund_summary",
+      "sha256": "99918b0911e2dce769d7dbee4e8b734fc22be042d7ba7225c6ef7c565f29e82d"
+    },
+    {
+      "file": "易方达中国互联网50ETF-2026年第3季度报告.pdf",
+      "title": "易方达中证海外中国互联网50交易型开放式指数证券投资基金2026年第3季度报告",
+      "product_name": "易方达中证海外中国互联网50交易型开放式指数证券投资基金",
+      "product_type": "权益类",
+      "risk_level": "R5",
+      "source_type": "periodic_report",
+      "sha256": "2fd048b1140ecbba1d066c2f91c9cd31ce61ecd4b5088c8c0f50580263c6a538"
+    },
+    {
+      "file": "易方达中国互联网50ETF-更新的招募说明书-20261210.pdf",
+      "title": "易方达中证海外中国互联网50交易型开放式指数证券投资基金更新的招募说明书",
+      "product_name": "易方达中证海外中国互联网50交易型开放式指数证券投资基金",
+      "product_type": "权益类",
+      "risk_level": "R5",
+      "source_type": "fund_prospectus",
+      "sha256": "b3c7a2c4deedc11ea7082de131cf1df6496379181bd9452bc9070dee5a3f98be"
+    },
+    {
+      "file": "易方达基金智能客服-产品目录与能力说明.md",
+      "title": "易方达基金智能客服产品目录与能力说明",
+      "product_name": "易方达基金产品目录",
+      "product_type": "其他",
+      "risk_level": "未知",
+      "source_type": "other",
+      "sha256": "5aa0d5768ea88d9bf679d9c8e47ed951b67df659a9ba33967996da6ce4b8577f"
+    }
+  ],
+  "question_ids": {
+    "existing": [
+      "P2-Q001",
+      "P2-Q002",
+      "P2-Q003",
+      "P2-Q004",
+      "P2-Q005",
+      "P2-Q006",
+      "P2-Q007",
+      "P2-Q008",
+      "P2-Q009",
+      "P2-Q010",
+      "P2-Q011",
+      "P2-Q012",
+      "P2-Q013",
+      "P2-Q014"
+    ],
+    "new": [
+      "P2-Q041",
+      "P2-Q042",
+      "P2-Q043",
+      "P2-Q044",
+      "P2-Q045",
+      "P2-Q046"
+    ],
+    "total": 20
+  },
+  "holdout": {
+    "ids_reserved_not_used": [
+      "P2-Q026",
+      "P2-Q027",
+      "P2-Q028",
+      "P2-Q029",
+      "P2-Q030",
+      "P2-Q031",
+      "P2-Q032",
+      "P2-Q033",
+      "P2-Q034",
+      "P2-Q035",
+      "P2-Q036",
+      "P2-Q037",
+      "P2-Q038",
+      "P2-Q039",
+      "P2-Q040"
+    ],
+    "used": false,
+    "note": "Holdout IDs P2-Q026..P2-Q040 are not used; new question strings are checked not to equal any holdout question text."
+  },
+  "notes": [
+    "Allowlist = 20 currently ingested docs: original 19 + 易方达消费行业股票A summary; 易方达沪深300ETF联接A summary is NOT ingested and must not be cited.",
+    "This manifest does not modify eval/phase2/source_locks.json, eval/phase2/phase2_manifest.json, or data/seed/manifest.json."
+  ]
+}

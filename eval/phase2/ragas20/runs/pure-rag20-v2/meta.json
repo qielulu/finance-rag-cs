@@ -1,0 +1,19 @@
+{
+  "run_id": "pure-rag20-v2",
+  "created_at": "2026-12-22T11:22:41Z",
+  "base_url": "http://localhost:8002",
+  "exam_rows": 20,
+  "errors": 0,
+  "answerable_ready": 20,
+  "elapsed_seconds": 395.7,
+  "jsonl": "eval/phase2/ragas20/runs/pure-rag20-v2/predictions.jsonl",
+  "csv": "eval/phase2/ragas20/runs/pure-rag20-v2/predictions.csv",
+  "capture_commit": "eabb5180fa3d41505953d04e39a8fdc88d1348a8",
+  "exam": "eval/phase2/ragas20/exam_20.jsonl",
+  "web_search": false,
+  "selected_products": [],
+  "reused_predictions_from": "pure-rag20-v1",
+  "predictions_reused": true,
+  "predictions_sha256": "55b7209dc20a1438f3800780f74c0cf742c740d88365520fe314eaf434542be2",
+  "note": "Predictions copied byte-identically from pure-rag20-v1 (no re-collection; exam/answers/ground_truth unchanged)."
+}
