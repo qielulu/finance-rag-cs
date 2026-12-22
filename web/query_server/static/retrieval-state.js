@@ -73,6 +73,9 @@
   }
 
   function answerSourceTag(message) {
+    if (message && message.login_required === true) {
+      return null;
+    }
     var source = normalizedAnswerSource(message);
     if (source === "refusal" && !REFUSAL_STATES[message && message.refusal_type]) {
       return null;

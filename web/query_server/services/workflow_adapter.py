@@ -46,6 +46,7 @@ class AnswerResultView:
     emotion: str = "neutral"
     handoff_suggested: bool = False
     handoff_requested: bool = False
+    login_required: bool = False
 
 
 def _read(obj: Any, name: str, default: Any = None) -> Any:
@@ -79,7 +80,15 @@ def _citation_source(value: Any) -> str:
 
 def _answer_source(value: Any, refused: bool) -> str:
     source = _text(value).strip().lower()
-    if source in {"kb", "web", "weather", "general", "refusal", "handoff"}:
+    if source in {
+        "kb",
+        "web",
+        "weather",
+        "general",
+        "refusal",
+        "handoff",
+        "login_required",
+    }:
         return source
     return "refusal" if refused else "kb"
 
@@ -125,6 +134,7 @@ def _convert_result(result: Any) -> AnswerResultView:
         emotion=_emotion(_read(result, "emotion", "neutral")),
         handoff_suggested=bool(_read(result, "handoff_suggested", False)),
         handoff_requested=bool(_read(result, "handoff_requested", False)),
+        login_required=bool(_read(result, "login_required", False)),
     )
 
 
@@ -182,6 +192,7 @@ def _call_workflow(
     web_search: bool,
     selected_products: list[str] | None,
     dialogue_state: dict[str, Any] | None,
+    is_authenticated: bool,
 ) -> Any:
     kwargs: dict[str, Any] = {
         "history": history,
@@ -194,6 +205,8 @@ def _call_workflow(
         kwargs["selected_products"] = selected_products
     if _accepts_keyword(function, "dialogue_state"):
         kwargs["dialogue_state"] = dialogue_state
+    if _accepts_keyword(function, "is_authenticated"):
+        kwargs["is_authenticated"] = bool(is_authenticated)
     return function(question, **kwargs)
 
 
@@ -219,6 +232,7 @@ def _real_answer_question(
     web_search: bool = False,
     selected_products: list[str] | None = None,
     dialogue_state: dict[str, Any] | None = None,
+    is_authenticated: bool = True,
 ) -> AnswerResultView:
     answer_fn, _ = _load_real_service()
     result = _call_workflow(
@@ -231,6 +245,7 @@ def _real_answer_question(
         web_search=web_search,
         selected_products=selected_products,
         dialogue_state=dialogue_state,
+        is_authenticated=is_authenticated,
     )
     return _convert_result(result)
 
@@ -244,6 +259,7 @@ def _real_stream_answer(
     web_search: bool = False,
     selected_products: list[str] | None = None,
     dialogue_state: dict[str, Any] | None = None,
+    is_authenticated: bool = True,
 ) -> Iterator[dict[str, Any]]:
     _, stream_fn = _load_real_service()
     stream = _call_workflow(
@@ -256,6 +272,7 @@ def _real_stream_answer(
         web_search=web_search,
         selected_products=selected_products,
         dialogue_state=dialogue_state,
+        is_authenticated=is_authenticated,
     )
     for event in stream:
         event_type = _read(event, "type", "")
@@ -289,6 +306,7 @@ def answer_question(
     web_search: bool = False,
     selected_products: list[str] | None = None,
     dialogue_state: dict[str, Any] | None = None,
+    is_authenticated: bool = True,
 ) -> AnswerResultView:
     """Select the configured adapter at the adapter boundary only."""
     if settings.WORKFLOW_MODE == "mock":
@@ -303,6 +321,7 @@ def answer_question(
             web_search=bool(web_search),
             selected_products=selected_products,
             dialogue_state=dialogue_state,
+            is_authenticated=is_authenticated,
         )
     return _real_answer_question(
         question,
@@ -313,6 +332,7 @@ def answer_question(
         web_search=bool(web_search),
         selected_products=selected_products,
         dialogue_state=dialogue_state,
+        is_authenticated=is_authenticated,
     )
 
 
@@ -325,6 +345,7 @@ def stream_answer(
     web_search: bool = False,
     selected_products: list[str] | None = None,
     dialogue_state: dict[str, Any] | None = None,
+    is_authenticated: bool = True,
 ) -> Iterator[dict[str, Any]]:
     """Select the configured streaming adapter without leaking mode into services."""
     if settings.WORKFLOW_MODE == "mock":
@@ -339,6 +360,7 @@ def stream_answer(
             web_search=bool(web_search),
             selected_products=selected_products,
             dialogue_state=dialogue_state,
+            is_authenticated=is_authenticated,
         )
     return _real_stream_answer(
         question,
@@ -349,6 +371,7 @@ def stream_answer(
         web_search=bool(web_search),
         selected_products=selected_products,
         dialogue_state=dialogue_state,
+        is_authenticated=is_authenticated,
     )
 
 

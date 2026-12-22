@@ -38,7 +38,15 @@ CITATION_FIELDS = (
     "provider",
 )
 VALID_CITATION_SOURCES = {"kb", "web", "weather"}
-VALID_ANSWER_SOURCES = {"kb", "web", "weather", "general", "refusal", "handoff"}
+VALID_ANSWER_SOURCES = {
+    "kb",
+    "web",
+    "weather",
+    "general",
+    "refusal",
+    "handoff",
+    "login_required",
+}
 SLOT_FIELDS = {
     "product_name",
     "fund_code",
@@ -315,6 +323,7 @@ def serialize_message(doc: dict[str, Any], viewer_role: str) -> dict[str, Any]:
         "handoff_suggested": bool(doc.get("handoff_suggested", False)),
         "handoff": public_handoff(doc.get("handoff")),
         "fund_links": _fund_link_dicts(doc.get("fund_links")),
+        "login_required": bool(doc.get("login_required", False)),
     }
 
 
@@ -472,6 +481,7 @@ def make_user_message(
         "handoff_requested": False,
         "handoff": None,
         "fund_links": [],
+        "login_required": False,
         "created_at": created_at,
     }
 
@@ -516,6 +526,7 @@ def make_assistant_message(
         "handoff_requested": bool(getattr(result, "handoff_requested", False)),
         "handoff": public_handoff(handoff),
         "fund_links": _fund_link_dicts(fund_links),
+        "login_required": bool(getattr(result, "login_required", False)),
         "created_at": created_at,
     }
 
@@ -546,6 +557,7 @@ def make_error_assistant_message(
         "handoff_requested": False,
         "handoff": None,
         "fund_links": [],
+        "login_required": False,
         "created_at": created_at,
     }
 

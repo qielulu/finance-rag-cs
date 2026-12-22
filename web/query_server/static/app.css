@@ -549,6 +549,26 @@ textarea {
   min-width: min(300px, 80vw);
 }
 
+.login-required-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  color: var(--color-text);
+  background: #f8fafc;
+}
+
+.login-required-content {
+  margin: 0;
+}
+
+.login-required-link {
+  width: fit-content;
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
 .assistant-content {
   color: var(--color-text);
   overflow-wrap: anywhere;

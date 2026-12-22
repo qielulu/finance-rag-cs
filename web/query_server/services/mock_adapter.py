@@ -21,6 +21,12 @@ MOCK_ANSWER = (
     "根据知识库中的产品资料，示例基金的管理费与托管费按产品资料概要以约定费率为准。[1]\n\n"
     f"> {DEFAULT_DISCLAIMER_TEXT}"
 )
+LOGIN_REQUIRED_TEXT = "登录后可使用天气查询、通用问答与闲聊等更多功能。请点击“去登录”继续。"
+MOCK_USER_WEATHER = (
+    "示例城市天气：晴，气温 18～25℃。\n\n"
+    "天气信息仅供参考，请以当地气象部门最新发布为准。"
+)
+MOCK_USER_GENERAL = "这是 Mock 模式下的通用回答，仅用于离线开发与测试。"
 MOCK_CITATION = CitationView(
     index=1,
     source="kb",
@@ -52,6 +58,38 @@ def _refusal(question: str, intent: str, refusal_type: str, answer: str) -> Answ
     )
 
 
+def _login_required(question: str, intent: str) -> AnswerResultView:
+    return AnswerResultView(
+        answer=LOGIN_REQUIRED_TEXT,
+        refused=False,
+        refusal_type=None,
+        citations=[],
+        rewritten_query=question,
+        intent=intent,
+        trace_id=None,
+        latency_ms=0,
+        model="rule",
+        answer_source="login_required",
+        login_required=True,
+    )
+
+
+def _direct_intent(question: str) -> str | None:
+    if any(marker in question for marker in ("天气", "气温", "降水", "下雨", "空气质量")):
+        return "weather"
+    if any(
+        marker in question
+        for marker in ("你好", "您好", "谢谢", "感谢", "你是谁", "闲聊")
+    ):
+        return "small_talk"
+    if any(
+        marker in question
+        for marker in ("量子", "官网", "客服电话", "计算", "写作", "提示词", "API Key")
+    ):
+        return "general_qa"
+    return None
+
+
 def answer_question(
     question: str,
     history: list[dict[str, str]] | None = None,
@@ -61,6 +99,7 @@ def answer_question(
     web_search: bool = False,
     selected_products: list[str] | None = None,
     dialogue_state: dict[str, Any] | None = None,
+    is_authenticated: bool = True,
 ) -> AnswerResultView:
     del (
         history,
@@ -77,6 +116,35 @@ def answer_question(
     if any(marker in question for marker in ("保本", "稳赚")):
         guarantee = settings.REFUSAL_GUARANTEE_TEXT or DEFAULT_REFUSAL_GUARANTEE
         return _refusal(question, "return_guarantee", "return_guarantee", guarantee)
+    intent = _direct_intent(question)
+    if intent is not None:
+        if not is_authenticated:
+            return _login_required(question, intent)
+        if intent == "weather":
+            return AnswerResultView(
+                answer=MOCK_USER_WEATHER,
+                refused=False,
+                refusal_type=None,
+                citations=[],
+                rewritten_query=question,
+                intent=intent,
+                trace_id=None,
+                latency_ms=350,
+                model="mock",
+                answer_source="weather",
+            )
+        return AnswerResultView(
+            answer=MOCK_USER_GENERAL,
+            refused=False,
+            refusal_type=None,
+            citations=[],
+            rewritten_query=question,
+            intent=intent,
+            trace_id=None,
+            latency_ms=350,
+            model="mock",
+            answer_source="general",
+        )
     return AnswerResultView(
         answer=MOCK_ANSWER,
         refused=False,
@@ -107,6 +175,7 @@ def stream_answer(
     web_search: bool = False,
     selected_products: list[str] | None = None,
     dialogue_state: dict[str, Any] | None = None,
+    is_authenticated: bool = True,
 ) -> Iterator[dict[str, Any]]:
     result = answer_question(
         question,
@@ -117,6 +186,7 @@ def stream_answer(
         web_search=web_search,
         selected_products=selected_products,
         dialogue_state=dialogue_state,
+        is_authenticated=is_authenticated,
     )
     yield {
         "type": "meta",
@@ -124,7 +194,7 @@ def stream_answer(
         "rewritten_query": result.rewritten_query,
         "refused": result.refused,
     }
-    if result.refused:
+    if result.refused or result.login_required:
         yield {"type": "delta", "text": result.answer}
     else:
         for chunk in _text_chunks(result.answer):

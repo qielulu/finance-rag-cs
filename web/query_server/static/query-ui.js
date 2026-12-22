@@ -77,6 +77,31 @@
     };
   }
 
+  function shouldShowLoginRequired(authenticated, message) {
+    return Boolean(
+      authenticated !== true &&
+        plainObject(message) &&
+        message.login_required === true
+    );
+  }
+
+  function createLoginRequiredCard(documentRef, message) {
+    var card = element(documentRef, "section", "login-required-card");
+    card.setAttribute("aria-label", "登录后可用的更多功能");
+    card.appendChild(
+      element(
+        documentRef,
+        "p",
+        "login-required-content",
+        message && message.content
+      )
+    );
+    var link = element(documentRef, "a", "login-required-link", "去登录");
+    link.href = LOGIN_HREF;
+    card.appendChild(link);
+    return card;
+  }
+
   function identityView(identity) {
     var normalized = normalizeIdentity(identity);
     if (!normalized.authenticated) {
@@ -473,6 +498,8 @@
     LOGIN_HREF: LOGIN_HREF,
     HANDOFF_AGENT: HANDOFF_AGENT,
     normalizeIdentity: normalizeIdentity,
+    shouldShowLoginRequired: shouldShowLoginRequired,
+    createLoginRequiredCard: createLoginRequiredCard,
     identityView: identityView,
     renderIdentityNavigation: renderIdentityNavigation,
     shouldLoadHoldings: shouldLoadHoldings,

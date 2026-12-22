@@ -22,10 +22,12 @@ from . import compliance, observability
 from . import dialogue
 from .compliance import (
     ANSWER_SOURCES,
+    LOGIN_REQUIRED_INTENTS,
     REFUSAL_TYPES,
     ensure_disclaimer,
     ensure_reminder,
     ensure_weather_disclaimer,
+    login_required_fields,
 )
 from .errors import (
     CONFIG_ERROR,
@@ -131,7 +133,7 @@ def _resolve_answer_source(state: dict[str, Any], *, refused: bool, intent: str,
 
 def _finalize_answer_text(answer: str, answer_source: str) -> str:
     """Append the right closing block exactly once for the given answer_source."""
-    if answer_source == "handoff":
+    if answer_source in ("handoff", "login_required"):
         return compliance.normalize_answer(answer)
     if answer_source == "weather":
         return compliance.normalize_answer(ensure_weather_disclaimer(answer))
@@ -170,6 +172,7 @@ def _build_result(state: dict[str, Any], trace: observability.Trace, started: fl
     emotion = str(state.get("emotion") or "neutral")
     if emotion not in ("neutral", "positive", "negative", "angry", "distress"):
         emotion = "neutral"
+    login_required = bool(state.get("login_required"))
     return AnswerResult(
         answer=answer,
         refused=refused,
@@ -184,8 +187,9 @@ def _build_result(state: dict[str, Any], trace: observability.Trace, started: fl
         dialogue_state=dialogue_state,
         queried_funds=queried_funds,
         emotion=emotion,
-        handoff_suggested=bool(state.get("handoff_suggested")),
-        handoff_requested=bool(state.get("handoff_requested")),
+        handoff_suggested=bool(state.get("handoff_suggested")) and not login_required,
+        handoff_requested=bool(state.get("handoff_requested")) and not login_required,
+        login_required=login_required,
     )
 
 
@@ -218,6 +222,7 @@ def _stream_impl(
     user_id: str | None,
     conversation_id: str | None,
     web_search: bool,
+    is_authenticated: bool,
     prepared: dialogue.PreparedTurn,
 ) -> Iterator[dict]:
     started = time.perf_counter()
@@ -236,6 +241,7 @@ def _stream_impl(
         "rewritten_query": question,
         "rewrite_reason": "",
         "rewrite_skipped": False,
+        "login_required": False,
     }
     trace = observability.start_trace(
         question=question,
@@ -246,6 +252,78 @@ def _stream_impl(
         web_search=web_search,
         metadata=initial_v2_metadata,
     )
+
+    shortcut_intent = (
+        str(prepared.shortcut_state.get("intent") or "product_qa")
+        if prepared.shortcut
+        else ""
+    )
+    if (
+        prepared.shortcut
+        and not is_authenticated
+        and shortcut_intent in LOGIN_REQUIRED_INTENTS
+    ):
+        gate_fields = login_required_fields(
+            shortcut_intent,
+            str(prepared.shortcut_state.get("normalized_question") or question),
+        )
+        merged = {
+            "question": question,
+            "history": history,
+            "filters": filters,
+            "user_id": user_id,
+            "conversation_id": conversation_id,
+            "web_search": web_search,
+            "warnings": [],
+            "trace": trace,
+            **prepared.shortcut_state,
+            **gate_fields,
+            "dialogue_state": prepared.dialogue_state,
+            "queried_funds": [],
+            "emotion": prepared.emotion,
+            "handoff_suggested": False,
+            "handoff_requested": False,
+        }
+        result = _build_result(merged, trace, started)
+        trace.set_metadata(
+            **{
+                **initial_v2_metadata,
+                "rewritten_query": result.rewritten_query,
+                "rewrite_reason": "fallback",
+                "rewrite_skipped": True,
+                "intent": result.intent,
+                "refused": False,
+                "refusal_type": None,
+                "answer_source": result.answer_source,
+                "login_required": True,
+                "citations_count": 0,
+            }
+        )
+        trace.finish(
+            output={
+                "answer": result.answer[:MAX_ANSWER_TRACE_CHARS],
+                "refused": False,
+                "refusal_type": None,
+                "answer_source": result.answer_source,
+            },
+            metadata={
+                "login_required": True,
+                "raw_question": question,
+                "normalized_question": result.rewritten_query,
+                "rewritten_query": result.rewritten_query,
+                "rewrite_reason": "fallback",
+                "rewrite_skipped": True,
+            },
+        )
+        yield {
+            "type": "meta",
+            "intent": result.intent,
+            "rewritten_query": result.rewritten_query or question,
+            "refused": False,
+        }
+        yield {"type": "delta", "text": result.answer}
+        yield {"type": "done", "result": result}
+        return
 
     if prepared.shortcut:
         shortcut_state = dict(prepared.shortcut_state)
@@ -331,6 +409,7 @@ def _stream_impl(
         "user_id": user_id,
         "conversation_id": conversation_id,
         "web_search": web_search,
+        "is_authenticated": is_authenticated,
         "warnings": [],
         "trace": trace,
         "selected_products": list(prepared.selected_products),
@@ -384,6 +463,7 @@ def _stream_impl(
         "refused": result.refused,
         "refusal_type": result.refusal_type,
         "answer_source": result.answer_source,
+        "login_required": result.login_required,
         "citations_count": len(result.citations),
         "chunk_ids": [str(c.get("chunk_id") or "") for c in top_chunks if c.get("chunk_id")],
         "rerank_scores": [float(c.get("score") or 0.0) for c in top_chunks if c.get("source", "kb") == "kb"],
@@ -442,6 +522,7 @@ def stream_answer(
     web_search: bool = False,
     selected_products: list[str] | None = None,
     dialogue_state: dict | None = None,
+    is_authenticated: bool = True,
 ) -> Iterator[dict]:
     """Stream ``meta`` → ``stage``* → ``delta``* → ``done`` events (contract v2.0).
 
@@ -474,6 +555,7 @@ def stream_answer(
         str(user_id) if user_id is not None else None,
         str(conversation_id) if conversation_id is not None else None,
         bool(web_search),
+        bool(is_authenticated),
         prepared,
     )
 
@@ -487,6 +569,7 @@ def answer_question(
     web_search: bool = False,
     selected_products: list[str] | None = None,
     dialogue_state: dict | None = None,
+    is_authenticated: bool = True,
 ) -> AnswerResult:
     """Non-streaming convenience wrapper returning ``stream_answer``'s ``done.result``."""
     result: AnswerResult | None = None
@@ -499,6 +582,7 @@ def answer_question(
         web_search=web_search,
         selected_products=selected_products,
         dialogue_state=dialogue_state,
+        is_authenticated=is_authenticated,
     ):
         if event.get("type") == "done":
             result = event.get("result")

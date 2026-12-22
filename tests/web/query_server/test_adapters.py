@@ -124,6 +124,7 @@ def test_real_adapter_converts_v15_objects_without_type_dependencies(monkeypatch
     assert isinstance(converted, workflow_adapter.AnswerResultView)
     assert converted.answer == "answer"
     assert converted.answer_source == "weather"
+    assert converted.login_required is False
     assert converted.citations[0].chunk_id == "d:0000"
     assert converted.citations[0].score == 0.8
     assert converted.citations[1].source == "weather"

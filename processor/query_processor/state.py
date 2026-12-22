@@ -19,6 +19,7 @@ class QueryState(TypedDict, total=False):
     user_id: str | None
     conversation_id: str | None
     web_search: bool  # v1.5: request-level web search flag (not persisted)
+    is_authenticated: bool  # v2.3: internal caller identity, never persisted
     intent: str
     normalized_question: str
     rewritten_query: str
@@ -49,6 +50,7 @@ class QueryState(TypedDict, total=False):
     emotion: str
     handoff_suggested: bool
     handoff_requested: bool
+    login_required: bool
 
     # ---- internal pipeline bookkeeping ----------------------------------
     filter_expr: str | None
