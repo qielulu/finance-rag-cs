@@ -1,6 +1,6 @@
 # 易方达基金智能客服 · RAG 系统
 
-> 项目代号：`finance-rag-cs`　｜　文档基线：PRD **v1.2**（`docs/prds/`）　｜　契约：`contracts/` **v2.1**
+> 项目代号：`finance-rag-cs`　｜　文档基线：PRD **v1.2**（`docs/prds/`）　｜　契约：`contracts/` **v2.2**
 > 定位：作品集 / 面试演示级 demo，方向 C「易方达单公司」。匿名访客可直接问答，演示登录后可使用持仓上下文、多轮槽位、模拟人工与基金链接；管理员仍独占导入公告。界面品牌统一为「易方达基金智能客服」。
 
 ## 1. 架构
@@ -38,6 +38,11 @@
 rewritten、reason、skip、confidence 与 safety flags；原文和规范化字段不返回前端或进入 Message API。
 O4 embedding 只在预取文本与最终改写完全一致时复用。赞踩仅是页面/Mongo 状态，不写 Langfuse，
 也不作为评估数据。
+
+**v2.2 Langfuse 原生维度**：每个 `chat-answer` trace 使用 Langfuse 5.x
+`propagate_attributes(user_id=..., session_id=...)` 写入原生顶层 `user.id`/`session.id`；
+登录用户为 username、guest 为 `guest:<uuid>`，session 为 conversation_id。既有 v2/v2.1
+metadata 全部保留；原生传播兼容失败时只降级观测，不影响问答。外部 API/SSE/前端不变。
 
 ## 2. 目录结构
 
@@ -215,13 +220,24 @@ uv run pytest eval/phase2/test_phase2_eval.py -q
 `eval/phase2/` 含 40 核心、35 工具/多轮/身份边界、36 功能规格；`--run` 与全量 25+25/RAGAS
 仍须单独批准执行。
 
+RAGAS 评估依赖锁定在 `pyproject.toml` 的 `eval` 依赖组（`ragas==0.4.4`），并设为默认同步组：
+
+```powershell
+uv sync
+uv run python -c "import ragas; print(ragas.__version__)"
+uv run python eval/phase2/run_ragas.py --help
+uv run python eval/phase2/exam25/run_ragas_25.py --dry-run
+```
+
+服务运行时可加 `--no-sync` 避免无关环境同步；正式评分仍需显式 `--run`。
+
 - 冒烟判定（阻塞项）：请求错误数 = 0；逐题功能项全过（可答题：未误拒、`answer_source=kb`、有引用且来源为 kb、引用可追溯；应拒答题：`refused=true`、`refusal_type` 匹配、`answer_source=refusal`、无引用；非拒答题：意图/`answer_source`/`refused`/`refusal_type`/通用提醒）；`citation_traceability = 1.0`。
 - 冒烟只记录不阻塞：`first_token_p95_ms`（延迟）、`retrieval_hit_rate`、`refusal_accuracy`、`citation_coverage`、`false_refusal_rate`；报告标题注明「功能冒烟（非最终评估）」。
 - 产物隔离：冒烟写 `eval/smoke_report.*`、`eval/tool_smoke_report.*`；`eval/report.*`、`eval/tool_report.*` 仅由 `--suite full` 写入（存档证据不被覆盖）。
 
 当前状态（2026-12-22 Phase 2 收口）：
 
-- 仓库离线单测：`uv run pytest -m "not integration"` → **814 passed, 78 deselected**；`eval/phase2/test_phase2_eval.py` 另有 **11 passed**（该目录不在默认 tests 收集范围）。
+- 仓库离线单测：`uv run pytest -m "not integration"` → **816 passed, 78 deselected**；`eval/phase2/test_phase2_eval.py` 另有 **11 passed**（该目录不在默认 tests 收集范围）；RAGAS 0.4.4 eval 依赖组已锁定。
 - 8+8 功能冒烟（真实服务 8002，`WORKFLOW_MODE=real`）：**16/16 全绿**；Phase 2 实机功能验收 **28/28 PASS**，赞踩后确认 Langfuse 无 `user_feedback` score。
 - v2.0/v2.1 契约：检索页可匿名；三账号、holdings、模拟人工、内部 account_id 不泄漏、固定 guest
   提示、8 只基金共享目录、方言规范化/强制重写、安全短路与 O4 同文复用均已落地并完成真实验收。

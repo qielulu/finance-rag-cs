@@ -6,11 +6,11 @@
 
 | 项 | 值 |
 |---|---|
-| 最后更新时间 | 2026-12-22 v2.1 收口（强制规范化重写 E `f1133b0` cherry-pick `19f8097`；契约 `b076c26`；赞踩清理 `b2bb224`；槽位回退修复 `2ecf6b7`；离线 **814 passed, 78 deselected**；8+8 16/16，Phase2 28/28，v2.1 方言/安全实机通过） |
-| 当前阶段 | **第二阶段 v2.1 完成**：强制规范化重写、意图后 always-on 轻量改写、O4 同文复用、原文安全短路与 Langfuse 新 metadata 已验证；赞踩仅页面/Mongo，不写 Langfuse；下一阶段入口为另行批准的 25+25/RAGAS 与真实 Langfuse 导出 |
-| main HEAD | 既有 Phase2 `917c5fb` → 用户评估资产 `0a71401` → E cherry-pick `19f8097` → 契约 v2.1 `b076c26` → 赞踩清理 `b2bb224` → 槽位回退 `2ecf6b7` → 本轮文档收口 |
+| 最后更新时间 | 2026-12-22 评估前收尾（RAGAS 0.4.4 eval 组锁定；Langfuse 原生 user/session propagation 契约 v2.2；真实 user+guest trace 通过；离线 **816 passed, 78 deselected**；Worker I 任务书就绪） |
+| 当前阶段 | **进入评估阶段**：业务/契约仍保持 v2.2（仅观测增量），不改变问答语义；Worker I 执行新 `exam25` 25 题采集、14 条 RAGAS 评分与行为基线，不跑旧 25+25，不重启服务 |
+| main HEAD | `ebf1545`（v2.1 收口）→ 本轮评估前收尾提交（RAGAS锁、v2.2原生Langfuse、Worker I任务书） |
 | origin/main 同步状态 | 本轮文档提交后 push；以 `git rev-parse HEAD origin/main` 为准 |
-| 一句话现状 | `main` 已含 E/F/G/H 与 E 强制重写增量；8001/8002 已再次由独立 PowerShell 重启且健康。方言产品/天气、多轮继承、安全短路、O3 流式、Phase2 全部实机通过；赞踩不回写 Langfuse。数据保持 19/1561，未跑全量 25+25/RAGAS/批量 Langfuse。 |
+| 一句话现状 | 评估依赖与观测前收尾完成；真实 user/guest trace 顶层原生 user/session 与 v2/v2.1 metadata 均验证。`functional_cases` 旧赞踩 score 规格明确交 Worker I 改为“仅页面/Mongo、不写 Langfuse”。数据/服务无业务语义改动。 |
 
 ## 2. 环境与配置状态（只写键名与是否就绪，不含值）
 
@@ -26,6 +26,7 @@
 | 百炼 EnhancedSearch MCP（v1.5） | ✅ 就绪 | 主仓库与 4 工作树 `.env` 已加 `MCP_DASHSCOPE_BASE_URL`、`WEB_SEARCH_*`、`WEATHER_*` 键；preflight `search_pro` 可用 |
 | Open-Meteo / wttr.in（v1.5） | ✅ 就绪 | 无需 key；preflight 天气工具与兜底可达；行政区划映射 宝安区→深圳市 通过 |
 | `.env.example` / 兼容性 | ✅ | v2.0 新增 `SEED_USER_NO_HOLD_*`、`GUEST_COOKIE_*`、`HANDOFF_KEYWORD`；真实 `.env` 不提交，新键均有 settings 默认值，现有环境无需改密文即可运行 |
+| 评估依赖 | ✅ | `ragas==0.4.4` 锁定在默认 `eval` 依赖组；`run_ragas.py --help`、exam25 dry-run、`import ragas` 通过；不改变 OpenAI 3.74.1 主版本 |
 | preflight | ✅ `verdict: OK` | `PASS=30 / INFO=4 / BLOCKED=0 / FAIL=0`（`docs/reports/preflight.json`） |
 | 端口 | ✅ 8001/8002 正在运行（独立隐藏 PowerShell 启动，真实模式） | `scripts/check_health.py` 两服务 OK。演示入口 admin `http://localhost:8001/`；guest/user `http://localhost:8002/`。停止用 `scripts\stop_all.ps1` |
 
@@ -44,7 +45,7 @@
 
 ## 4. 契约版本与 CR 裁决台账
 
-当前契约版本：**v2.1**（`contracts/`：`data-model.md` `api.md` `ui-spec.md` `CHANGELOG.md`；v2.1 = 规范化/强制重写 metadata、O4 同文复用与赞踩不写观测）
+当前契约版本：**v2.2**（观测增量记 `contracts/CHANGELOG.md`：Langfuse 原生 user/session 顶层字段；不改 HTTP API/前端/SSE；v2.1 的业务/改写/赞踩边界保持）
 
 | CR / 变更 | 提出人 | 内容摘要 | 裁决 | 影响文件 | 执行 commit / 返工 | 需谁返工 |
 |---|---|---|---|---|---|---|
@@ -313,3 +314,16 @@ uv run python scripts/build_admin_divisions.py                   # 重新生成 
 
 仍不在本轮执行：全量 25+25、RAGAS `--run`、真实 Langfuse 批量导出；`eval/phase2` 未由本轮修改。
 赞踩不再产生新的 score，评估数据只能使用回答/引用/人工标准或显式评测结果，不能把 UI 赞踩当标签。
+
+## 13. 评估阶段前收尾与 Worker I 启动准备（2026-12-22）
+
+- 评估依赖：`ragas==0.4.4` 加入默认 `eval` 依赖组并锁入 `uv.lock`；`import ragas`、
+  H `run_ragas.py --help`、exam25 dry-run 均通过；OpenAI 3.74.1/LangChain Core 1.9.6 无需升级。
+- 契约 v2.2：Langfuse 原生 `user_id/session_id` 通过 SDK 官方 `propagate_attributes` 写根 trace
+  顶层字段，同时保留 metadata；仅观测变更，不改 API/SSE/前端；赞踩仍不写 score。
+- 真实观测：user 与 guest 两条 product_qa trace 的原生 user/session 均匹配，v2/v2.1 metadata
+  全保留。脱敏 trace 前缀与字段见 `docs/reports/supervisor.md` 本轮记录。
+- 全量离线：**816 passed, 78 deselected**。
+- `docs/team/worker-i.md` 已写：固定 run-id `baseline-v22-20261222`，先由 I 修正
+  `functional_cases` 的旧赞踩 score 期望，再运行 exam25 25 题采集、14 题 RAGAS、行为基线与
+  score CSV；禁止改 frozen/ground_truth/业务代码/服务进程，不跑旧 25+25。

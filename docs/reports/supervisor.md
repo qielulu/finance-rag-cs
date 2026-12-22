@@ -721,3 +721,40 @@ PASS；core=40 / tool=35 / functional=36 / corpus=19 / immutable locks=11
 未运行全量 25+25、RAGAS `--run`、真实 Langfuse 批量导出；未改 `eval/phase2` 或旧冻结集。
 赞踩旧 trace 中历史 `user_feedback` 不作为本轮新数据或评估标签；后续评估应使用显式标准答案/
 引用与评测结果。
+
+# 2026-12-22 评估阶段前收尾：RAGAS 依赖、Langfuse 原生维度与 Worker I 准备
+
+## 1. RAGAS 依赖
+
+- 主环境原无 `ragas`。选择 **0.4.4**：wheel/API 探测确认提供
+  `ragas.metrics.collections`、`ragas.llms.llm_factory`、`ragas.embeddings.base.BaseRagasEmbedding`。
+- `pyproject.toml` 新增独立 `eval` 依赖组 `ragas==0.4.4`，并设
+  `default-groups=["dev","eval"]`，`uv.lock` 锁定。`uv sync` 后：
+  - `import ragas` → 0.4.4；OpenAI 保持 3.74.1、LangChain Core 1.9.6；
+  - `run_ragas.py --help`、`exam25/run_ragas_25.py --dry-run` 均成功；
+  - 全量离线 **816 passed, 78 deselected**。
+- 安装时服务占用 `jiter` DLL，清理旧 dist-info 元数据并重装 jiter 0.18.0 后恢复静默 `uv run`；
+  未改/删除整个 venv，未升级 OpenAI/LangGraph 主版本。
+
+## 2. Langfuse 原生 user/session（v2.2）
+
+- 查实 SDK 5.3.0 `start_observation` 无 `user_id/session_id` kwargs，官方原生入口为
+  `langfuse.propagate_attributes(user_id=..., session_id=...)`。
+- `processor.query_processor.observability.start_trace` 在创建根 observation 前进入该上下文：
+  user.username 或 `guest:<uuid>` 写入原生 `user.id`，conversation_id 写入原生 `session.id`；
+  原 metadata 仍含 user_id/conversation_id/v2/v2.1 全部字段。SDK 兼容失败只降级观测。
+- 新增 2 个离线测试覆盖正常 propagation 与不可用降级；契约 v2.2 仅在 CHANGELOG 记录观测增量，
+  不改 HTTP API/SSE/前端语义，且未恢复赞踩 score。
+- 真实请求验证（独立 PowerShell 重启后）：
+  - user：trace `af7c1780…`，原生 user_id=`user`、session_id=conversation_id，3 条引用；
+  - guest：trace `d439b0ac…`，原生 user_id=`guest:<uuid>`、session_id=conversation_id，2 条引用；
+  - 两条均同时含 v2 与 v2.1 metadata 字段，无异常。
+
+## 3. Worker I 准备
+
+- 新增 `docs/team/worker-i.md`：所有权 `eval/phase2/**`、Worker I 报告/CR；禁止 frozen locks、
+  ground_truth/期望迁就答案（仅授权修正 feedback score 旧规格）、业务代码与数据、服务器重启。
+- 基线固定 run-id `baseline-v22-20261222`：25 题真实采集、14 可答题 RAGAS、score CSV、
+  bad-case 与 Langfuse 原生字段摘要；不跑旧 25+25，不碰服务进程。
+- `functional_cases.jsonl` 的旧“赞踩写 score”由 Worker I 单方修正，Supervisor 本轮不改，
+  避免并发覆盖。
