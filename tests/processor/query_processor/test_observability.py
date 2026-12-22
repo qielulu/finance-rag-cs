@@ -161,6 +161,61 @@ def test_enabled_trace_and_spans_end_and_flush(monkeypatch):
     assert meta["rerank_scores"] == [0.9, 0.8]
 
 
+def test_start_trace_uses_native_user_and_session_propagation(monkeypatch):
+    _enable_langfuse(monkeypatch)
+    fake_client = FakeClient()
+    monkeypatch.setattr(observability, "_get_client", lambda: fake_client)
+    captured: dict = {}
+
+    class NativeContext:
+        def __enter__(self):
+            captured["entered"] = True
+            return self
+
+        def __exit__(self, *_args):
+            captured["exited"] = True
+            return False
+
+    def native_context(**kwargs):
+        captured.update(kwargs)
+        return NativeContext()
+
+    monkeypatch.setattr(observability, "_native_trace_context", native_context)
+    trace = observability.start_trace(
+        question="q",
+        user_id="guest:00000000-0000-4000-8000-000000000001",
+        conversation_id="conversation-1",
+    )
+    assert trace.enabled is True
+    assert captured == {
+        "user_id": "guest:00000000-0000-4000-8000-000000000001",
+        "session_id": "conversation-1",
+        "entered": True,
+        "exited": True,
+    }
+    root = fake_client.roots[0]
+    # Existing metadata remains for v2/v2.1 compatibility.
+    assert root.init_kwargs["metadata"]["user_id"] == captured["user_id"]
+    assert root.init_kwargs["metadata"]["conversation_id"] == "conversation-1"
+
+
+def test_native_trace_propagation_failure_keeps_trace_metadata(monkeypatch):
+    _enable_langfuse(monkeypatch)
+    fake_client = FakeClient()
+    monkeypatch.setattr(observability, "_get_client", lambda: fake_client)
+
+    def unavailable(**_kwargs):
+        raise RuntimeError("old langfuse sdk")
+
+    monkeypatch.setattr(observability, "_native_trace_context", unavailable)
+    trace = observability.start_trace(
+        question="q", user_id="user", conversation_id="conv"
+    )
+    assert trace.enabled is True
+    assert fake_client.roots[0].init_kwargs["metadata"]["user_id"] == "user"
+    assert fake_client.roots[0].init_kwargs["metadata"]["conversation_id"] == "conv"
+
+
 def test_start_observation_failure_returns_disabled(monkeypatch):
     _enable_langfuse(monkeypatch)
     monkeypatch.setattr(observability, "_get_client", lambda: FakeClient(fail_start=True))

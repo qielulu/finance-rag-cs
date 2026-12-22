@@ -65,6 +65,13 @@ def _get_client() -> Any | None:
     return _client
 
 
+def _native_trace_context(*, user_id: str | None, session_id: str | None):
+    """Return Langfuse 5.x native trace attribute propagation context."""
+    from langfuse import propagate_attributes
+
+    return propagate_attributes(user_id=user_id, session_id=session_id)
+
+
 def reset_observability() -> None:
     """Drop the cached client (mainly for tests)."""
     global _client, _client_init_failed
@@ -300,16 +307,43 @@ def start_trace(
                     if isinstance(key, str) and key
                 }
             )
-        root = client.start_observation(
-            name=TRACE_NAME,
-            input={
-                "question": question,
-                "filters": filters or {},
-                "history_turns": int(history_turns),
-                "web_search": bool(web_search),
-            },
-            metadata=initial_metadata,
-        )
+        # Langfuse 5.x exposes user/session as first-class trace attributes via
+        # propagate_attributes (start_observation itself has no user_id /
+        # session_id kwargs). Enter the supported native context only around
+        # root creation; metadata remains populated for backward compatibility.
+        native_context = None
+        try:
+            native_context = _native_trace_context(
+                user_id=user_id,
+                session_id=conversation_id,
+            )
+            native_context.__enter__()
+        except Exception as exc:  # noqa: BLE001 - SDK versions may differ
+            logger.warning(
+                "Langfuse 原生 user/session 属性不可用，保留 metadata（异常类型=%s）",
+                type(exc).__name__,
+            )
+            native_context = None
+        try:
+            root = client.start_observation(
+                name=TRACE_NAME,
+                input={
+                    "question": question,
+                    "filters": filters or {},
+                    "history_turns": int(history_turns),
+                    "web_search": bool(web_search),
+                },
+                metadata=initial_metadata,
+            )
+        finally:
+            if native_context is not None:
+                try:
+                    native_context.__exit__(None, None, None)
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug(
+                        "Langfuse 原生属性上下文退出失败（已忽略，异常类型=%s）",
+                        type(exc).__name__,
+                    )
         trace = Trace(client, root)
         trace.set_metadata(**initial_metadata)
         _remember_trace(trace.trace_id)

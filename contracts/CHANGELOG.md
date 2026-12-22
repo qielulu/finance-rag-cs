@@ -3,6 +3,18 @@
 All contract changes go through a change request (`docs/change-requests/<agent>.md`) reviewed by the supervisor on `main`.
 Version bump: minor +0.1 per approved CR; frozen baseline entered at Phase 0.
 
+## v2.2 (2026-12-22) — Langfuse 原生 user/session 顶层字段
+
+- Langfuse Python SDK 5.3.0 的 `start_observation` 不接受 `user_id/session_id`
+  kwargs；`processor.query_processor.observability.start_trace` 改为使用官方
+  `langfuse.propagate_attributes(user_id=..., session_id=...)` 包裹根 observation 创建。
+- `user_id`（username 或 `guest:<uuid>`）与 `session_id`（conversation_id）同时作为
+  Langfuse trace 顶层原生字段与既有 metadata 字段保留。原生 propagation 不可用或抛异常时
+  只记录无密钥日志并继续创建带 metadata 的 trace，不阻断问答。
+- 本版**仅补充观测字段说明**：不修改 HTTP API、ChatRequest/Message、前端、SSE
+  `meta/delta/done`、AI 意图/改写/检索语义或环境变量。v2.1 的赞踩边界不变：
+  赞踩不写 `user_feedback` score，也不进入评估数据。
+
 ## v2.1 (2026-12-22) — 规范化问法、意图后强制重写与赞踩边界
 
 - **CR-E-REWRITE-01（APPROVED）**：固定处理顺序为 `raw_question` → 原文安全预检 → 意图节点
