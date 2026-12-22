@@ -15,6 +15,7 @@ def _result(answer: str = "回答正文", refused: bool = False) -> AnswerResult
         citations=[] if refused else [
             CitationView(
                 index=1,
+                source="kb",
                 chunk_id="doc:0000",
                 doc_id="doc",
                 filename="产品概要.pdf",
@@ -32,14 +33,15 @@ def _result(answer: str = "回答正文", refused: bool = False) -> AnswerResult
         trace_id="trace-1",
         latency_ms=321,
         model="fake-model",
+        answer_source="kb",
     )
 
 
 def test_sync_chat_persists_complete_pair_and_auto_titles(database, make_client, alice, monkeypatch):
     captured = {}
 
-    def fake_answer(question, **_kwargs):
-        captured["question"] = question
+    def fake_answer(question, **kwargs):
+        captured.update(question=question, **kwargs)
         return _result()
 
     monkeypatch.setattr(workflow_adapter, "answer_question", fake_answer)
@@ -54,6 +56,7 @@ def test_sync_chat_persists_complete_pair_and_auto_titles(database, make_client,
     assert response.status_code == 200
     payload = response.json()
     assert captured["question"] == question.strip()
+    assert captured["web_search"] is False
     assert payload["conversation_id"] == conversation["id"]
     assert payload["updated_title"] == question.strip()[:24] + "…"
 
@@ -66,8 +69,10 @@ def test_sync_chat_persists_complete_pair_and_auto_titles(database, make_client,
     assert assistant["role"] == "assistant"
     assert assistant["content"] == "回答正文"
     assert assistant["citations"][0]["chunk_id"] == "doc:0000"
+    assert assistant["citations"][0]["source"] == "kb"
     assert assistant["refused"] is False
     assert assistant["intent"] == "product_qa"
+    assert assistant["answer_source"] == "kb"
     assert assistant["trace_id"] == "trace-1"
     assert assistant["trace_url"] is None
     assert assistant["latency_ms"] == 321
@@ -77,6 +82,7 @@ def test_sync_chat_persists_complete_pair_and_auto_titles(database, make_client,
     assert len(stored_messages) == 2
     assert stored_messages[0]["role"] == "user"
     assert stored_messages[1]["role"] == "assistant"
+    assert stored_messages[1]["answer_source"] == "kb"
     conversation_doc = database.get_collection("conversations").find_one(
         {"_id": conversation["id"]}
     )
@@ -128,11 +134,13 @@ def test_sync_chat_sends_normalized_recent_history_and_filters(
                 "risk_level": None,
                 "ignored": "value",
             },
+            "web_search": True,
         },
     )
     assert response.status_code == 200
     assert captured["question"] == "当前问题"
     assert captured["filters"] == {"product_type": "固收类"}
+    assert captured["web_search"] is True
     assert captured["history"] == [
         {
             "role": "user" if index % 2 == 0 else "assistant",
@@ -194,6 +202,17 @@ def test_chat_validates_question_filters_and_ownership(database, make_client, al
         assert response.status_code == 400
         assert response.json() == {"detail": detail}
 
+    for invalid_web_search in (1, "true", [], {}):
+        response = client.post(
+            "/api/chat",
+            json={
+                "conversation_id": cid,
+                "question": "问题",
+                "web_search": invalid_web_search,
+            },
+        )
+        assert response.status_code == 422
+
     database.get_collection("conversations").insert_one(
         {
             "_id": "bob-conv",
@@ -251,3 +270,61 @@ def test_title_exactly_24_characters_has_no_ellipsis(database, make_client, alic
         "/api/chat", json={"conversation_id": cid, "question": question}
     )
     assert response.json()["updated_title"] == question
+
+
+def test_sync_weather_persists_v15_source_fields_without_none_conversion(
+    database, make_client, alice, monkeypatch
+):
+    weather_result = AnswerResultView(
+        answer="深圳明天晴。",
+        refused=False,
+        refusal_type=None,
+        citations=[
+            CitationView(
+                index=1,
+                source="weather",
+                title="深圳市天气预报",
+                url="https://open-meteo.com/",
+                provider="open-meteo",
+                snippet="晴，18～25℃",
+                score=None,
+            )
+        ],
+        rewritten_query="深圳明天天气",
+        intent="weather",
+        trace_id=None,
+        latency_ms=123,
+        model="rule",
+        answer_source="weather",
+    )
+    monkeypatch.setattr(
+        workflow_adapter,
+        "answer_question",
+        lambda *_args, **_kwargs: weather_result,
+    )
+    client = make_client(alice)
+    cid = client.post("/api/conversations").json()["id"]
+    response = client.post(
+        "/api/chat",
+        json={"conversation_id": cid, "question": "深圳明天天气"},
+    )
+    assert response.status_code == 200
+    assistant = response.json()["assistant_message"]
+    assert assistant["answer_source"] == "weather"
+    citation = assistant["citations"][0]
+    assert citation["source"] == "weather"
+    assert citation["provider"] == "open-meteo"
+    assert citation["url"] == "https://open-meteo.com/"
+    assert citation["chunk_id"] is None
+    assert citation["doc_id"] is None
+    assert citation["score"] is None
+
+    stored = database.get_collection("messages").find_one(
+        {"_id": assistant["id"]}
+    )
+    assert stored["answer_source"] == "weather"
+    assert stored["citations"][0]["provider"] == "open-meteo"
+    assert stored["citations"][0]["score"] is None
+    history = client.get(f"/api/conversations/{cid}/messages").json()["items"]
+    assert history[-1]["answer_source"] == "weather"
+    assert history[-1]["citations"][0]["url"] == "https://open-meteo.com/"
