@@ -583,3 +583,81 @@ uv run pytest tests/web/query_server/test_real_integration.py -m integration -v
 
 - 「建议 A 加固 title 标点归一」→ ✅ **已完成**（fix `d2e3c81` 合并 `9b35e7a`）。
 - 剩余：**O6 双进程 BGE-M3（backlog）**、**25+25 全量评测 + RAGAS 评估优化（下一阶段，见 `docs/evaluation/roadmap.md`）**、**Neo4j GraphRAG（后续扩展）**、**2 份留测资料概要**（导入页手工上传演示）。
+
+# 2026-12-22 Phase 2：契约 v2.0、guest/持仓/模拟人工、评估预备 — 完成
+
+## 1. Phase 0 与 Orca 编排
+
+- Phase 0 提交 `0cc7f1a2ff35ff8e5a4a6879003d92fdee9bec2d`：契约 v2.0、共享 guest auth、
+  `config/fund_catalog.py`、三账号/内部 account_id、holdings/工单索引 seed、四份任务书。
+- Orca Run：`run_0032d3a0d409`；四路并行启动并各自回报：
+  - E dialog：`ctx_80c1a96b230c` / `task_342be327ccaa`；实现 `54420e5`、报告 `0cd190b`。
+  - F server：`ctx_966f7a5a593b` / `task_f6f3cf781dd9`；实现 `42fdb4d`、报告 `ed599e1`。
+  - G web：`ctx_4729e15d7b0b` / `task_0bfe90dd0eed`；实现 `a06f7c0`、报告 `2eaffeb`。
+  - H eval：`ctx_97cb4731dd34` / `task_d4a13860cbdb`；实现 `dbc635f`、报告 `d16f886`。
+- 四路 `git diff --name-only main...branch` 均只有任务书授权路径；无新增 CR，shared/contracts 仅
+  Supervisor 修改。旧 A/B/C/D 工作树/分支未复用。
+
+## 2. 评审与合并
+
+- 先独立复跑 E 模块 **375 passed**、F 服务端 **49 passed**、G 静态/Node **2+9 passed**、H
+  **10 passed**；再按 E → F → G → H 合并。
+- 合并提交：`1aa40de`（E）、`ac39246`（F）、`cfd2fd9`（G）、`6e68eb6`（H）。
+- 第一次真实 8 核心暴露集成缺陷：F 的 holdings 查询同时用 `username:0` 与 `fund_code:1`，
+  真实 MongoDB 拒绝 inclusion/exclusion 混用。最小修复为 `{"_id":0,"fund_code":1}`，并新增
+  `test_holding_lookup_projection_uses_inclusion_only`；修复 commit `7d7f4c4`。
+- 对 H 同轮加固：Langfuse observations 默认不返回 metadata，导出只读调用显式请求 field group；
+  可变 `smoke_report.*` 从不可变源锁移除，锁数 15 → 11，避免合规验收产物被误判篡改。
+
+## 3. 离线验证
+
+```text
+uv run pytest -m "not integration" -q
+798 passed, 78 deselected
+
+uv run pytest eval/phase2/test_phase2_eval.py -q
+11 passed
+
+node --test tests/web/query_server/frontend_behavior.test.js
+9 passed
+
+uv run python eval/phase2/validate_data.py --hashes
+PASS；core=40 / tool=35 / functional=36 / corpus=19 / immutable locks=11
+```
+
+`run_ragas.py --dry-run` 与 `export_langfuse.py --dry-run` 均 `executed=false`；
+未跑全量 25+25、RAGAS `--run` 或真实 Langfuse 批量导出。
+
+## 4. 真实服务与数据
+
+- 幂等 seed 执行两次：第一次新建 `user2`、assign 内部 account_id 并写 user 3 条 holdings；
+  第二次三用户均 exists、holdings 仍 3。仅动 demo 用户/`holdings`/Phase 2 索引，未重导 KB。
+- 独立隐藏 PowerShell 以真实模式启动 8001/8002；`scripts/check_health.py` 两服务 OK。
+- KB 保持 19 documents / 1561 chunks / Milvus live 1561；未触碰 MinIO 业务对象。
+
+## 5. 冒烟与 v2.0 实机验收
+
+- 原核心 8：`eval/run_eval.py` → **8/8 PASS**，`request_errors=0`、
+  `functional_pass_rate=1.0`、`citation_traceability=1.0`。
+- 原工具/注入 8：`--tool-cases eval/smoke/tools.jsonl` → **8/8 PASS**。
+- Phase 2 独立实机脚本最终 **28/28 PASS**，证据摘要：
+  - guest `/` 200、HttpOnly cookie，`/api/auth/me` guest shape、固定提示一次、跨 guest/login 404；
+  - user holdings=3、user2/admin=0；selected 过滤非本人 code 并写 state，state 不返回公共 API；
+  - 蓝筹管理费→托管费→风险三轮不拒答，slots 为 `005827/托管费/R4`；缺产品澄清后下一轮补槽有引用；
+    多产品要求选择；显式基金不被持仓覆盖；
+  - 关键词 SSE `stage=handoff → done` 无 error，卡片含 `HD-...`/`CS-1024`/simulated，工单内部有
+    guest account_id 和最近上下文；强负面只 `handoff_suggested=true`，点击才建单；普通拒答不建单；
+  - 未持有 110037 有 `fund_links` 且 mock 页 200，已持有 110006、guest 不生成，未知 999999 404；
+  - feedback 200 后真实 Langfuse 有 `user_feedback=1.0`、NUMERIC；根 metadata 含全部 v2.0 字段
+    （OTEL 中 `slots` 展平为 `slots.*`），工单 observation 含 `ticket_no`；
+  - 页面/响应/SSE 均无 account_id、owner、dialogue_state 或 cookie 原值。
+- G 另以无头 Edge mock 验证 guest/user/user2/admin 顶栏与 chips、实际请求体、点击 pill、卡片安全链接、
+  零 delta done、刷新恢复，console error=0；F 合入后的最终 API 证据见上述 28 项。
+
+## 6. 评估预备与遗留
+
+- H 交付 `eval/phase2/`：40 核心（25 dev+15 holdout）、35 工具/多轮/身份边界、
+  36 功能规格；引用只来自 19 份已入库资料；RAGAS/Langfuse 脚本默认离线，真实读取需显式 `--run`。
+- 未执行项：全量 25+25、RAGAS 分数、真实 Langfuse 批量导出。这是用户明确要求的下一评估阶段边界，
+  不属于本阶段失败；H 的准备资产已可复核。
+- 剩余 backlog：O6 双进程 BGE-M3、Neo4j GraphRAG、2 份留测资料概要手工导入演示。

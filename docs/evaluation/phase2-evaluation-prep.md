@@ -25,7 +25,10 @@
 
 ### 2.2 冻结/来源锁
 
-`eval/phase2/source_locks.json` 记录 15 个只读基线文件。下表是 Git 文本语义的 LF 规范化内容哈希；JSON 同时保存本机 Windows 检出的字节哈希，以区别 `autocrlf` 换行差异而不放过内容修改。关键哈希：
+`eval/phase2/source_locks.json` 记录 11 个不可变基线文件。`eval/smoke_report.*` 与
+`eval/tool_smoke_report.*` 是每次冒烟验收会合法覆盖的产物，因此不列为输入锁；其功能语义由
+8+8 冒烟判定。下表是 Git 文本语义的 LF 规范化内容哈希；JSON 同时保存本机 Windows 检出的
+字节哈希，以区别 `autocrlf` 换行差异而不放过内容修改。关键哈希：
 
 | 文件 | SHA-256 |
 |---|---|
@@ -36,7 +39,8 @@
 | `eval/smoke/tools.jsonl` | `51741e42c6b3792c8ecc4e3da88a31196fe014ffd1ab36701b7d9b62e42990e5` |
 | `eval/run_eval.py` | `a682dae3ed329c149b96a2b42ea18db41d4cbdca41ea7196ad920aa67b677f90` |
 
-同一 JSON 还锁定 `eval/archive/README.md`、四份旧核心/工具报告和四份旧 smoke 报告。`validate_data.py` 每次运行都重新计算这些 SHA-256；任一变化即失败。
+同一 JSON 还锁定 `eval/archive/README.md` 与四份全量评估旧报告；可变 smoke 报告不参与
+源锁。`validate_data.py` 每次运行都重新计算这些 SHA-256；任一不可变文件变化即失败。
 
 ### 2.3 本轮交付文件哈希
 
@@ -46,12 +50,12 @@
 | `eval/phase2/tool_cases.jsonl` | `b63e8e99a77525630d4028faf9bb7a528cdf27854e1a4a198be04818cb1ef0c3` |
 | `eval/phase2/functional_cases.jsonl` | `5efc4f9921fa61cfdb5e4a50ea882ffee62dad162c0caea12b1dbf58e66af468` |
 | `eval/phase2/phase2_manifest.json` | `72c62247d862c6c6307d0c1965b018e2aa525718beb426460aeea6f9c8a1ea87` |
-| `eval/phase2/source_locks.json` | `edf2e8f797b47fa0c0bd2b9a11c4bd45a889018deefa1d7ebe05cec764c7d938` |
+| `eval/phase2/source_locks.json` | `72886331c1b817cbb54986e25dcf0be8c94d6056a9fec166098d027b06340657` |
 | `eval/phase2/validate_data.py` | `d7fce03498df8552db6048540f4d629025f268996825a08a84b9a5a0249d6816` |
 | `eval/phase2/run_ragas.py` | `affba82f4cc2d025f1cdaa0996100429854b78030ae4b10581dfcc9d0499a43c` |
-| `eval/phase2/export_langfuse.py` | `a631e8c2318375dd0363c1aab23a1ac8df1e8eac3a66c7580263a6d84f411ce4` |
+| `eval/phase2/export_langfuse.py` | `4c5e93314e5128b12711435f1b0df262fab41a08249103e2b960cb9444437e76` |
 | `eval/phase2/fixtures/langfuse_export_fixture.json` | `593895b0a8b75891750c966b5a40ce8453c1ca87452b3f213bfadfe70eb17098` |
-| `eval/phase2/test_phase2_eval.py` | `a80e1d45b3fdc8759ca55d4f57a29a11cd52c98507c577a03323a6d433702169` |
+| `eval/phase2/test_phase2_eval.py` | `a02b9ae58875b7cf4745e8697d3e20c50128f12a559937336edead038ab97c85` |
 
 ## 3. 数据集登记
 
@@ -151,7 +155,7 @@ uv run python eval/phase2/validate_data.py
 uv run python eval/phase2/validate_data.py --hashes
 ```
 
-校验 ID 唯一、必填字段、类别/分组计数、25+25 冻结语义覆盖、引用文件属于 19 份已入库语料、答案/上下文字段和 15 个冻结哈希。
+校验 ID 唯一、必填字段、类别/分组计数、25+25 冻结语义覆盖、引用文件属于 19 份已入库语料、答案/上下文字段和 11 个不可变源锁。
 
 ### 6.2 RAGAS
 
@@ -176,7 +180,11 @@ uv run python eval/phase2/export_langfuse.py --dry-run
 uv run python eval/phase2/export_langfuse.py --fixture eval/phase2/fixtures/langfuse_export_fixture.json --dry-run
 ```
 
-- 只有 `--run` 创建 SDK client；`tracing_enabled=false`，仅调用 `observations.get_many`/`scores.get_many` 的 trace 过滤只读查询，不调用 delete/create/update。
+- 只有 `--run` 创建 SDK client；`tracing_enabled=false`，仅调用
+  `observations.get_many`/`scores.get_many` 的 trace 过滤只读查询，不调用
+  delete/create/update。observations 必须显式请求
+  `fields=core,basic,time,io,metadata,model,usage,prompt,metrics,trace_context`；
+  SDK 默认只返回 core/basic，不请求 metadata 会遗漏 v2.0 观测字段。
 - trace ID 只能来自显式 `--report/--trace-file/--trace-id`；空来源或没有找到 trace ID 时不发请求。
 - 导出 spans、scores、白名单 metadata、usage；原始 input/output、score comment/metadata、cookie、凭据和不识别 metadata 一律移除，`account_id` 永不导出。
 - `user_id/session_id/conversation_id` 只用单次运行内存中的随机 HMAC key 做伪匿名化，不持久化 key，不输出原值。
@@ -195,6 +203,6 @@ uv run python eval/phase2/export_langfuse.py --fixture eval/phase2/fixtures/lang
 
 ## 8. 当前验证状态
 
-- 数据校验：`PASS`；核心 40、工具 35、功能 36，19 份入库语料，15 个冻结锁全部一致。
+- 数据校验：`PASS`；核心 40、工具 35、功能 36，19 份入库语料，11 个不可变源锁全部一致。
 - 新增离线测试：覆盖数据/冻结锁、无函数调用 dry-run、预测缺项分类、fixture 脱敏、缺失 trace 非绿、分页 cursor 等，无真实服务调用。
 - 验收命令的结果与最终 commit 记录在 `docs/reports/worker-h-eval-prep.md`。

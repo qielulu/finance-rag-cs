@@ -6,17 +6,17 @@
 
 | 项 | 值 |
 |---|---|
-| 最后更新时间 | 2026-12-22 14:15（title 标点归一加固已合并 `d2e3c81`/`404b567`/`9b35e7a`；全量离线 **751 passed, 78 deselected**；A 模块 281 passed；只读核验 `_prefer_rule_title` 与库内 19/19/title 0 漂移通过，无需重导；下一阶段计划见 `docs/evaluation/roadmap.md`） |
-| 当前阶段 | **基础功能全部完成**：方向 C「易方达单公司」+ v1.5 外部工具 + O3/O4/O5 + title 加固 + 8+8 冒烟全绿 + 真实 SSE 通过；**下一阶段：评估与优化**（全量 25+25 + RAGAS，计划见 `docs/evaluation/roadmap.md`）；其余 backlog：O6 双进程 BGE-M3、Neo4j GraphRAG（后续扩展）、2 份留测资料概要供导入页手工上传演示 |
-| main HEAD | 本轮：`ff4cbe6` → `d2e3c81`（title fix）→ `404b567`（test）→ `9b35e7a`（docs）→ 本收口提交（文档 + roadmap）；此前 `cc46763`（O3/O4/D 验证）、`782c833`（契约 v1.6）、`1a7c83b`（O5 重导）、`45b5fe2`/`149479b`/`47019cd`（B/D/A） |
-| origin/main 同步状态 | 本收口提交推送后同步（GitHub 连接失败会重试并记录；以 `git rev-parse HEAD origin/main` 为准） |
-| 一句话现状 | **基础功能与质量收口全部完成**：A/B/D v1.5 与 v1.5.1 已合并；RW-002 v2、RW-003、RW-004 VERIFIED/CLOSED，RW-005 冒烟口径 VERIFIED；S2 冒烟模式已落地；O5 分块已合并并全量重导（19 文档 / **1561 chunks** / Milvus live **1561**，6 键 19/19）；O3（流式输出守卫早停，契约 v1.6）与 O4（首轮意图/embedding 并行）已合并验证；**title 标点归一加固已完成**（`d2e3c81`，库内无需重导）；离线 **751 passed / 78 deselected**；8+8 冒烟 16/16 全绿、真实 SSE 通过；**服务已停**（重启用独立 PowerShell 在已导出 `QWEN_API_KEY` 后运行 `scripts\start_all.ps1` 再 `scripts\check_health.py`）；剩余：O6 双进程 BGE-M3（backlog）、25+25 全量评测 + RAGAS 评估优化（下一阶段）、Neo4j GraphRAG（后续扩展）、2 份留测资料概要供导入页手工上传演示 |
+| 最后更新时间 | 2026-12-22 Phase 2 收口（契约 v2.0、guest/持仓/多轮状态/模拟人工/基金链接、H 评估预备均合并；集成修复 `7d7f4c4`；离线 **798 passed, 78 deselected**，Phase2 脚本 11 passed；8+8 16/16，v2.0 实机 28/28） |
+| 当前阶段 | **第二阶段业务与评估预备完成**：检索页匿名直达、guest 隔离、三账号/holdings、多轮槽位与澄清、情绪建议和非强制转人工、模拟工单、模拟基金页、Langfuse metadata/feedback、40+35+36 评估资产与 dry-run 脚本已交付；全量 25+25、RAGAS `--run` 和真实 Langfuse 批量导出仍留待另行确认 |
+| main HEAD | Phase 0 `0cc7f1a` → E `1aa40de` → F `ac39246` → G `cfd2fd9` → H `6e68eb6` → 集成修复 `7d7f4c4` → 本轮文档收口提交 |
+| origin/main 同步状态 | 本轮文档提交后 push；以 `git rev-parse HEAD origin/main` 为准 |
+| 一句话现状 | `main` 已合入 Worker E/F/G/H；服务 8001/8002 已用独立 PowerShell 在真实模式下启动且健康；数据保持 19 文档 / 1561 chunks / Milvus live 1561，仅幂等新增 `user2`、内部 account_id 与 3 条 demo holdings。8 核心 + 8 工具/注入 **16/16 PASS**；新功能实机 **28/28 PASS**（含真实 Langfuse `user_feedback` 与 metadata）。没有跑全量 25+25 或 RAGAS。 |
 
 ## 2. 环境与配置状态（只写键名与是否就绪，不含值）
 
 | 项 | 状态 | 说明 |
 |---|---|---|
-| 本机 VM `192.168.10.50` MongoDB :27017 | ✅ 就绪 | `finance_rag`；`users` 2 人保留 |
+| 本机 VM `192.168.10.50` MongoDB :27017 | ✅ 就绪 | `finance_rag`；Phase 2 seed 后 users 3（admin/user/user2），holdings 3（仅 user），handoff_tickets 按验收产生并保留内部上下文；未重导 KB |
 | 本机 VM MinIO :9000 | ✅ 就绪 | 桶 `finrag-kb`（`originals/` `markdown/`） |
 | 本机 VM Milvus :19530 | ✅ 就绪 | collection `fin_chunks_v1` live 1561 行（2026-12-22 14:10 核对 stats 亦为 1561，此前重试墓碑已 compact）；不触碰旧 `kb_chunks` |
 | 本机 VM Langfuse :3000 | ✅ 就绪 | 用户已填真实 key；`auth_check=True`；真实 trace/外链已产出（C7 关闭） |
@@ -25,9 +25,9 @@
 | MinerU API v4 | ✅ 就绪 | `MINERU_API_TOKEN` 已填；19 份真实导入通过 |
 | 百炼 EnhancedSearch MCP（v1.5） | ✅ 就绪 | 主仓库与 4 工作树 `.env` 已加 `MCP_DASHSCOPE_BASE_URL`、`WEB_SEARCH_*`、`WEATHER_*` 键；preflight `search_pro` 可用 |
 | Open-Meteo / wttr.in（v1.5） | ✅ 就绪 | 无需 key；preflight 天气工具与兜底可达；行政区划映射 宝安区→深圳市 通过 |
-| `.env` 必填键 | ✅ 齐全 | 65 键与 `.env.example` 一致（新增 6 个外部工具键）；`OPENAI_API_KEY` 行保持 `${{QWEN_API_KEY}}` 由 settings 回退 |
+| `.env.example` / 兼容性 | ✅ | v2.0 新增 `SEED_USER_NO_HOLD_*`、`GUEST_COOKIE_*`、`HANDOFF_KEYWORD`；真实 `.env` 不提交，新键均有 settings 默认值，现有环境无需改密文即可运行 |
 | preflight | ✅ `verdict: OK` | `PASS=30 / INFO=4 / BLOCKED=0 / FAIL=0`（`docs/reports/preflight.json`） |
-| 端口 | ⚠️ 8001/8002 已停止（2026-12-22 11:43 启动的最新 main 进程于 13:40 达 harness 后台 2h 时限被系统终止） | 数据未受影响（无导入任务在跑；19 文档 / 1561 chunks / Milvus live 1561 保持）。重启用**独立 PowerShell**（含 `QWEN_API_KEY`）：`powershell -ExecutionPolicy Bypass -File scripts\start_all.ps1` → `uv run python scripts/check_health.py`；演示入口 admin `http://localhost:8001/`、user `http://localhost:8002/` |
+| 端口 | ✅ 8001/8002 正在运行（独立隐藏 PowerShell 启动，真实模式） | `scripts/check_health.py` 两服务 OK。演示入口 admin `http://localhost:8001/`；guest/user `http://localhost:8002/`。停止用 `scripts\stop_all.ps1` |
 
 ## 3. 分支与报告索引
 
@@ -37,13 +37,18 @@
 | B · query-processor | `feat/query-processor` | `767c9d7`（O4）+ `d105539`（O3），已 cherry-pick `dd09d12`/`14798ba` | ⚠️ 分支未推送（远端仍 `472dcd4`；提交已在 `origin/main`：`45b5fe2` + `ba143ce`/`cffa810` + `dd09d12`/`14798ba`） | 无（O3/O4 仅 `processor/query_processor/**`、`tests/processor/query_processor/**`、`docs/reports/query-processor.md`） | B 模块离线 350 passed / 68 deselected；全量 728 passed / 78 deselected；8+8 复跑 16/16 | ✅ 已合并 | `45b5fe2`；`dd09d12`（O4）、`14798ba`（O3） | `docs/reports/query-processor.md` |
 | C · import-server | `feat/import-server` | `24b32f2`（v1.4，已合并；本轮无新提交） | ✅ | 无 | v1.4 口径离线 84 passed（全量已含） | ✅ 已合并 | `c0f4568` | `docs/reports/import-server.md` |
 | D · query-server | `feat/query-server` | `e65cb9b`（O3 前端验证文档，已 cherry-pick `0daad8b`） | ✅（D 已推送） | 无（仅 `docs/reports/query-server.md` +58） | O3 前端核查符合契约 v1.6、零代码改动；`tests/web/query_server` 36 passed / 3 deselected | ✅ 已合并 | `149479b`（RW-003）；`0daad8b`（O3 验证文档） | `docs/reports/query-server.md` §9 |
+| E · dialogue | `feat/dialogue-intent-slots` | `54420e5` + `0cd190b` | — | 无 | E 模块 **375 passed / 68 deselected**；全仓当时 782 passed | ✅ 已合并 | `1aa40de` | `docs/reports/worker-e-dialogue.md` |
+| F · server | `feat/identity-handoff-server` | `42fdb4d` + `ed599e1` | — | 无 | query_server **49 passed / 3 deselected**；全仓当时 770 passed | ✅ 已合并；集成修复 `7d7f4c4` | `ac39246` | `docs/reports/worker-f-server.md` |
+| G · web | `feat/identity-handoff-ui` | `a06f7c0` + `2eaffeb` | — | 无 | 自有 2 passed；旧 Node 9 passed；无头 mock 通过 | ✅ 已合并 | `cfd2fd9` | `docs/reports/worker-g-web.md` |
+| H · eval-prep | `feat/eval-prep` | `dbc635f` + `d16f886` | — | 无（仅新增 `eval/phase2/**` 与 docs） | 11 passed；40+35+36 数据；默认 dry-run 不联网 | ✅ 已合并；源锁/导出字段由 `7d7f4c4` 加固 | `6e68eb6` | `docs/reports/worker-h-eval-prep.md` |
 
 ## 4. 契约版本与 CR 裁决台账
 
-当前契约版本：**v1.6**（`contracts/`：`data-model.md` `api.md` `ui-spec.md` `CHANGELOG.md`；v1.6 = O3 流式输出守卫早停）
+当前契约版本：**v2.0**（`contracts/`：`data-model.md` `api.md` `ui-spec.md` `CHANGELOG.md`；v2.0 = 身份/持仓、多轮状态、模拟转人工、基金链接与观测）
 
 | CR / 变更 | 提出人 | 内容摘要 | 裁决 | 影响文件 | 执行 commit / 返工 | 需谁返工 |
 |---|---|---|---|---|---|---|
+| **v2.0** | 用户 / Supervisor | guest cookie/身份隔离、三账号和内部 account_id/holdings、selected_products、dialogue_state/槽位/澄清、情绪与模拟工单、基金链接/mock 页、Langfuse metadata/score、guest 固定文案 | 已冻结并落地；E/F/G 均无新增 CR | `contracts/**`、`config/settings.py`、`config/fund_catalog.py`、`web/common/auth.py`、`scripts/seed_users.py` | Phase 0 `0cc7f1a`；E/F/G 合并 `1aa40de`/`ac39246`/`cfd2fd9` | 完成；真实 Mongo 投影与 H 导出 metadata 读取由 `7d7f4c4` 加固 |
 | CR-1 | A | `delete_document` 是否删 `originals/{doc_id}/` | APPROVED：双保险幂等清理；主责在 import_server | `api.md` §2.1、`data-model.md` §5 | `421a094` | 无 |
 | CR-001 | C | `originals/` 清理归属 | APPROVED（同 CR-1） | 同上 | `421a094` | 无 |
 | CR-2 | A | `effective_date` 未知值 `null` vs `""` | APPROVED：统一 `""` | `api.md` §2.1、`data-model.md` §2.2 | `421a094` | C：RW-001 ✅ VERIFIED |
@@ -228,4 +233,46 @@ uv run python scripts/build_admin_divisions.py                   # 重新生成 
 - **SSE `stage`（2026-12-22 10:35 更新）**：契约 v1.5 取值 `retrieving/reranking/generating/web_search/weather`；RW-003 已合并 `149479b`，query_server 原样转发 stage、透传 `web_search`、落库/序列化 `answer_source` 与多来源 citations；真实 SSE 复验 `meta → stage* → delta* → done` 通过；客户端仍应忽略未知 stage/event。
 - **O3/O4（2026-12-22 11:55）**：O3 流式输出守卫早停已按契约 v1.6 实现：`stream_guard.consume_guarded` 先判后发（复用既有 `output_guard.inspect_output`，未新增正则）、命中即停并 `close()` 生成器；product_qa 早停终稿字段与 `g_compliance` 对应分支一致且 `guard_aborted=True` 由图条件边跳过 compliance；general 路径早停保持 `answer_source="general"`/`refused=false`/`refusal_type=null` + 通用提醒；`g_compliance` 与 `i_general` 事后守卫仍保留作兜底；零引用仍由事后 compliance 在 `done` 替换。O4 仅首轮无历史且关键词未定性时并行预取 embedding（`_EMBED_LOCK` 串行化模型推理，不改契约/事件/字段）。
 - **title 标点归一加固（2026-12-22 14:10）**：A 的 `_prefer_rule_title` 加固已合并 `d2e3c81`（canonical 标题比较忽略空白/分隔标点但保留括号内容；仅标点差异、前缀、简称+同文档后缀时采用规则标题；无关 LLM 标题仍胜出）。现有 19 份库内数据 6 键已与 manifest 一致，**无需重导**；后续重导遇到带连字符等 LLM 标题时将稳定采用规则标题。下一阶段评估与优化见 `docs/evaluation/roadmap.md`。
-- **工作区异常记录（2026-12-22 11:40）**
+- **历史工作区异常记录（2026-12-22 11:40）**：`pyproject.toml` 曾短暂移位后按 git 恢复；Phase 2 工作树未复现，本轮 `git diff --check` 与测试均正常。
+
+## 11. Phase 2：契约 v2.0、身份/持仓/多轮/模拟人工与评估预备（2026-12-22）
+
+### 11.1 合并与 Orca 记录
+
+- Run：`run_0032d3a0d409`；Phase 0 契约/共享层/任务书 `0cc7f1a2ff35ff8e5a4a6879003d92fdee9bec2d`。
+- E `ctx_80c1a96b230c`：实现 `54420e5`、报告 `0cd190b`，合并 `1aa40de`。
+- F `ctx_966f7a5a593b`：实现 `42fdb4d`、报告 `ed599e1`，合并 `ac39246`。
+- G `ctx_4729e15d7b0b`：实现 `a06f7c0`、报告 `2eaffeb`，合并 `cfd2fd9`。
+- H `ctx_97cb4731dd34`：实现 `dbc635f`、报告 `d16f886`，合并 `6e68eb6`。
+- 四路所有权 diff 均只含任务书路径，无越界、无新增 CR；旧 A/B/C/D 分支/工作树未复用。
+- 集成修复 `7d7f4c4`：Mongo holdings 投影混用 inclusion/exclusion 改为只包含 `fund_code`；
+  H Langfuse observations 显式请求 metadata 字段，并把可变 smoke report 从不可变源锁移除。
+
+### 11.2 交付
+
+- 匿名 guest：`finrag_guest` HttpOnly UUID cookie、`guest:<uuid>` owner、独立会话 CRUD、固定登录提示；
+  登录/guest 隔离，导入服务仍 admin-only。
+- 三账号与 holdings：`admin` 无持仓、`user` 三只、`user2` 无持仓；内部 `account_id` 不进入任何公共响应/DOM。
+- 多轮：Mongo `dialogue_state`、9 类槽位、管理费→托管费→风险继承、缺产品/多产品/份额/重名区县澄清与恢复。
+- 模拟人工：关键词优先级、情绪非强制建议、点击才建单、模拟客服卡片、ticket/context/内部 account_id；SSE handoff 正常 done。
+- 基金链接：仅登录未持有基金生成 `/mock/fund/{code}`，已持有/guest 无链接，未知 code 404。
+- Langfuse：trace metadata、ticket observation、`user_feedback`（up=1/down=0）均真实写入，失败 best-effort。
+- 评估预备：`eval/phase2/` 40 核心 / 35 工具边界 / 36 功能规格，RAGAS 与 Langfuse 导出默认 dry-run，不覆盖旧集。
+
+### 11.3 验证
+
+- `uv run pytest -m "not integration" -q` → **798 passed, 78 deselected**。
+- `uv run pytest eval/phase2/test_phase2_eval.py -q` → **11 passed**；Node 旧行为套件 **9 passed**。
+- `scripts/check_health.py` → 8001/8002 均 OK；原 8 核心 **8/8 PASS**、8 工具/注入 **8/8 PASS**。
+- 独立实机脚本 28 项 → **28/28 PASS**：guest/隔离、三角色 holdings、selected、状态不泄漏、多轮、
+  澄清恢复、关键词/点击 handoff、负面不自动建单、拒答不转人工、fund_links/mock、feedback score、
+  trace metadata/ticket metadata。脚本与结果不提交，只保留脱敏摘要。
+- 数据：19 份文档 / 1561 chunks / Milvus live 1561 未重导；幂等 seed 新增 `user2`、内部 account_id
+  和 3 条 demo holdings。未运行全量 25+25、RAGAS `--run`、真实 Langfuse 批量导出。
+
+### 11.4 新踩坑
+
+- Mongo projection 不能同时写排除字段和包含字段；FakeCollection 需锁定投影形状，真实 Mongo 已回归。
+- Langfuse SDK 5.x `observations.get_many` 默认只返回 core/basic，导出 metadata 必须显式传
+  `fields=...metadata...`；嵌套 `slots` 在真实 OTEL metadata 中会表现为 `slots.*`。
+- `smoke_report.*` 是运行产物，不能充当不可变源锁；H 校验只管 11 个不可变数据/代码/归档文件。

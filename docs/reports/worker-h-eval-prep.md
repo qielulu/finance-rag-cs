@@ -22,8 +22,8 @@
 | `eval/phase2/functional_cases.jsonl` | 36 条；guest 6 / holdings_selected 5 / dialogue_clarification 6 / handoff 6 / fund_links_mock 5 / feedback_observability 6 / regression 2 |
 | `eval/phase2/run_ragas.py` | 默认/`--dry-run` 只验证；`--run` 才导入 RAGAS、settings 并调模型；输出限制到新报告目录 |
 | `eval/phase2/export_langfuse.py` | 默认/`--dry-run` 不代表脱敏导出；只读 `observations/scores`；缺 trace 记 incomplete 并返回 2；支持离线 fixture |
-| `eval/phase2/validate_data.py` | 校验字段、唯一 ID、引用来源、计数、split、15 个冻结锁与文件哈希 |
-| `eval/phase2/test_phase2_eval.py` | 10 条离线测试，无真实服务调用 |
+| `eval/phase2/validate_data.py` | 校验字段、唯一 ID、引用来源、计数、split、11 个不可变源锁与文件哈希 |
+| `eval/phase2/test_phase2_eval.py` | 11 条离线测试，无真实服务调用（集成修复补充 metadata field 读取断言） |
 | `docs/evaluation/phase2-evaluation-prep.md` | 来源/哈希/split、证据与未知项、覆盖矩阵、命令与后续门槛 |
 
 所有可回答题的 `reference_contexts` 只引用 manifest 中已入库的 19 份文件。拒答题、天气和闲聊题明确使用“无 KB/外部工具/政策”状态，未编造公告事实。两份留测资料概要没有进入任何证据。
@@ -39,13 +39,13 @@
 | `functional_cases.jsonl` | `5efc4f9921fa61cfdb5e4a50ea882ffee62dad162c0caea12b1dbf58e66af468` |
 | `phase2_manifest.json` | `72c62247d862c6c6307d0c1965b018e2aa525718beb426460aeea6f9c8a1ea87` |
 
-所有脚本/证据文件哈希见 `docs/evaluation/phase2-evaluation-prep.md` §2.3；冻结文件与来源锁见 `eval/phase2/source_locks.json`。冻结锁采用 LF 规范化内容哈希作为跨平台真值，并保存本机 Windows 检出字节哈希；校验同时接受规范 LF 或已记录 CRLF 检出，任何内容改动都会失败。
+所有脚本/证据文件哈希见 `docs/evaluation/phase2-evaluation-prep.md` §2.3；冻结文件与来源锁见 `eval/phase2/source_locks.json`。冻结锁采用 LF 规范化内容哈希作为跨平台真值，并保存本机 Windows 检出字节哈希；校验同时接受规范 LF 或已记录 CRLF 检出，任何内容改动都会失败。不可变锁不包含由 8+8 冒烟合法覆盖的 `smoke_report.*` 与 `tool_smoke_report.*`。
 
 `validate_data.py` 最终输出：
 
 - `PASS`，errors/warnings 均为空；
 - 核心 40（development 25 / holdout 15）、工具 35（25/10）、功能 36；
-- 入库语料 19、冻结锁 15；
+- 入库语料 19、不可变源锁 11；
 - 所有冻结旧题、smoke、archive、runner 和旧 report 哈希未变。
 
 ## 4. Ground truth 与局限
@@ -82,7 +82,7 @@
 | `uv run python eval/phase2/export_langfuse.py --help` | exit 0 |
 | `uv run python eval/phase2/export_langfuse.py --dry-run` | exit 0；无外部调用 |
 | 上述脚本加 `--fixture ... --dry-run` | exit 0；合成 fixture 2 found、0 missing/error，未写真实数据 |
-| `uv run pytest eval/phase2/test_phase2_eval.py -m "not integration" -q` | `10 passed` |
+| `uv run pytest eval/phase2/test_phase2_eval.py -m "not integration" -q` | `11 passed`（集成后计数） |
 | `uv run pytest -m "not integration" -q` | `757 passed, 78 deselected` |
 | `python -m py_compile` 四个新 Python 文件 | exit 0 |
 | `git diff --cached --check` / `git diff main...HEAD --check` | 无 whitespace error |

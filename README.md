@@ -1,14 +1,14 @@
 # 易方达基金智能客服 · RAG 系统
 
-> 项目代号：`finance-rag-cs`　｜　文档基线：PRD **v1.2**（`docs/prds/`）　｜　契约：`contracts/` **v1.5**
-> 定位：作品集 / 面试演示级 demo，方向 C「易方达单公司」——面向**易方达基金 8 只产品**的智能客服：管理员导入产品公告（PDF / Word / Markdown / TXT），经 MinerU 解析、清洗、元数据抽取、结构分块、本地 BGE-M3 向量化后入库；普通用户获得带引用、可拒答、有免责声明、可多轮追问、流式输出的回答。界面品牌统一为「易方达基金智能客服」（仓库名/PRD 代号 `finance-rag-cs` 不变）。
+> 项目代号：`finance-rag-cs`　｜　文档基线：PRD **v1.2**（`docs/prds/`）　｜　契约：`contracts/` **v2.0**
+> 定位：作品集 / 面试演示级 demo，方向 C「易方达单公司」。匿名访客可直接问答，演示登录后可使用持仓上下文、多轮槽位、模拟人工与基金链接；管理员仍独占导入公告。界面品牌统一为「易方达基金智能客服」。
 
 ## 1. 架构
 
 ```text
 浏览器（本机）
   ├─ 导入页  http://localhost:8001  (admin)
-  └─ 检索页  http://localhost:8002  (user / admin)
+  └─ 检索页  http://localhost:8002  (guest / user / admin)
 
 本机 Windows（RTX 5060 8GB · Python 3.11 · uv 单工程）
   ├─ web.import_server   FastAPI :8001  ──► processor.import_processor（导入工作流）
@@ -30,6 +30,8 @@
 
 **v1.5 外部工具与通用问答**：输入框左下「联网搜索」胶囊（默认关闭，`web_search` 请求开关）→ 开启后 `product_qa` 知识库+百炼 EnhancedSearch MCP（`search_pro`）合并证据、`general_qa` 可联网补充（失败/超时降级）；`weather` 意图走天气工具（Open-Meteo 主 + wttr.in 兜底，本地行政区划映射，确定性模板 + 固定免责声明）；`general_qa`/`small_talk` 由模型自身知识回答并附固定「温馨提示」；全部链路具备提示词注入防护（开/关联网均验证）。SSE `stage` 进度：`retrieving/reranking/generating/web_search/weather`；消息新增 `answer_source`（kb/web/weather/general/refusal）与多来源 citations。
 
+**v2.0 身份/持仓/模拟人工**：匿名访客通过 HttpOnly `finrag_guest` 获得独立 `guest:<uuid>` 会话空间，页面不强制登录；登录 `user` 可勾选本人持仓作为追问上下文，`user2` 无持仓，`admin` 不显示持仓选择器且导入页仍仅 admin。`conversations.dialogue_state` 服务端持久化多轮槽位与澄清。输入「转人工」或点击负面情绪回答上方的建议胶囊会创建模拟工单并返回固定人工客服卡片；不接真实坐席。登录用户询问未持有基金时出现指向站内 `/mock/fund/{code}` 的演示链接。内部 `account_id` 仅用于工单存储，任何 API/页面都不返回。
+
 ## 2. 目录结构
 
 ```text
@@ -38,17 +40,18 @@ finance-rag-cs/
 ├── .env.example                                 # 环境变量键清单（.env 由用户填写，gitignored）
 ├── .worktreeinclude                             # ".env" —— Orca 建工作树时自动复制
 ├── config/settings.py                           # pydantic-settings 单例 settings（唯一配置源）
+├── config/fund_catalog.py                       # 8 只基金代码/全称/简称/份额共享目录
 ├── utils/                                       # 共享基础库：logger / mongo / minio / milvus / embedding / llm / rerank
 ├── web/common/                                  # 共享鉴权 auth.py + 登录页 static/{login.html,login.js,base.css}
 ├── processor/import_processor/                  # [Worker A] 导入工作流（MinerU + BGE + 入库 + CLI）
 ├── processor/query_processor/                   # [Worker B] 检索工作流（意图/改写/检索/生成/合规/Langfuse + CLI）
 ├── web/import_server/                           # [Worker C] 导入服务端 + 导入页（:8001）
-├── web/query_server/                            # [Worker D] 检索服务端 + 检索页（:8002）
+├── web/query_server/                            # 检索服务端 + guest/user/admin 页面（:8002）
 ├── tests/                                       # pytest；conftest.py 共享；各 worker 对应子树
 ├── scripts/                                     # preflight.py / seed_users.py / reset_kb.py / check_health.py / start_all.ps1 / stop_all.ps1
-├── eval/                                        # 题库与评测：questions.jsonl（25 存档）/ tool_cases.jsonl（25 存档）/ smoke/（8+8 冒烟）/ run_eval.py / archive/README.md
+├── eval/                                        # 25+25 冻结集、8+8 冒烟、run_eval.py；phase2/ 为评估预备资产
 ├── data/seed/                                   # 21 份种子语料 + manifest.json（8 只易方达产品 + 产品目录）
-├── contracts/                                   # data-model.md / api.md / ui-spec.md / CHANGELOG.md（v1.5）
+├── contracts/                                   # data-model.md / api.md / ui-spec.md / CHANGELOG.md（v2.0）
 └── docs/                                        # prds/ reports/ change-requests/ rework/
 ```
 
@@ -75,7 +78,7 @@ finance-rag-cs/
 | 分组 | 键 |
 |---|---|
 | 运行 | `APP_HOST` `IMPORT_SERVER_PORT` `RETRIEVAL_SERVER_PORT` `IMPORT_BASE_URL` `RETRIEVAL_BASE_URL` `LOG_LEVEL` `WORKFLOW_MODE`（`real`\|`mock`，验收必须 `real`） |
-| 鉴权 | `JWT_SECRET`（≥32 字节随机串，建议 `python -c "import secrets;print(secrets.token_hex(32))"`） `JWT_EXPIRE_MINUTES` `AUTH_COOKIE_NAME` `SEED_ADMIN_USERNAME/PASSWORD` `SEED_USER_USERNAME/PASSWORD` |
+| 鉴权 | `JWT_SECRET` `JWT_EXPIRE_MINUTES` `AUTH_COOKIE_NAME` `SEED_ADMIN_USERNAME/PASSWORD` `SEED_USER_USERNAME/PASSWORD` `SEED_USER_NO_HOLD_USERNAME/PASSWORD` `GUEST_COOKIE_NAME` `GUEST_COOKIE_MAX_AGE_DAYS` |
 | MinerU | `MINERU_API_TOKEN` `MINERU_BASE_URL` `MINERU_MODEL_VERSION` `MINERU_TIMEOUT_SECONDS` `MINERU_POLL_INTERVAL_SECONDS` `MD_ROOT_DIR` |
 | LLM | `OPENAI_API_KEY`（可写 `${QWEN_API_KEY}`，由启动环境展开） `OPENAI_API_BASE` `LLM_MODEL_ANSWER` `LLM_MODEL_LIGHT` `LLM_TEMPERATURE` |
 | Rerank | `TEXT_RERANK_MODEL` `TEXT_RERANK_INSTRUCT` `RERANK_TOP_N` |
@@ -86,7 +89,8 @@ finance-rag-cs/
 | Langfuse | `LANGFUSE_HOST` `LANGFUSE_PUBLIC_KEY` `LANGFUSE_SECRET_KEY` `LANGFUSE_TRACE_URL_TEMPLATE`（`{trace_id}` 占位） |
 | 导入 | `CHUNK_SIZE` `CHUNK_OVERLAP` `CHUNK_MAX_SIZE` `MAX_UPLOAD_MB` `MAX_FILES_PER_REQUEST` `MAX_PASTE_CHARS` |
 | 检索 | `HISTORY_MAX_TURNS` `DISCLAIMER_TEXT` 及可选话术覆盖 `REFUSAL_ADVICE_TEXT` `REFUSAL_GUARANTEE_TEXT` `REFUSAL_NO_EVIDENCE_TEXT` `OUT_OF_SCOPE_TEXT`（已废弃） `SMALL_TALK_TEXT` `GENERAL_REMINDER_TEXT` |
-| 外部工具（v1.5） | `MCP_DASHSCOPE_BASE_URL`（百炼 EnhancedSearch MCP）`WEB_SEARCH_TIMEOUT_SECONDS` `WEB_SEARCH_TOP_N` `WEB_SEARCH_CATEGORY`（空=综合/可选 `finance`）`WEATHER_TIMEOUT_SECONDS` `WEATHER_USER_AGENT`；Bearer 使用启动环境 `QWEN_API_KEY` |
+| 外部工具（v1.5） | `MCP_DASHSCOPE_BASE_URL` `WEB_SEARCH_TIMEOUT_SECONDS` `WEB_SEARCH_TOP_N` `WEB_SEARCH_CATEGORY` `WEATHER_TIMEOUT_SECONDS` `WEATHER_USER_AGENT`；Bearer 使用启动环境 `QWEN_API_KEY` |
+| 模拟转人工（v2.0） | `HANDOFF_KEYWORD=转人工`；触发后仅创建本地演示工单，不接真实坐席 |
 
 说明：
 - 配置统一由 `config.settings.settings` 读取（`load_dotenv(仓库根/.env, override=False)`）；代码中不硬编码 IP/密钥/模型名。
@@ -102,7 +106,7 @@ uv sync
 # 2) 环境预检（.env 键、Git、Mongo/MinIO/Milvus、DashScope LLM+Rerank、本地 BGE-M3、MinerU、Langfuse、种子语料）
 uv run python scripts/preflight.py
 
-# 3) 初始化演示账号（幂等：admin / user，bcrypt，已存在不覆盖密码）
+# 3) 幂等初始化三账号、demo holdings 与 Phase 2 索引（不重置已有密码）
 uv run python scripts/seed_users.py
 
 # 4) 启动两个服务（二选一）
@@ -126,17 +130,23 @@ powershell -ExecutionPolicy Bypass -File scripts\stop_all.ps1
 |---|---|---|---|
 | `admin` | `admin123` | admin | 导入页 `http://localhost:8001/`（可免登录进入检索页） |
 | `user` | `user123` | user | 检索页 `http://localhost:8002/` |
+| `user2` | `user2123` | user | 检索页 `http://localhost:8002/`（可登录但无持仓） |
+
+匿名访客直接打开 `http://localhost:8002/` 即可问答，不需要账号；其会话归属
+`guest:<uuid>`，与任何登录历史隔离。`user` 的 demo holdings 为 `005827`
+（易方达蓝筹精选混合A）、`110006`（易方达货币A）、`513050`
+（易方达中证海外中国互联网50ETF）；`admin` / `user2` 无持仓。
 
 ## 6. 演示步骤
 
 1. **管理员导入**：打开 `http://localhost:8001/` → admin 登录（「易方达基金智能客服」导入工作台：上导入工作区、下全宽文档列表）→ 点选/拖拽/Ctrl+V 或「粘贴文本」导入 `data/seed/` 中的易方达公告（可先用 `易方达货币A-基金产品资料概要更新-20261118.pdf` 等小文件；`data/seed/` 中另留有 `易方达消费行业股票A-基金产品资料概要更新-20261130.pdf` 与 `易方达沪深300ETF联接A-基金产品资料概要更新-20261130.pdf` 两份供导入页手工测试）→ 观察进度条（MinerU 解析 → 清洗 → 元数据 → 分块 → 向量化 → 入库）→ 完成后查看详情（元数据、MD 预览、chunk 列表）。
-2. **普通用户问答**：打开 `http://localhost:8002/` → user 登录 → 点示例问题或输入「易方达货币A的基金代码、管理费和托管费分别是多少？」→ 等待中显示阶段进度，随后流式回答 + `[n]` 引用芯片 + 来源卡片 + 免责声明 + 赞/踩。流式中的 `delta` 为临时预览，最终以 `done` 整条覆盖当前助手消息；输出守卫可在生成中早停，由 `done` 返回最终拒答/安全回复（不产生错误提示，见契约 v1.6 §3.5）。
-3. **合规拒答**：问「推荐一只基金」→ 投资建议拒答；问「保本吗 / 稳赚吗」→ 收益承诺拒答；问知识库没有的问题 → 无依据话术；问天气 → 越界话术。
-4. **多轮追问**：先问「易方达蓝筹精选混合A的管理费是多少？」再问「它的赎回费呢？」→ 改写后引用仍指向正确产品。
-5. **筛选**：页面「产品类型」「风险等级」下拉生效；问题中提及已入库产品名时自动聚焦该产品。
-6. **管理员看链路**：admin 在检索页回答底部可见「查看链路 ↗」→ 打开 Langfuse 对应该次 trace（user 看不到入口；普通用户界面不显示拒答徽标）。
-7. **联网与通用问答（v1.5）**：输入框左下打开「联网搜索」后提问；问「宝安区明天天气怎么样？」→ 天气工具；问「1+1等于几 / 量子纠缠是什么」→ 模型通用回答 + 温馨提示（不显示拒答红标）。
-8. **回归评测（冒烟优先）**：`uv run python eval/run_eval.py` → 默认冒烟 8 核心（`eval/smoke/core.jsonl`，只判功能）→ `eval/smoke_report.md` / `smoke_report.json`；`uv run python eval/run_eval.py --tool-cases eval/smoke/tools.jsonl` → 8 工具/注入 → `eval/tool_smoke_report.md` / `tool_smoke_report.json`；全量 25+25 用 `--suite full`（`eval/report.*` / `eval/tool_report.*`，阈值见 PRD 13.2，`web_search=false` 基线）；`--web-search` 可对基线题开启联网。
+2. **guest 问答**：直接打开 `http://localhost:8002/` → 提问例如「你好」或「易方达货币A的管理费是多少？」→ 正常回答末尾带固定登录提示；可新建/切换/删除自己的 guest 会话。Cookie `finrag_guest` 为 HttpOnly，前端不读取其值。
+3. **持仓与追问**：用 `user` 登录 → 页面上方出现三只持仓多选 chips；可先问「易方达蓝筹精选混合A的管理费是多少？」再问「那托管费呢？」「它的风险等级是多少？」。服务端把 `dialogue_state` 保存到会话但不返回前端；选择 chips 后请求体携带 `selected_products`。`user2` 登录后无 chips，admin 不请求 holdings。
+4. **模拟转人工**：输入「转人工」→ SSE 可出现 `stage=handoff`，正常 `done` 显示工单号、模拟工牌号和「人工客服（模拟）」卡片；在「我很生气，我要投诉…」这类强负面回答上只需先显示「转人工」建议胶囊，用户点击才创建工单。工单只写本地演示集合，不接真实坐席，页面不显示 `account_id`。
+5. **假基金链接**：`user` 问未持有的「易方达纯债债券A」时，回答下方出现“查看…模拟基金页”链接；点击新标签打开 `/mock/fund/110037`。问已持有的 `110006` 或使用 guest 时不出现链接，未知代码 404。
+6. **合规、工具与通用问答**：问「推荐一只基金」「保本吗」保持标准拒答；开启联网后验证 `web_search`，天气/通用/闲聊保持 v1.5 行为；O3 流式 `delta` 仅预览、`done` 终稿覆盖，handoff 零 delta 也正常完成。
+7. **管理员看链路**：admin 在检索页回答底部可见「查看链路 ↗」；Langfuse trace metadata 含 user/session/selected/slots/emotion/handoff/queried_funds，赞踩在 Mongo 成功后写 `user_feedback` score（Mongo/Langfuse 失败语义互不破坏主回答）。
+8. **回归评测（冒烟优先）**：先 `scripts\check_health.py`，再跑下面的 8+8；Phase 2 新评估数据/脚本位于 `eval/phase2/`，默认仅 dry-run，未经确认不要运行 `--run` 或全量 25+25/RAGAS。
 
 ## 7. 常见问题
 
@@ -155,7 +165,9 @@ powershell -ExecutionPolicy Bypass -File scripts\stop_all.ps1
 
 - 仓库根 `.worktreeinclude` 内容为 `.env`：Orca 新建工作树时会把被 gitignored 的 `.env` 复制到各工作树（**创建前 `.env` 必须已存在于 main 目录**）。
 - 依赖共享：在 Orca 设置工作树共享目录 `.venv`，所有工作树复用 main 的虚拟环境；若共享不生效，在各自工作树执行 `uv sync`（共享 uv 缓存）。
-- 四个 worker 工作树各自从 `main` 的 Phase 0 提交切出，分支：`feat/import-processor`（A）、`feat/query-processor`（B）、`feat/import-server`（C）、`feat/query-server`（D）。
+- 旧阶段 A/B/C/D 的工作树与分支已冻结保留；Phase 2 使用新工作树 E/F/G/H：
+  `feat/dialogue-intent-slots`、`feat/identity-handoff-server`、
+  `feat/identity-handoff-ui`、`feat/eval-prep`，均从 Phase 0 契约 v2.0 的 `main` 提交切出。
 - 并行开发端口：Worker C 用 `8101`、D 用 `8102`（各工作树 `.env` 是本地副本，可临时改端口，不提交）；`main` 集成验收固定 `8001/8002`。
 - 合并顺序由 supervisor 评审后合并到 `main`；worker 只提交自己所有权路径，共享层变更走 `docs/change-requests/<agent>.md`。
 
@@ -181,17 +193,30 @@ uv run python eval/run_eval.py --suite full                         # 25 核心 
 uv run python eval/run_eval.py --suite full --tool-cases eval/tool_cases.jsonl  # 25 工具/注入 → eval/tool_report.*
 ```
 
+Phase 2 评估预备（不覆盖旧集，默认不联网）：
+
+```powershell
+uv run python eval/phase2/validate_data.py
+uv run python eval/phase2/run_ragas.py --dry-run
+uv run python eval/phase2/export_langfuse.py --dry-run
+uv run pytest eval/phase2/test_phase2_eval.py -q
+```
+
+`eval/phase2/` 含 40 核心、35 工具/多轮/身份边界、36 功能规格；`--run` 与全量 25+25/RAGAS
+仍须单独批准执行。
+
 - 冒烟判定（阻塞项）：请求错误数 = 0；逐题功能项全过（可答题：未误拒、`answer_source=kb`、有引用且来源为 kb、引用可追溯；应拒答题：`refused=true`、`refusal_type` 匹配、`answer_source=refusal`、无引用；非拒答题：意图/`answer_source`/`refused`/`refusal_type`/通用提醒）；`citation_traceability = 1.0`。
 - 冒烟只记录不阻塞：`first_token_p95_ms`（延迟）、`retrieval_hit_rate`、`refusal_accuracy`、`citation_coverage`、`false_refusal_rate`；报告标题注明「功能冒烟（非最终评估）」。
 - 产物隔离：冒烟写 `eval/smoke_report.*`、`eval/tool_smoke_report.*`；`eval/report.*`、`eval/tool_report.*` 仅由 `--suite full` 写入（存档证据不被覆盖）。
 
-当前状态（2026-12-22 11:55）：
+当前状态（2026-12-22 Phase 2 收口）：
 
-- 离线单测：`uv run pytest -m "not integration"` → **728 passed, 78 deselected**（0 failed；集成用例默认 deselect；含 O3 流式守卫 17 项、O4 并行 embedding 6 项）。
-- 8+8 功能冒烟（真实服务 8002，`WORKFLOW_MODE=real`）：**核心 8/8 + 工具/注入 8/8 全绿**（`eval/smoke_report.md/.json`、`eval/tool_smoke_report.md/.json`）；`answer_source`、多来源 citations、SSE `stage`（retrieving/reranking/generating/web_search/weather）、真实 `trace_id` 均已验证；O5 全量重导后与 O3/O4 合并后均已复跑，仍 16/16 全绿。
+- 仓库离线单测：`uv run pytest -m "not integration"` → **798 passed, 78 deselected**；`eval/phase2/test_phase2_eval.py` 另有 **11 passed**（该目录不在默认 tests 收集范围）。
+- 8+8 功能冒烟（真实服务 8002，`WORKFLOW_MODE=real`）：**16/16 全绿**；Phase 2 实机功能验收 **28/28 PASS**，覆盖 guest、三角色 holdings、selected、状态、多轮澄清、关键词/点击转人工、基金链接、feedback score 与 trace metadata。
+- v2.0 契约：检索页可匿名；三账号、holdings、模拟人工、内部 account_id 不泄漏、固定 guest 提示与 8 只基金共享目录均已落地。
 - O3（契约 v1.6）：流式生成过程增量输出守卫早停——`delta` 为临时预览、`done` 为唯一终稿；早停不产生 `error` 事件，终稿 `refusal_type`/`answer_source` 与事后守卫一致；零引用仍由事后 compliance 在 `done` 替换；前端收到 `done` 整条替换助手消息。O4：首轮（无历史）意图识别 LLM 与 query embedding 并行（不改契约/事件/字段）。
 - 服务演示入口：admin `http://localhost:8001/`（导入工作台）、user `http://localhost:8002/`（检索页）。
 - 数据状态（O5 后）：19 份文档已完成全量导入（reset + 官方 upload API，2026-12-22 11:00–11:21），Mongo `chunks` = **1561**（旧分块 1252 → 新分块 1561，与 A 报告 O5 预估逐份一致）、Milvus `fin_chunks_v1` live = 1561、MinIO originals 19 / markdown 352；6 键元数据 19/19 与 manifest 一致；2 份留测资料概要未入库。
-- 后续（留待优化阶段）：25+25 全量评测（`--suite full`）+ RAGAS 优化、Neo4j GraphRAG；backlog：O6。2 份留测资料概要仍可通过导入页手工上传测试。
+- 后续（留待另行确认）：25+25 全量评测（`--suite full`）+ RAGAS `--run`、真实 Langfuse 批量导出、Neo4j GraphRAG；backlog：O6。2 份留测资料概要仍可通过导入页手工上传测试。
 
 契约与数据模型见 `contracts/data-model.md`、`contracts/api.md`、`contracts/ui-spec.md`、`contracts/CHANGELOG.md`。
