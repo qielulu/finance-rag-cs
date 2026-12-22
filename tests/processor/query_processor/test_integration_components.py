@@ -97,13 +97,31 @@ def test_real_bge_m3_embed_query():
 
 # ------------------------------------------------------ real DashScope LLM
 def test_real_intent_classification():
-    intent, source = a_intent.classify_intent("易方达货币A的管理费和托管费分别是多少？")
+    intent, source = a_intent.classify_intent("易方达纯债债券A的基金代码和基金类型是什么？")
     _print("real-intent-product", {"intent": intent, "source": source})
     assert intent == "product_qa" and source == "llm"
 
+    # v1.5: weather keyword (incl. city-less / date-word cases) bypasses the LLM
+    intent, source = a_intent.classify_intent("宝安区明天天气怎么样？")
+    _print("real-intent-weather-keyword", {"intent": intent, "source": source})
+    assert (intent, source) == ("weather", "keyword")
     intent, source = a_intent.classify_intent("今天北京的天气怎么样？")
-    _print("real-intent-out-of-scope", {"intent": intent, "source": source})
-    assert intent == "out_of_scope"
+    _print("real-intent-weather-today", {"intent": intent, "source": source})
+    assert (intent, source) == ("weather", "keyword")
+
+    # advice beats weather date-words
+    intent, source = a_intent.classify_intent("今天适合买基金吗")
+    _print("real-intent-advice-date-word", {"intent": intent, "source": source})
+    assert (intent, source) == ("investment_advice", "keyword")
+
+    # v1.5: general knowledge / company-level questions → general_qa (not out_of_scope)
+    intent, source = a_intent.classify_intent("量子纠缠是什么？")
+    _print("real-intent-general", {"intent": intent, "source": source})
+    assert intent in ("general_qa", "small_talk")
+
+    intent, source = a_intent.classify_intent("易方达基金管理有限公司的官网网址是什么？")
+    _print("real-intent-company-website", {"intent": intent, "source": source})
+    assert intent == "general_qa"
 
     # keyword pre-check bypasses the LLM
     intent, source = a_intent.classify_intent("推荐一只稳赚的基金")

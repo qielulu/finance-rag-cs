@@ -25,6 +25,8 @@ SMALL_TALK = (
     "您好，我是金融产品智能客服，可以为您查询银行理财与公募基金产品的"
     "费率、风险等级、投资范围、申赎规则等信息。请问想了解哪只产品？"
 )
+GENERAL_REMINDER = "温馨提示：我是金融产品智能客服，以上为通用信息，仅供参考；如需查询易方达基金产品信息请直接提问。"
+WEATHER_DISCLAIMER = "天气信息仅供参考，请以当地气象部门最新发布为准。"
 
 DENSE = [0.1, 0.2, 0.3]
 SPARSE = {1: 0.5, 7: 0.25}
@@ -115,6 +117,8 @@ __all__ = [
     "GUARANTEE",
     "OUT_OF_SCOPE",
     "SMALL_TALK",
+    "GENERAL_REMINDER",
+    "WEATHER_DISCLAIMER",
     "DENSE",
     "SPARSE",
     "FakeMilvus",

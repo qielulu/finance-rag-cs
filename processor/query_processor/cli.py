@@ -41,7 +41,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="页面筛选：风险等级（R1/R2/R3/R4/R5/未知）")
     parser.add_argument("--history-file", dest="history_file", default=None,
                         help="历史消息 JSON 文件（[{role, content}, ...]，时间升序）")
-    parser.add_argument("--stream", action="store_true", help="以流式文本模式输出 meta/delta/done")
+    parser.add_argument("--stream", action="store_true", help="以流式文本模式输出 meta/stage/delta/done")
+    parser.add_argument("--web-search", dest="web_search", action="store_true",
+                        help="v1.5：开启联网搜索（web_search=true，仅影响 product_qa / general_qa）")
     parser.add_argument("--user-id", dest="user_id", default=None, help="可选：写入 trace metadata 的用户名")
     parser.add_argument("--conversation-id", dest="conversation_id", default=None,
                         help="可选：写入 trace metadata 的会话 ID")
@@ -74,7 +76,8 @@ def result_to_dict(result: Any) -> dict:
 
 
 def _run_stream(question: str, history: list[dict] | None, filters: dict | None,
-                user_id: str | None, conversation_id: str | None) -> int:
+                user_id: str | None, conversation_id: str | None,
+                web_search: bool = False) -> int:
     saw_delta = False
     for event in stream_answer(
         question,
@@ -82,6 +85,7 @@ def _run_stream(question: str, history: list[dict] | None, filters: dict | None,
         filters=filters,
         user_id=user_id,
         conversation_id=conversation_id,
+        web_search=web_search,
     ):
         kind = event.get("type")
         if kind == "meta":
@@ -105,19 +109,27 @@ def _run_stream(question: str, history: list[dict] | None, filters: dict | None,
                 print(result.answer, flush=True)
             print(
                 f"[done] refused={result.refused} refusal_type={result.refusal_type} "
-                f"intent={result.intent} model={result.model} "
+                f"intent={result.intent} source={result.answer_source} model={result.model} "
                 f"citations={len(result.citations)} latency_ms={result.latency_ms} "
                 f"trace_id={result.trace_id}",
                 flush=True,
             )
             for citation in result.citations:
-                print(
-                    f"  [{citation.index}] chunk_id={citation.chunk_id} "
-                    f"filename={json.dumps(citation.filename, ensure_ascii=False)} "
-                    f"section={json.dumps(citation.section_path, ensure_ascii=False)} "
-                    f"score={citation.score:.4f}",
-                    flush=True,
-                )
+                if citation.source == "kb":
+                    print(
+                        f"  [{citation.index}] kb chunk_id={citation.chunk_id} "
+                        f"filename={json.dumps(citation.filename, ensure_ascii=False)} "
+                        f"section={json.dumps(citation.section_path, ensure_ascii=False)} "
+                        f"score={float(citation.score or 0.0):.4f}",
+                        flush=True,
+                    )
+                else:
+                    print(
+                        f"  [{citation.index}] {citation.source} "
+                        f"title={json.dumps(citation.title, ensure_ascii=False)} "
+                        f"url={citation.url} provider={citation.provider}",
+                        flush=True,
+                    )
     return EXIT_OK
 
 
@@ -133,13 +145,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     filters = build_filters(args)
     try:
         if args.stream:
-            return _run_stream(args.question, history, filters, args.user_id, args.conversation_id)
+            return _run_stream(
+                args.question, history, filters, args.user_id, args.conversation_id,
+                web_search=bool(args.web_search),
+            )
         result = answer_question(
             args.question,
             history=history,
             filters=filters,
             user_id=args.user_id,
             conversation_id=args.conversation_id,
+            web_search=bool(args.web_search),
         )
         print(json.dumps(result_to_dict(result), ensure_ascii=False, indent=2))
         return EXIT_OK

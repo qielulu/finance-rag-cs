@@ -48,8 +48,8 @@ def test_parse_args_builds_filters():
 def test_non_stream_outputs_json(monkeypatch, capsys):
     captured: dict = {}
 
-    def fake_answer_question(question, history=None, filters=None, user_id=None, conversation_id=None):
-        captured.update(question=question, history=history, filters=filters)
+    def fake_answer_question(question, history=None, filters=None, user_id=None, conversation_id=None, web_search=False):
+        captured.update(question=question, history=history, filters=filters, web_search=web_search)
         return _sample_result()
 
     monkeypatch.setattr(cli, "answer_question", fake_answer_question)
@@ -73,10 +73,13 @@ def test_non_stream_outputs_json(monkeypatch, capsys):
         "trace_id",
         "latency_ms",
         "model",
+        "answer_source",
     }
     assert captured["question"] == "管理费是多少？"
     assert captured["filters"] == {"product_type": "固收类"}
     assert captured["history"] is None
+    assert captured["web_search"] is False
+    assert data["answer_source"] == "kb"
 
 
 def test_history_file_loaded(monkeypatch, capsys, tmp_path):
@@ -88,7 +91,7 @@ def test_history_file_loaded(monkeypatch, capsys, tmp_path):
     history_file.write_text(json.dumps(history, ensure_ascii=False), encoding="utf-8")
     captured: dict = {}
 
-    def fake_answer_question(question, history=None, filters=None, user_id=None, conversation_id=None):
+    def fake_answer_question(question, history=None, filters=None, user_id=None, conversation_id=None, web_search=False):
         captured["history"] = history
         return _sample_result()
 
@@ -120,9 +123,11 @@ def test_stream_mode_prints_meta_deltas_and_done(monkeypatch, capsys):
         {"type": "done", "result": result},
     ]
 
-    def fake_stream_answer(question, history=None, filters=None, user_id=None, conversation_id=None):
+    def fake_stream_answer(question, history=None, filters=None, user_id=None, conversation_id=None, web_search=False):
+        captured["web_search"] = web_search
         return iter(events)
 
+    captured: dict = {}
     monkeypatch.setattr(cli, "stream_answer", fake_stream_answer)
     code = cli.main(["管理费是多少？", "--stream"])
     assert code == 0
@@ -193,3 +198,59 @@ def test_stream_mode_prints_stage_events(monkeypatch, capsys):
     # stage lines precede the first delta text
     assert out.index("[stage] retrieving") < out.index("[stage] reranking") < out.index("[stage] generating")
     assert out.index("[stage] generating") < out.index("管理费为0.30%[1]。")
+
+
+def test_web_search_flag_parsed_and_forwarded(monkeypatch, capsys):
+    captured: dict = {}
+
+    def fake_answer_question(question, history=None, filters=None, user_id=None, conversation_id=None, web_search=False):
+        captured["web_search"] = web_search
+        return _sample_result()
+
+    monkeypatch.setattr(cli, "answer_question", fake_answer_question)
+    assert cli.main(["易方达基金官网是什么？", "--web-search"]) == 0
+    assert captured["web_search"] is True
+    capsys.readouterr()
+
+    assert cli.main(["易方达基金官网是什么？"]) == 0
+    assert captured["web_search"] is False
+    capsys.readouterr()
+
+    def fake_stream_answer(question, history=None, filters=None, user_id=None, conversation_id=None, web_search=False):
+        captured["stream_web_search"] = web_search
+        return iter([
+            {"type": "meta", "intent": "general_qa", "rewritten_query": "易方达基金官网是什么？", "refused": False},
+            {"type": "stage", "stage": "web_search", "message": "正在联网搜索…"},
+            {"type": "stage", "stage": "generating", "message": "大模型生成中…"},
+            {"type": "delta", "text": "易方达基金官网为 https://www.efunds.com.cn/ [1]。"},
+            {"type": "done", "result": _sample_result()},
+        ])
+
+    monkeypatch.setattr(cli, "stream_answer", fake_stream_answer)
+    assert cli.main(["易方达基金官网是什么？", "--stream", "--web-search"]) == 0
+    assert captured["stream_web_search"] is True
+    out = capsys.readouterr().out
+    assert "[stage] web_search 正在联网搜索…" in out
+    assert "[stage] generating 大模型生成中…" in out
+    assert "[done] refused=False refusal_type=None intent=product_qa source=kb" in out
+
+
+def test_stream_done_and_non_kb_citations(capsys, monkeypatch):
+    from processor.query_processor.models import Citation
+
+    result = _sample_result()
+    result.citations = [
+        Citation(index=1, source="web", title="易方达基金官网", url="https://www.efunds.com.cn/", snippet="官网", hostname="www.efunds.com.cn"),
+        Citation(index=2, source="weather", provider="open-meteo", title="深圳市 2026-12-22 天气预报", url="https://open-meteo.com/", snippet="阴"),
+    ]
+    result.answer_source = "web"
+    monkeypatch.setattr(
+        cli,
+        "stream_answer",
+        lambda *a, **k: iter([{"type": "delta", "text": "x"}, {"type": "done", "result": result}]),
+    )
+    assert cli.main(["q", "--stream"]) == 0
+    out = capsys.readouterr().out
+    assert "[done] refused=False refusal_type=None intent=product_qa source=web" in out
+    assert "web title=\"易方达基金官网\" url=https://www.efunds.com.cn/ provider=None" in out
+    assert "weather title=\"深圳市 2026-12-22 天气预报\" url=https://open-meteo.com/ provider=open-meteo" in out

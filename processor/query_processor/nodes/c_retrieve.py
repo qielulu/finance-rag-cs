@@ -212,6 +212,7 @@ def build_candidates(hits: list[dict], docs: Iterable[dict]) -> list[dict]:
             continue
         candidates.append(
             {
+                "source": "kb",
                 "chunk_id": str(hit["chunk_id"]),
                 "doc_id": str(doc.get("doc_id") or hit.get("doc_id") or ""),
                 "text": str(doc.get("text") or ""),
@@ -246,6 +247,27 @@ def _no_evidence_result(
     if extra:
         result.update(extra)
     return result
+
+
+def _empty_retrieval_result(
+    *,
+    web_search: bool,
+    filter_expr: str | None,
+    recall_count: int,
+    warnings: list[str],
+) -> dict:
+    """No KB candidates: when web search is enabled keep going (web may still answer)."""
+    if web_search:
+        return {
+            "candidates": [],
+            "top_chunks": [],
+            "filter_expr": filter_expr,
+            "recall_count": recall_count,
+            "warnings": warnings,
+        }
+    return _no_evidence_result(
+        filter_expr=filter_expr, recall_count=recall_count, warnings=warnings
+    )
 
 
 def run(state: QueryState) -> dict:
@@ -335,8 +357,11 @@ def run(state: QueryState) -> dict:
         }
     )
     if not hits:
-        return _no_evidence_result(
-            filter_expr=filter_expr, recall_count=0, warnings=warnings
+        return _empty_retrieval_result(
+            web_search=bool(state.get("web_search")),
+            filter_expr=filter_expr,
+            recall_count=0,
+            warnings=warnings,
         )
 
     # ---- 3) fetch chunk text from Mongo (read-only) --------------------
@@ -364,8 +389,11 @@ def run(state: QueryState) -> dict:
         }
     )
     if not candidates:
-        return _no_evidence_result(
-            filter_expr=filter_expr, recall_count=len(hits), warnings=warnings
+        return _empty_retrieval_result(
+            web_search=bool(state.get("web_search")),
+            filter_expr=filter_expr,
+            recall_count=len(hits),
+            warnings=warnings,
         )
 
     return {

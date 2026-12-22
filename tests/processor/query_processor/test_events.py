@@ -10,6 +10,8 @@ CONTRACT_STAGES = {
     "retrieving": "正在检索知识库…",
     "reranking": "正在重排相关资料…",
     "generating": "大模型生成中…",
+    "web_search": "正在联网搜索…",
+    "weather": "正在查询天气…",
 }
 
 
@@ -29,13 +31,11 @@ def test_emit_stage_outside_runnable_context_is_noop():
 def test_emit_stage_writes_contract_event(monkeypatch):
     captured: list[dict] = []
     monkeypatch.setattr(lg_config, "get_stream_writer", lambda: captured.append)
-    assert events.emit_stage("retrieving") is True
-    assert events.emit_stage("reranking") is True
-    assert events.emit_stage("generating") is True
+    for stage in ("retrieving", "reranking", "generating", "web_search", "weather"):
+        assert events.emit_stage(stage) is True
     assert captured == [
-        {"type": "stage", "stage": "retrieving", "message": "正在检索知识库…"},
-        {"type": "stage", "stage": "reranking", "message": "正在重排相关资料…"},
-        {"type": "stage", "stage": "generating", "message": "大模型生成中…"},
+        {"type": "stage", "stage": stage, "message": message}
+        for stage, message in CONTRACT_STAGES.items()
     ]
 
 

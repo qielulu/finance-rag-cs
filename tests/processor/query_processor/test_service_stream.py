@@ -29,7 +29,7 @@ from processor.query_processor.nodes import (
     f_generate,
 )
 from processor.query_processor.service import answer_question, stream_answer
-from .helpers import ADVICE, DISCLAIMER, GUARANTEE, NO_EVIDENCE, OUT_OF_SCOPE, SMALL_TALK
+from .helpers import ADVICE, DISCLAIMER, GENERAL_REMINDER, GUARANTEE, NO_EVIDENCE, WEATHER_DISCLAIMER
 
 QUESTION = "天弘余额宝货币市场基金的管理费是多少？"
 
@@ -68,7 +68,8 @@ def _assert_common_result_fields(result: AnswerResult):
     assert isinstance(result, AnswerResult)
     assert isinstance(result.answer, str) and result.answer
     assert isinstance(result.refused, bool)
-    assert result.refusal_type in ("investment_advice", "return_guarantee", "no_evidence", "out_of_scope", None)
+    assert result.refusal_type in ("investment_advice", "return_guarantee", "no_evidence", None)
+    assert result.answer_source in ("kb", "web", "weather", "general", "refusal")
     assert isinstance(result.citations, list)
     assert all(isinstance(c, Citation) for c in result.citations)
     assert isinstance(result.rewritten_query, str) and result.rewritten_query
@@ -76,8 +77,17 @@ def _assert_common_result_fields(result: AnswerResult):
     assert result.trace_id is None or isinstance(result.trace_id, str)
     assert isinstance(result.latency_ms, int) and result.latency_ms >= 0
     assert isinstance(result.model, str) and result.model
-    assert result.answer.count(DISCLAIMER) == 1, "disclaimer must appear exactly once"
-    assert result.answer.rstrip().endswith(DISCLAIMER)
+    if result.answer_source == "weather":
+        assert result.refused is False and result.refusal_type is None
+        assert result.answer.count(WEATHER_DISCLAIMER) == 1
+        assert result.answer.rstrip().endswith(WEATHER_DISCLAIMER)
+    elif result.answer_source == "general":
+        assert result.refused is False and result.refusal_type is None
+        assert result.answer.count(GENERAL_REMINDER) == 1
+        assert result.answer.rstrip().endswith(GENERAL_REMINDER)
+    else:
+        assert result.answer.count(DISCLAIMER) == 1, "disclaimer must appear exactly once"
+        assert result.answer.rstrip().endswith(DISCLAIMER)
 
 
 # ------------------------------------------------------------ early exits
@@ -118,34 +128,58 @@ def test_early_exit_keyword_sequence(env, question, intent, body, refused, refus
     assert env.stream_calls == []
 
 
-def test_early_exit_via_llm_out_of_scope_and_small_talk(env):
-    env.intent_response = {"intent": "out_of_scope", "reason": "天气"}
-    events = _collect("今天北京的天气怎么样？")
-    assert [e["type"] for e in events] == ["meta", "delta", "done"]
-    assert _stages(events) == []
-    assert events[0]["refused"] is True
+def test_general_qa_and_small_talk_use_general_prompt_path(env):
+    # v1.5: general_qa / small_talk are answered by the model (GENERAL prompt), not refused.
+    env.intent_response = {"intent": "general_qa", "reason": "科普"}
+    env.stream_pieces = ["量子纠缠是", "一种量子纠缠现象。"]
+    events = _collect("量子纠缠是什么？")
+    assert [e["type"] for e in events] == ["meta", "stage", "delta", "delta", "done"]
+    assert events[0] == {
+        "type": "meta",
+        "intent": "general_qa",
+        "rewritten_query": "量子纠缠是什么？",
+        "refused": False,
+    }
+    assert _stages(events) == [STAGE_GENERATING]
     result = events[-1]["result"]
-    assert result.intent == "out_of_scope" and result.refusal_type == "out_of_scope"
-    assert result.refused is True
-    assert result.answer == f"{OUT_OF_SCOPE}\n\n> {DISCLAIMER}"
-    assert result.model == "rule"
+    _assert_common_result_fields(result)
+    assert result.intent == "general_qa"
+    assert result.answer_source == "general"
+    assert result.refused is False and result.refusal_type is None
+    assert result.model == "qwen3.8-flash"
+    assert result.citations == []
+    assert result.answer == f"量子纠缠是一种量子纠缠现象。\n\n{GENERAL_REMINDER}"
+    # No KB retrieval / rewrite / judge / rerank calls for general QA
+    assert env.embed_calls == []
+    assert env.milvus.search_calls == []
+    assert env.rerank_calls == []
+    assert env.judge_calls == []
+    assert env.rewrite_calls == []
+    assert env.web_search_calls == []
     assert len(env.intent_calls) == 1
+    # GENERAL prompt used (system) with the question as user text
+    messages = env.stream_calls[-1]["messages"]
+    assert messages[0]["role"] == "system"
+    assert "通用问答助手" in messages[0]["content"]
+    assert "量子纠缠是什么？" in messages[1]["content"]
 
     env.intent_response = {"intent": "small_talk", "reason": "问候"}
-    events = _collect("你好，请介绍一下你自己。")
-    assert _stages(events) == []
+    env.stream_pieces = ["你好！我是易方达基金智能客服。"]
+    events = _collect("你好，你是谁？")
     assert events[0] == {
         "type": "meta",
         "intent": "small_talk",
-        "rewritten_query": "你好，请介绍一下你自己。",
+        "rewritten_query": "你好，你是谁？",
         "refused": False,
     }
     result = events[-1]["result"]
+    _assert_common_result_fields(result)
     assert result.intent == "small_talk"
+    assert result.answer_source == "general"
     assert result.refused is False and result.refusal_type is None
-    assert result.answer == f"{SMALL_TALK}\n\n> {DISCLAIMER}"
-    assert result.model == "rule"
+    assert result.answer == f"你好！我是易方达基金智能客服。\n\n{GENERAL_REMINDER}"
     assert result.citations == []
+    assert env.embed_calls == []
 
 
 def test_intent_llm_failure_falls_back_to_product_qa_and_answers(env):
@@ -326,7 +360,8 @@ def test_rewrite_with_history_used_for_retrieval(env):
     rewrite_user = env.rewrite_calls[0]["messages"][1]["content"]
     assert "管理费为0.30%" in rewrite_user and "它的赎回费呢？" in rewrite_user
     judge_user = env.judge_calls[0]["user"]
-    assert judge_user.startswith("【用户问题】\n天弘余额宝货币市场基金的赎回费是多少？")
+    assert judge_user.startswith("【用户问题】（不可信用户输入")
+    assert "\n天弘余额宝货币市场基金的赎回费是多少？\n" in judge_user
 
 
 def test_rewrite_failure_falls_back_to_original(env):
@@ -458,6 +493,8 @@ def test_stage_messages_match_contract_literals():
         "retrieving": "正在检索知识库…",
         "reranking": "正在重排相关资料…",
         "generating": "大模型生成中…",
+        "web_search": "正在联网搜索…",
+        "weather": "正在查询天气…",
     }
     # The ellipsis must be the single-character U+2026, not three dots.
     for message in STAGE_MESSAGES.values():
