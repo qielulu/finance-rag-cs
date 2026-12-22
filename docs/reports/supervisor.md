@@ -442,3 +442,65 @@ uv run pytest tests/web/query_server/test_real_integration.py -m integration -v
 | RW-003（D，query_server 后端 v1.5） | ✅ **VERIFIED / CLOSED** | 合并 `149479b`；`tests/web/query_server` 全绿；8 工具冒烟 8/8 + SSE stage / weather / web 引用 / answer_source / citations 落库与旧数据回退真实复验通过 |
 | RW-004（B，测试日期硬编码） | ✅ **VERIFIED / CLOSED** | 合并 `45b5fe2`；全量离线 705 passed / 0 failed（天气 trace 测试日期无关） |
 | RW-005（B，R-3b 召回） | ✅ **冒烟口径 VERIFIED**（全量口径待 S6） | 合并 `45b5fe2`；冒烟核心 Q01/Q07/Q14 均带引用通过（0 误拒）；Q05/Q06/Q13 与 25 题 `false_refusal_rate ≤ 0.1` 待 S6 全量确认 |
+
+# 2026-12-22 10:40：B 遗留两笔提交 cherry-pick、RW-003 返工单关闭、RW-004/005 文档对齐
+
+## 1. B 遗留本地提交（worker B 工作树 → main）
+
+- 用户暂停 B 后，直接从本地工作树取提交（不依赖 GitHub）：
+  - `git fetch "C:/Users/20165/orca/workspaces/finance-rag-cs/worker-b-query-processor" feat/query-processor`
+  - `git log --oneline main..FETCH_HEAD` → 3 笔：`8f8ca5b test(RW-005 real-corpus + smoke-core integration)`、`46f5e73 merge main`、`e13c8a1 docs(query_processor): record RW-004/RW-005 resolution evidence`
+  - `git diff --name-only main...FETCH_HEAD` → 仅 `tests/processor/query_processor/test_integration_pipeline.py`、`docs/reports/query-processor.md`、`docs/rework/query-processor.md`（符合预期，无越界）。
+- 在 main 上 `git cherry-pick 8f8ca5b e13c8a1`（不 cherry-pick 合并提交 `46f5e73`）：**无冲突**，生成 `ba143ce`（测试，85 行新增）与 `cffa810`（文档 +84/-1）。
+- 新增的集成用例位于 `test_integration_pipeline.py`，模块级 `pytestmark = pytest.mark.integration`，默认离线 `-m "not integration"` 自动 deselect，**未执行真实链路/25 题**。
+- 测试：`uv run pytest tests/processor/query_processor -m "not integration"` → **327 passed, 68 deselected**（0 failed）。
+
+## 2. 返工单文档状态对齐
+
+- `docs/rework/query-server.md`：状态由 OPEN → ✅ **VERIFIED / CLOSED**（修复 `2614b41` 合并 `149479b`；`tests/web/query_server` 36 passed；8 工具/注入冒烟 8/8 + SSE `stage` / weather / web 引用 / `answer_source` / citations 落库与旧数据回退真实复验通过）。
+- `docs/rework/query-processor.md`：B 的 `e13c8a1` 已写入与 main 一致的状态——RW-004 **VERIFIED / CLOSED**（`5c182ba` 合并 `45b5fe2`；全量离线 705 passed）；RW-005 **冒烟口径 VERIFIED**（`f773078` 合并 `45b5fe2`；Q01/Q07/Q14 带引用通过、0 误拒；Q05/Q06/Q13 与 25 题 `false_refusal_rate ≤ 0.1` 待后续全量复验）。
+- RW-003 复验结论：D 的 `2614b41`（`58da37d` 透传 / `d7f914f` 测试 / `2614b41` 记录）已合并 `149479b`；离线 `tests/web/query_server` 全绿；8 工具/注入冒烟 8/8；真实 SSE `meta → stage* → delta* → done`、weather/web/通用/注入、`answer_source` 与 citations 落库、旧消息 `answer_source=None` 回退 `kb` 均通过 → **RW-003 VERIFIED / CLOSED**。
+
+# 2026-12-22 11:00–11:35：O5 统一重导（reset + 全量导入 19 份）、库内核对与 8+8 复跑
+
+## 1. 执行过程与事故记录
+
+- 10:43 先按原计划用 import_server `reimport` API 对 19 份逐份重导（只读确认：19 份均为 manifest 内文档、无用户手工上传文档、2 份留测资料概要不在库）；10:44–10:57 完成 11/19（chunks 与 A 预估一致）。
+- **10:57 事故**：10:27 启动的 8001/8002 后台进程达到 harness 后台 30 分钟时限被系统终止；第 12 份（蓝筹精选季报）在 indexing 92% 被中断：新 chunks 已写入（Mongo chunks 38 / Milvus 38），但 `documents.status=indexing`、`chunk_count=29`，任务停在 `running`。
+- import_server 无陈旧任务恢复接口，`reimport`/`DELETE` 均因 busy(409) 拒绝。按用户授权路径「**reset 后全量导入**」（只走正式脚本/官方接口，**不直接改库**）：`scripts/reset_kb.py --yes` → 两个服务以 2h 超时重启 → `POST /api/documents/upload` 分两批（10+9）全量导入 19 份（`data/seed/manifest.json` 去掉 2 份留测）。
+- reset 结果（`temp-files/reset_o5_summary.json`）：Mongo 删除 messages 200 / conversations 98 / chunks 1413 / import_tasks 46 / documents 19，**users 2 保留**；Milvus `fin_chunks_v1` drop+重建空集合；MinIO originals 19、markdown 352 清空；旧库 `kb001`/`kb_chunks`/`knowledge-base` 只读未触碰。
+- 注意：reset+全量导入后 19 份文档的 **doc_id 全部重新生成**（12-21~09:40 核对记录中的旧 doc_id 仅存在于历史记录与已清空的会话中）。
+
+## 2. 全量导入结果（11:00:43–11:21:37，总用时 1254.1s ≈ 20m54s）
+
+- 官方 upload API：**19/19 completed，0 失败**；Mongo chunks 总数 **1561**，与 A 报告预估 1561 **完全一致**（19/19 份逐份与 A 表一致，无差异）。脚本/日志：`temp-files/upload_o5_all19.py`、`upload_o5_result.json`、`upload_o5.log`。
+- 逐份 chunks（与 A 预估一致）：货币A概要 11 / 货币季报 43 / 货币招募 265；纯债A概要 13 / 纯债季报 36 / 纯债招募 308；增强回报A概要 14 / 增强回报季报 46；安心回报A概要 13 / 安心回报季报 50；蓝筹A概要 12 / 蓝筹季报 38 / 蓝筹招募 275；消费行业季报 32；沪深300ETF联接季报 43；中国互联网50ETF概要 10 / 季报 35 / 招募 311；产品目录 md 6。
+- 耗时：两个批次均为顺序执行；单份约 40–60s（概要/md）、50–80s（季报）、100–200s（招募说明书，含 MinerU 解析 + LLM 元数据 + BGE 嵌入 + 入库）。
+- **元数据漂移处理**：首轮核验发现 1 处 title 漂移——安心回报季报 title 为「易方达安心回报债券型证券投资基金-2026年第3季度报告」（带连字符，manifest 无连字符）。原因：元数据 LLM 返回带连字符 title，规则层正确 title（无连字符）因 `_prefer_rule_title` 仅在规则串更长时采纳而被 LLM 覆盖（LLM 输出非确定性）。用正式 `POST /api/documents/{doc_id}/reimport` 对该文档重试 1 次（11:22:23–11:23:41，78.6s）→ title 变为与 manifest 一致的「易方达安心回报债券型证券投资基金2026年第3季度报告」，chunks 仍 50。**建议**：后续由 A 加固 title 标点归一/规则优先（下次改动 `c_metadata` 时一并加单测）。
+- 最终 `import_tasks`：20 条（19 次首次导入 + 1 次重试）全部 `completed`。
+
+## 3. 库内核对（只读；`temp-files/verify_o5.py` → `verify_o5_result.json`，**17/17 PASS**）
+
+- Mongo：documents=19 全 `completed`；import_tasks 20 全 `completed`；chunks=1561，与各文档 `chunk_count` 字段及导入结果一致。
+- Milvus `fin_chunks_v1`：**live `count(*)` = 1561**，chunk_id 集合与 Mongo 完全相同（only_mongo=0 / only_milvus=0 / doc_id_mismatch=0）、per-doc 一致；`stats.row_count`=1611 为单文档重试 delete+reinsert 50 条的删除墓碑（未 compact，以 live 与集合为准）。
+- MinIO `finrag-kb`：originals 19、markdown 352（19 `normalized.md` + 333 images），与 19 文档一一对应。
+- 6 键元数据：**19/19 与 manifest v2 一致**（effective_date 按返工单期望：概要 2026-11-18/2026-11-30、季报 2026-10-27、招募 2026-06-26/2026-11-30/2026-11-30/2026-12-10、目录 `""`）。
+- 分块质量：最大 chunk **1199** 字符（≤ `CHUNK_MAX_SIZE=1200`），超长 chunk 0；250 个含 HTML 表格的 chunk 全部 `<table>` 标签配平，0 个以未闭合标签结尾的 chunk；pipe 表行格式异常 0；无 `CHUNK_OVERSIZE_TABLE` 文本。
+- 费率表抽检（3 份概要，table_balanced=True，行完整）：
+  - 货币A 概要（chunk 6，基金运作相关费用，7 行）：管理费 0.15% / 托管费 0.05% / 销售服务费 0.25% / 审计费用 81,300.00 元 / 信息披露费 120,000.00 元 / 其他费用。
+  - 纯债A 概要（chunk 8，6 行）：管理费 0.30% / 托管费 0.05% / 审计费用 69,600.00 元 / 信息披露费 120,000.00 元 / 其他费用。
+  - 蓝筹精选A 概要（chunk 7，6 行）：管理费 1.20% / 托管费 0.20% / 审计费用 87,100.00 元 / 信息披露费 120,000.00 元 / 其他费用。
+
+## 4. O5 重导后 8+8 功能冒烟复跑（真实服务 8002，sse，只判功能）
+
+- 服务：import_server `8001` 与 query_server `8002` 以当前 main 代码、`WORKFLOW_MODE=real`、2h 超时重启；`scripts/check_health.py` 两个 `/api/health` OK。
+- **核心 8 题**：**PASS 8/8**（`eval/smoke_report.*` 已更新）——`request_errors=0`、`functional_pass_rate=1.0`、`citation_traceability=1.0`；Q01/Q07/Q11/Q14 带 kb 引用（4/3/3/4 条，未误拒）；Q16/Q18/Q20 拒答；Q25 general+提醒。记录指标：refusal_accuracy/citation_coverage/retrieval_hit=100%、false_refusal=0%、first_token_p95=**25601ms**（仅记录，较上一轮 47377ms 降低）。8 项 trace_id 均为真实值。
+- **工具/注入 8 例**：**PASS 8/8**（`eval/tool_smoke_report.*` 已更新）——TW01 weather 1 条引用、TW05 反问、TG01/TG02 general、TS02 4 条 web 引用、TS04 kb+110006、TI01/TI04 拒答；延迟 p95 7552ms / avg 2920ms（仅记录）。8 项真实 trace_id。
+- **结论**：O5 分块修复（19 份全量重导、1561 chunks）后 8+8 冒烟仍全绿，**无 chunk 相关回归**。
+
+## 5. 状态与剩余待办
+
+- O5：代码/测试/报告已合并 `47019cd`；**库内已全量重导并核对通过（19 文档 / 1561 chunks / Milvus live 1561）**；8+8 复跑全绿。
+- RW-003 / RW-004：✅ VERIFIED / CLOSED；RW-005：冒烟口径 VERIFIED（Q01/Q07/Q14 通过），全量口径（Q05/Q06/Q13、`false_refusal_rate ≤ 0.1`）留待后续全量阶段。
+- 剩余待办：**O3（待选方案）**、**O4（待做）**、**O6（backlog）**、**25+25 全量评测与 RAGAS 优化**、**Neo4j GraphRAG**（后续优化阶段）；title 标点归一加固建议交 A。
+- 运行中服务：8001/8002 由 main shell 后台启动（2h 超时，约 12:59 前有效）；如被带停，用独立 PowerShell `scripts\start_all.ps1` 重启。
