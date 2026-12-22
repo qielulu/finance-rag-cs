@@ -231,6 +231,11 @@ def _stream_impl(
         "handoff_suggested": bool(prepared.handoff_suggested),
         "handoff_requested": bool(prepared.handoff_requested),
         "queried_funds": list(prepared.queried_funds),
+        "raw_question": question,
+        "normalized_question": question,
+        "rewritten_query": question,
+        "rewrite_reason": "",
+        "rewrite_skipped": False,
     }
     trace = observability.start_trace(
         question=question,
@@ -263,13 +268,17 @@ def _stream_impl(
         }
         result = _build_result(merged, trace, started)
         trace.set_metadata(
-            rewritten_query=result.rewritten_query,
-            intent=result.intent,
-            refused=result.refused,
-            refusal_type=result.refusal_type,
-            answer_source=result.answer_source,
-            citations_count=0,
-            **initial_v2_metadata,
+            **{
+                **initial_v2_metadata,
+                "rewritten_query": result.rewritten_query,
+                "rewrite_reason": "fallback",
+                "rewrite_skipped": True,
+                "intent": result.intent,
+                "refused": result.refused,
+                "refusal_type": result.refusal_type,
+                "answer_source": result.answer_source,
+                "citations_count": 0,
+            }
         )
         trace.finish(
             output={
@@ -284,6 +293,11 @@ def _stream_impl(
                 "emotion": result.emotion,
                 "handoff_suggested": result.handoff_suggested,
                 "handoff_requested": result.handoff_requested,
+                "raw_question": question,
+                "normalized_question": question,
+                "rewritten_query": result.rewritten_query,
+                "rewrite_reason": "fallback",
+                "rewrite_skipped": True,
             },
         )
         yield {
@@ -311,6 +325,7 @@ def _stream_impl(
 
     initial_state: QueryState = {
         "question": prepared.graph_question,
+        "raw_question": question,
         "history": history,
         "filters": filters,
         "user_id": user_id,
@@ -324,6 +339,7 @@ def _stream_impl(
         "emotion": prepared.emotion,
         "handoff_suggested": prepared.handoff_suggested,
         "handoff_requested": prepared.handoff_requested,
+        "slots": dict(prepared.dialogue_state.get("slots") or {}),
     }
     merged: dict[str, Any] = dict(initial_state)
 
@@ -350,6 +366,10 @@ def _stream_impl(
         intent=str(merged.get("intent") or "product_qa"),
         refused=bool(merged.get("refused")),
         refusal_type=merged.get("refusal_type"),
+        normalized_question=merged.get("normalized_question"),
+        intent_slots=merged.get("slots"),
+        intent_emotion=merged.get("intent_emotion"),
+        intent_confidence=merged.get("intent_confidence"),
     )
     if merged.get("handoff_requested"):
         v2_fields["handoff_requested"] = True
@@ -380,6 +400,12 @@ def _stream_impl(
         "handoff_suggested": result.handoff_suggested,
         "handoff_requested": result.handoff_requested,
         "queried_funds": list(result.queried_funds),
+        "raw_question": str(merged.get("raw_question") or question),
+        "normalized_question": str(merged.get("normalized_question") or question),
+        "rewrite_reason": str(merged.get("rewrite_reason") or "fallback"),
+        "rewrite_skipped": bool(merged.get("rewrite_skipped")),
+        "intent_confidence": merged.get("intent_confidence"),
+        "safety_flags": list(merged.get("safety_flags") or []),
     }
     if merged.get("web_search_degraded") is not None:
         trace_metadata["web_search_degraded"] = bool(merged.get("web_search_degraded"))

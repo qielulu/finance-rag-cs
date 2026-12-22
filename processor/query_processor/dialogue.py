@@ -20,7 +20,7 @@ from typing import Any, Iterable
 from config.fund_catalog import FUND_CATALOG, FUND_BY_CODE, FundProduct
 from config.settings import settings
 
-from .compliance import INTENTS, precheck_intent
+from .compliance import INTENTS, PRODUCT_TYPES, RISK_LEVELS, precheck_intent
 
 DIALOGUE_STATE_VERSION = 1
 HANDOFF_ANSWER = "正在为您转接人工客服（模拟）…"
@@ -1123,7 +1123,11 @@ def prepare_turn(
                 parts.append(inherited_aspect)
             effective = " ".join(part for part in parts if part).strip()
             base.effective_question = effective
-            base.graph_question = effective
+            # Ordinary follow-ups keep the literal latest question as graph
+            # input; the rewrite node combines history/slots. Pending recovery
+            # must carry the restored task because a bare answer such as a
+            # product name or city is not independently classifiable.
+            base.graph_question = effective if recovering_product else question
 
     state["updated_at"] = _now_iso()
     return base
@@ -1135,32 +1139,134 @@ def finalize_turn(
     intent: str,
     refused: bool,
     refusal_type: str | None,
+    normalized_question: str | None = None,
+    intent_slots: dict[str, Any] | None = None,
+    intent_emotion: str | None = None,
+    intent_confidence: float | None = None,
 ) -> dict[str, Any]:
     """Attach v2.0 result fields after the normal graph has finished."""
     if prepared.shortcut:
         return prepared.shortcut_result_fields()
 
     state = prepared.dialogue_state
+    safe_intent_slots = intent_slots if isinstance(intent_slots, dict) else {}
+    state["slots"] = merge_intent_slots(
+        state.get("slots"),
+        safe_intent_slots,
+        raw_question=prepared.original_question,
+        normalized_question=normalized_question or prepared.graph_question,
+    )
+    resolved = resolve_products(normalized_question or prepared.graph_question)
+    if resolved.kind == "ok":
+        product = resolved.products[0]
+        state["slots"].update(_product_slots(product))
+        if safe_intent_slots.get("risk_level") in RISK_LEVELS:
+            state["slots"]["risk_level"] = str(safe_intent_slots["risk_level"])
+        state["last_products"] = [_fund_record(product, with_share=True)]
     state["last_intent"] = intent
     state["updated_at"] = _now_iso()
 
+    resolved_codes: list[str] = [item.fund_code for item in prepared.resolved_funds]
+    state_code = str(state["slots"].get("fund_code") or "")
+    if state_code in FUND_BY_CODE and state_code not in resolved_codes:
+        resolved_codes.append(state_code)
     if intent == "product_qa" and not refused:
-        queried = [_fund_record(product) for product in prepared.resolved_funds]
+        queried = [_fund_record(FUND_BY_CODE[code]) for code in resolved_codes]
     elif intent == "product_qa" and refusal_type == "no_evidence":
-        queried = [_fund_record(product) for product in prepared.resolved_funds]
+        queried = [_fund_record(FUND_BY_CODE[code]) for code in resolved_codes]
     else:
         queried = []
 
-    suggested = bool(prepared.handoff_suggested)
+    emotion = prepared.emotion
+    if emotion == "neutral" and intent_emotion in (
+        "neutral",
+        "positive",
+        "negative",
+        "angry",
+        "distress",
+    ):
+        emotion = str(intent_emotion)
+    suggested = bool(prepared.handoff_suggested or emotion in ("angry", "distress"))
     if refusal_type == "no_evidence":
         suggested = False
     return {
         "dialogue_state": state,
         "queried_funds": queried,
-        "emotion": prepared.emotion,
+        "emotion": emotion,
         "handoff_suggested": suggested,
         "handoff_requested": prepared.handoff_requested,
+        "intent_confidence": (
+            max(0.0, min(1.0, float(intent_confidence)))
+            if isinstance(intent_confidence, (int, float))
+            else None
+        ),
     }
+
+
+def merge_intent_slots(
+    existing: Any,
+    intent_slots: Any,
+    *,
+    raw_question: str,
+    normalized_question: str,
+) -> dict[str, str]:
+    """Validate intent-node slots and enrich them from raw + normalized text."""
+    slots: dict[str, str] = {}
+    if isinstance(existing, dict):
+        for key in SLOT_FIELDS:
+            raw = existing.get(key)
+            if raw is not None and str(raw).strip():
+                slots[key] = str(raw).strip()
+
+    supplied: dict[str, str] = {}
+    if isinstance(intent_slots, dict):
+        for key in SLOT_FIELDS:
+            raw = intent_slots.get(key)
+            if raw is not None and str(raw).strip():
+                supplied[key] = str(raw).strip()
+
+    # Product mentions in the model-normalized text are authoritative and use
+    # the shared catalog for names/share class/product type/risk.
+    resolution = resolve_products(normalized_question)
+    if resolution.kind != "ok":
+        resolution = resolve_products(raw_question)
+    if resolution.kind == "ok":
+        slots.update(_product_slots(resolution.products[0]))
+
+    normalized_product_name = supplied.get("product_name")
+    if normalized_product_name:
+        product_resolution = resolve_products(normalized_product_name)
+        if product_resolution.kind == "ok":
+            slots.update(_product_slots(product_resolution.products[0]))
+        else:
+            slots["product_name"] = normalized_product_name
+    code = supplied.get("fund_code", "")
+    if code in FUND_BY_CODE:
+        slots.update(_product_slots(FUND_BY_CODE[code]))
+    elif code:
+        supplied.pop("fund_code", None)
+
+    for key in ("share_class", "fee_type", "product_type", "risk_level", "date_range", "city", "district"):
+        value = supplied.get(key)
+        if not value:
+            continue
+        if key == "product_type" and value not in PRODUCT_TYPES:
+            continue
+        if key == "risk_level" and value not in RISK_LEVELS:
+            continue
+        slots[key] = value
+    try:
+        from utils.weather_utils import resolve_location
+
+        location = resolve_location(normalized_question)
+        if location.get("status") == "ok":
+            if location.get("city"):
+                slots["city"] = str(location["city"])
+            if location.get("district"):
+                slots["district"] = str(location["district"])
+    except Exception:  # noqa: BLE001 - slot enrichment must not block answers
+        pass
+    return slots
 
 
 __all__ = [
@@ -1179,6 +1285,7 @@ __all__ = [
     "extract_non_product_slots",
     "finalize_turn",
     "handoff_keyword",
+    "merge_intent_slots",
     "normalize_dialogue_state",
     "prepare_turn",
     "resolve_products",

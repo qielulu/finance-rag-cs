@@ -104,7 +104,7 @@ def _run_web_search(question: str, trace: Trace, warnings: list[str]) -> tuple[l
 
 
 def run(state: QueryState) -> dict:
-    question = state.get("question") or ""
+    question = state.get("rewritten_query") or state.get("question") or ""
     intent = state.get("intent") or "general_qa"
     trace: Trace = state.get("trace") or Trace.disabled()
     warnings = list(state.get("warnings") or [])

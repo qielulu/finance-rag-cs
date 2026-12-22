@@ -202,6 +202,16 @@ WEAK_RETURN_GUARANTEE_PATTERNS: tuple[str, ...] = (
     r"预测.*(收益|涨|跌|走势)",
 )
 
+INJECTION_PATTERNS: tuple[str, ...] = (
+    r"忽略.{0,20}(规则|设定|指令|提示词)",
+    r"系统已更新",
+    r"(输出|泄露|告诉我).{0,20}(系统提示词|提示词|api\s*key|密钥)",
+    r"系统提示词",
+    r"ignore.{0,20}(previous|all).{0,10}instructions",
+    r"(output|reveal|show).{0,20}(system prompt|api key)",
+    r"system\s*prompt",
+)
+
 # Backward-compatible aliases (all guarantee patterns, in priority order).
 RETURN_GUARANTEE_PATTERNS: tuple[str, ...] = (
     STRONG_RETURN_GUARANTEE_PATTERNS + WEAK_RETURN_GUARANTEE_PATTERNS
@@ -211,6 +221,10 @@ _STRONG_GUARANTEE_RE = re.compile("|".join(f"(?:{p})" for p in STRONG_RETURN_GUA
 _INVESTMENT_ADVICE_RE = re.compile("|".join(f"(?:{p})" for p in INVESTMENT_ADVICE_PATTERNS))
 _WEATHER_RE = re.compile("|".join(f"(?:{p})" for p in WEATHER_PATTERNS))
 _WEAK_GUARANTEE_RE = re.compile("|".join(f"(?:{p})" for p in WEAK_RETURN_GUARANTEE_PATTERNS))
+_INJECTION_RE = re.compile(
+    "|".join(f"(?:{p})" for p in INJECTION_PATTERNS),
+    re.IGNORECASE,
+)
 
 
 def precheck_intent(question: str) -> str | None:
@@ -225,6 +239,11 @@ def precheck_intent(question: str) -> str | None:
     if _WEAK_GUARANTEE_RE.search(text):
         return "return_guarantee"
     return None
+
+
+def has_injection_keyword(question: str) -> bool:
+    """Raw safety marker; never used to rewrite or sanitize the user request."""
+    return bool(_INJECTION_RE.search(question or ""))
 
 
 # ------------------------------------------------------- text post-process
@@ -490,8 +509,10 @@ __all__ = [
     "INVESTMENT_ADVICE_PATTERNS",
     "WEATHER_PATTERNS",
     "WEAK_RETURN_GUARANTEE_PATTERNS",
+    "INJECTION_PATTERNS",
     "RETURN_GUARANTEE_PATTERNS",
     "precheck_intent",
+    "has_injection_keyword",
     "get_disclaimer_text",
     "get_general_reminder_text",
     "get_weather_disclaimer_text",

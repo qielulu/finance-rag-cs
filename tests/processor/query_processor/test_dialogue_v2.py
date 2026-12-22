@@ -104,7 +104,8 @@ def test_follow_up_inherits_product_and_updates_fee_or_risk_slot():
     assert fee.shortcut is False
     assert fee.resolved_funds[0].fund_code == "005827"
     assert fee.dialogue_state["slots"]["fee_type"] == "托管费"
-    assert "易方达蓝筹精选混合型证券投资基金" in fee.graph_question
+    assert "易方达蓝筹精选混合型证券投资基金" in fee.effective_question
+    assert fee.graph_question == "那托管费呢？"
     assert fee.queried_funds[0]["fund_code"] == "005827"
 
     risk = dialogue.prepare_turn(
@@ -353,6 +354,7 @@ def test_queried_funds_include_inherited_product_and_keep_first_code_order(env):
     )
     assert _codes(first) == ["005827"]
 
+    env.rewrite_response = "易方达蓝筹精选混合A的托管费是多少？"
     second = answer_question(
         "那托管费呢？",
         history=[
@@ -365,7 +367,7 @@ def test_queried_funds_include_inherited_product_and_keep_first_code_order(env):
     assert second.intent == "product_qa"
     assert _codes(second) == ["005827"]
     assert second.dialogue_state["slots"]["fee_type"] == "托管费"
-    assert "易方达蓝筹精选混合型证券投资基金" in second.rewritten_query
+    assert "易方达蓝筹精选混合A" in second.rewritten_query
 
 
 def test_weather_recovery_runs_tool_with_restored_city(env):

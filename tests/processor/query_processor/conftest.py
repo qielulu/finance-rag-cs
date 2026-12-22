@@ -148,10 +148,14 @@ class MockEnv:
     """Configurable fake external boundaries for full-pipeline offline tests."""
 
     def __init__(self, sample_chunks):
-        self.intent_response = {"intent": "product_qa", "reason": "费率问题"}
+        # None lets the fake derive the old keyword intent; tests can still set
+        # a fixed response for LLM-only routes.
+        self.intent_response = None
         self.intent_exc = None
         self.intent_calls: list[dict] = []
-        self.rewrite_response = ""
+        # None echoes the normalized question, simulating a successful no-op
+        # rewrite. Tests can set a fixed string/empty value for custom paths.
+        self.rewrite_response = None
         self.rewrite_exc = None
         self.rewrite_calls: list[dict] = []
         self.embed_response = (DENSE, SPARSE)
@@ -252,12 +256,31 @@ class MockEnv:
         self.intent_calls.append(kwargs)
         if self.intent_exc is not None:
             raise self.intent_exc
-        return self.intent_response
+        if self.intent_response is not None:
+            return self.intent_response
+        question = str(kwargs.get("user") or "")
+        from processor.query_processor.compliance import precheck_intent
+
+        derived = precheck_intent(question)
+        intent = derived if derived in ("weather",) else "product_qa"
+        return {
+            "intent": intent,
+            "normalized_question": question,
+            "slots": {},
+            "emotion": "neutral",
+            "confidence": 0.8,
+            "normalization_reason": "none",
+            "reason": "fake-keyword-intent",
+        }
 
     def rewrite_chat(self, messages, **kwargs):
         self.rewrite_calls.append({"messages": messages, **kwargs})
         if self.rewrite_exc is not None:
             raise self.rewrite_exc
+        if self.rewrite_response is None:
+            user = str(messages[1]["content"])
+            marker = "【规范化后的最新问题】\n"
+            return user.split(marker, 1)[1].split("\n\n请只输出", 1)[0]
         return self.rewrite_response
 
     def embed(self, query):

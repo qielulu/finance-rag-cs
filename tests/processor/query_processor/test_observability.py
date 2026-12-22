@@ -257,6 +257,10 @@ def test_full_normal_pipeline_emits_expected_spans_and_metadata(env, monkeypatch
     assert meta["user_id"] == "admin"
     assert meta["conversation_id"] == "conv-1"
     assert meta["rewritten_query"] == QUESTION
+    assert meta["raw_question"] == QUESTION
+    assert meta["normalized_question"] == QUESTION
+    assert meta["rewrite_reason"] == "single_turn"
+    assert meta["rewrite_skipped"] is False
     assert meta["intent"] == "product_qa"
     assert meta["refused"] is False
     assert meta["refusal_type"] is None
@@ -409,8 +413,8 @@ def test_weather_tool_trace_span_and_metadata(env, monkeypatch):
     result = events[-1]["result"]
     assert result.trace_id == "trace-abc123"
     root = client.roots[0]
-    assert root.child_names() == ["intent", "weather_tool"]
-    weather_span = root.children[1]
+    assert root.child_names() == ["intent", "rewrite", "weather_tool"]
+    weather_span = root.children[root.child_names().index("weather_tool")]
     assert weather_span.ended is True
     assert weather_span.output["status"] == "ok"
     assert weather_span.output["provider"] == "open-meteo"
@@ -494,7 +498,7 @@ def test_general_path_trace(env, monkeypatch):
     result = events[-1]["result"]
     assert result.trace_id == "trace-abc123"
     root = client.roots[0]
-    assert root.child_names() == ["intent", "generation"]
+    assert root.child_names() == ["intent", "rewrite", "generation"]
     meta = root.metadata
     assert meta["intent"] == "general_qa"
     assert meta["answer_source"] == "general"

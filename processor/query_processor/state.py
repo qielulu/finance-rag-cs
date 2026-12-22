@@ -13,13 +13,23 @@ from typing import Any, TypedDict
 class QueryState(TypedDict, total=False):
     # ---- contract fields -------------------------------------------------
     question: str
+    raw_question: str
     history: list[dict]
     filters: dict
     user_id: str | None
     conversation_id: str | None
     web_search: bool  # v1.5: request-level web search flag (not persisted)
     intent: str
+    normalized_question: str
     rewritten_query: str
+    rewrite_reason: str
+    rewrite_skipped: bool
+    intent_slots: dict
+    intent_emotion: str
+    intent_confidence: float | None
+    normalization_reason: str
+    safety_flags: list[str]
+    slots: dict
     candidates: list[dict]
     top_chunks: list[dict]
     sufficient: bool

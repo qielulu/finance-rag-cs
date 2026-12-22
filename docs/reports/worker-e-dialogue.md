@@ -132,3 +132,91 @@ exit code 0
 - 遗留/未执行：真实 LLM/RAG 集成、真实 Mongo/Milvus/MinIO、真实 Langfuse 上报及 25+25/RAGAS 均未在本次离线验收中运行；query_server 的工单创建、固定终稿覆盖、状态落库与 helper 联调由后续 Worker F 接续。
 - 实现提交：`54420e5`。
 - 报告提交：本报告所在提交（分支最终 HEAD；不 push、不合并）。
+
+---
+
+## 8. 强制规范化重写与快路径（2026-12-22，第二轮）
+
+### 8.1 同步与实现
+
+开工时分支 `feat/dialogue-intent-slots` 工作区干净，已 fast-forward 合并 `main` `6e68eb6`（含 F/G/H 合并与验收修复），无冲突、无 reset。
+
+固定顺序已落地：
+
+```text
+raw_question
+  → raw 安全关键词预检（拒绝/承诺/handoff/injection；安全项不改写）
+  → 意图节点一次 LLM 调用
+      同时输出 intent / normalized_question / slots / emotion / confidence /
+      normalization_reason
+  → 可回答意图统一进入轻量强制重写（单轮、多轮、天气、通用、闲聊均执行）
+  → product_qa 检索 / weather 工具 / general 生成 / web 搜索统一使用 rewritten_query
+  → 拒答、handoff、注入安全短路跳过重写
+```
+
+- 规范化合并进意图 LLM 的同一 JSON，不增加额外规范化调用；口音/方言、错别字、缩写、全半角及中英混杂均由同一调用处理。
+- 语义保真校验会拒绝：新增或删除数字/百分比、改变否定语义、替换目录产品、删除明确写出的未知基金名，以及超长/空输出；失败回退原文或 `normalized_question`。
+- 强制重写使用 `settings.LLM_MODEL_LIGHT`、`temperature=0.0`、`max_tokens=192`、`timeout=2.0s`、最多等待宽限 `0.05s`；模块常量可在单测中缩短，不新增 env。异常、硬超时、空输出及保真校验失败立即回退 `normalized_question` 并写 `rewrite_fallback` warning。
+- 重写输入包含历史、已知槽位和 `selected_products`；产品与费用槽位可确定性补全，但不会新增费率/日期/产品事实。
+- O4 协调：意图返回 normalized 后，无历史且 `product_qa` 时，慢重写 LLM 与 normalized embedding 并行；仅当最终 `rewritten_query == embed_prefetch.query` 时由 `c_retrieve` 复用，否则按最终改写重新编码。有历史和非检索路径不预取。
+- `meta → stage* → delta* → done` 顺序、O3 早停、拒答/handoff 固定语义和 SSE 字段均未改变。
+
+### 8.2 改动文件
+
+本轮改动均位于所有权路径：
+
+- `processor/query_processor/query_normalization.py`：规范问法/改写保真校验与 reason。
+- `processor/query_processor/dialogue.py`：意图槽位合并、canonical 城市/产品补全、意图情绪/置信度结果。
+- `processor/query_processor/compliance.py`：raw 注入安全标记。
+- `processor/query_processor/state.py`、`service.py`：内部字段与 trace metadata 贯通。
+- `processor/query_processor/nodes/a_intent.py`：raw 安全预检 + 单次意图/规范化/槽位/情绪调用。
+- `processor/query_processor/nodes/b_rewrite.py`：always-on 有界快重写、normalized 预取与最终文本复用条件。
+- `processor/query_processor/graph.py`：所有可回答意图强制经过 rewrite，安全短路按目标直连。
+- `processor/query_processor/nodes/h_weather.py`、`i_general.py`：工具/生成使用最终 `rewritten_query`。
+- `processor/query_processor/prompts/intent_prompt.py`、`rewrite_prompt.py`：一次调用协议、方言样例、历史/槽位/持仓与保真硬规则。
+- `tests/processor/query_processor/**`：更新旧回归，并新增/改写方言、错别字、中英混杂、否定/数字/产品保真、硬超时、always-on 单轮、多轮槽位、normalized 预取同文复用/异文重算、metadata 等确定性 mock 用例。
+- `docs/change-requests/worker-e-dialogue.md`：`CR-E-REWRITE-01`，仅提出契约补充，未修改 `contracts/**`。
+- `docs/reports/worker-e-dialogue.md`：本节。
+
+### 8.3 测试结果
+
+最终离线验收（mock LLM / embedding，确定性）：
+
+```text
+uv run pytest tests/processor/query_processor -m "not integration" -q
+390 passed, 68 deselected
+
+uv run pytest -m "not integration" -q
+812 passed, 78 deselected
+```
+
+重点覆盖：
+
+- 单次意图调用同时返回两个必需字段及 slots/emotion/confidence；未额外调用规范化 LLM；
+- 粤语产品「呢只蓝筹A管理废几多？」→「易方达蓝筹精选混合A的管理费是多少？」；
+- 粤语天气「听日深圳嘅天气点样」→「明天深圳的天气怎么样？」，工具实际收到改写文本；
+- 全半角数字/标点、中英混杂、缩写、错别字；新增事实/删除否定/换产品均拒绝；
+- 投资建议/收益承诺/转人工/注入不调用意图规范化或重写，原文保持；
+- 无历史仍调用 rewrite 且输出非空；多轮继承产品并更新托管费；重写异常/硬超时回退；
+- O4：慢 rewrite 与 normalized embedding 并行；同文仅一次 embedding，异文丢弃预取后重算；有历史仅编码最终改写一次；
+- Langfuse metadata：raw/normalized/rewritten、reason、skipped、normalization_reason、confidence、safety_flags；
+- 原拒答、天气、通用、联网、引用、O3 流式守卫、v2 对话状态和 web 全仓回归保持全绿。
+
+### 8.4 Mock 计时（仅记录，不设阈值）
+
+固定 mock：rewrite LLM `300ms`、normalized embedding `200ms`；预热后各 3 次，不包含共同的意图前置耗时。
+
+```text
+串行 rewrite → embedding：500.6 / 500.4 / 500.8 ms，中位数 500.6 ms
+重写 ∥ normalized embedding：301.5 / 302.6 / 301.2 ms，中位数 301.5 ms
+本段中位数减少：199.1 ms（约 39.8%）
+```
+
+这是新强制重写链路内部“未协调串行”与“O4 并行快路径”的同口径对比。相较改造前，O4 不再预取最终可能被丢弃的原始问题 embedding；只有当 300ms 重写与 200ms embedding 可重叠且最终文本同文时才复用，否则为正确性重算。
+
+### 8.5 契约字段、CR 与遗留
+
+- `CR-E-REWRITE-01` 请求 Supervisor 在 `contracts/api.md` 补充 Langfuse metadata：`raw_question`、`normalized_question`、`rewritten_query`、`rewrite_reason`、`rewrite_skipped`、`normalization_reason`、`intent_confidence`、`safety_flags`；外部 HTTP/SSE 与 `AnswerResult` 字段结构不变。
+- CR 文件：`docs/change-requests/worker-e-dialogue.md`。`contracts/**`、`config/**`、`utils/**`、`web/**`、`scripts/**`、`eval/**`、`pyproject.toml` 均未修改。
+- 未执行真实 LLM/API、真实 Mongo/Milvus/MinIO/Langfuse 集成、25+25 或 RAGAS；本轮计数均为离线 mock。真实模型对方言规范化的质量与真实网络耗时仍需集成验收，但已通过单次调用、强制模式、保真校验、2s 硬回退和 O4 同文复用降低风险。
+- 本轮提交信息：`feat(query_processor): always-on normalized query rewrite with fast path`；提交哈希见分支 HEAD / worker_done，不 push 到 `main`、不合并。

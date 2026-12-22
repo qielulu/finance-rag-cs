@@ -1,11 +1,14 @@
-"""LangGraph StateGraph for the retrieval workflow (contract v1.5).
+"""LangGraph StateGraph for the retrieval workflow (always-on query rewrite).
 
-    intent ──investment_advice / return_guarantee──▶ END (rule refusal)
-      ├──weather──────────────────────────────────▶ weather ──▶ END
-      ├──general_qa / small_talk──────────────────▶ general ──▶ END
-      └──product_qa
-            ▼
-          rewrite ─▶ retrieve ──(web_search flag)──▶ web_search ──▶ rerank ──▶ judge ──▶ generate ──▶ compliance ──▶ END
+    intent ──refusal / handoff────────────────────▶ END
+      └──product_qa / weather / general_qa / small_talk
+            ├──safety literal skip────────────────▶ intent-specific node
+            └──forced lightweight rewrite────────▶ intent-specific node
+                  ├──weather──────────────────────▶ weather ──▶ END
+                  ├──general_qa / small_talk──────▶ general ──▶ END
+                  └──product_qa───────────────────▶ retrieve ──▶ web_search ──▶ rerank
+                                                                          ──▶ judge ──▶ generate
+                                                                          ──▶ compliance ──▶ END
                         │                                  │                 │          │
                         └─(no evidence, web_search=false)─┴─(no candidates)─┴─(judge insufficient → no evidence)─▶ END
 
@@ -42,12 +45,21 @@ _lock = threading.Lock()
 
 def route_after_intent(state: QueryState) -> str:
     intent = state.get("intent")
-    if intent == "product_qa":
-        return "rewrite"
+    if state.get("refused") or intent == "handoff":
+        return "end"
+    if state.get("rewrite_skipped"):
+        return route_after_rewrite(state)
+    return "rewrite"
+
+
+def route_after_rewrite(state: QueryState) -> str:
+    intent = state.get("intent")
     if intent == "weather":
         return "weather"
     if intent in ("small_talk", "general_qa"):
         return "general"
+    if intent == "product_qa":
+        return "retrieve"
     return "end"
 
 
@@ -97,11 +109,26 @@ def build_graph() -> StateGraph:
     graph.add_conditional_edges(
         "intent",
         route_after_intent,
-        {"rewrite": "rewrite", "weather": "weather", "general": "general", "end": END},
+        {
+            "rewrite": "rewrite",
+            "weather": "weather",
+            "general": "general",
+            "retrieve": "retrieve",
+            "end": END,
+        },
     )
     graph.add_edge("weather", END)
     graph.add_edge("general", END)
-    graph.add_edge("rewrite", "retrieve")
+    graph.add_conditional_edges(
+        "rewrite",
+        route_after_rewrite,
+        {
+            "weather": "weather",
+            "general": "general",
+            "retrieve": "retrieve",
+            "end": END,
+        },
+    )
     graph.add_conditional_edges(
         "retrieve",
         route_after_retrieve,
@@ -156,6 +183,7 @@ __all__ = [
     "reset_graph",
     "run_graph",
     "route_after_intent",
+    "route_after_rewrite",
     "route_after_retrieve",
     "route_after_web_search",
     "route_after_rerank",

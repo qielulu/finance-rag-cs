@@ -67,9 +67,10 @@ def test_weather_ok_flow(env):
     assert citation.url == "https://open-meteo.com/"
     assert citation.snippet == "2026-12-22（周二）阴，10～19℃，降水概率 4%"
     assert citation.chunk_id is None and citation.doc_id is None and citation.score is None
-    # weather tool only: no KB retrieval / rerank / judge / LLM / web search
+    # Weather uses one intent/normalization LLM and one forced rewrite, never KB retrieval.
     assert env.weather_calls == [Q_WEATHER]
-    assert env.intent_calls == []
+    assert len(env.intent_calls) == 1
+    assert len(env.rewrite_calls) == 1
     assert env.embed_calls == [] and env.milvus.search_calls == []
     assert env.rerank_calls == [] and env.judge_calls == [] and env.stream_calls == []
     assert env.web_search_calls == []
@@ -147,7 +148,8 @@ def test_general_qa_without_web_search(env):
     assert result.answer.count(GENERAL_REMINDER) == 1
     # skipped KB retrieval / rewrite / judge / rerank / web search
     assert env.embed_calls == [] and env.milvus.search_calls == []
-    assert env.rerank_calls == [] and env.judge_calls == [] and env.rewrite_calls == []
+    assert env.rerank_calls == [] and env.judge_calls == []
+    assert len(env.rewrite_calls) == 1
     assert env.web_search_calls == []
     system_msg = env.stream_calls[-1]["messages"][0]
     assert system_msg["role"] == "system" and system_msg["content"] == GENERAL_SYSTEM_PROMPT

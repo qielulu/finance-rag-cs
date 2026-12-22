@@ -36,11 +36,11 @@ def _fallback_answer() -> str:
 
 
 def run(state: QueryState) -> dict:
-    question = state.get("question") or ""
+    question = state.get("rewritten_query") or state.get("question") or ""
     trace: Trace = state.get("trace") or Trace.disabled()
     warnings = list(state.get("warnings") or [])
 
-    # meta was already emitted by a_intent (intent=weather, rewritten_query=question)
+    # meta was already emitted by the forced rewrite node.
     try:
         emit_stage("weather")
     except Exception:  # noqa: BLE001 - stage progress must never break the pipeline

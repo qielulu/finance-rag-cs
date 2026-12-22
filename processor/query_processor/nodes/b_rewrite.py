@@ -1,12 +1,10 @@
-"""Node b: multi-turn question rewriting.
-
-No history → ``rewritten_query = question`` without calling the LLM.
-With history → ``chat`` (LLM_MODEL_LIGHT, temperature 0, timeout 20s); an
-empty / over-long / failed result falls back to the original question without
-blocking the pipeline. Emits the ``meta`` event (normal path).
-"""
+"""Always-on fast query rewrite with a bounded 2-second fallback path."""
 
 from __future__ import annotations
+
+import threading
+import time
+from typing import Any
 
 from config.settings import settings
 from utils.llm_utils import chat
@@ -15,64 +13,216 @@ from utils.logger import get_logger
 from ..events import emit_meta
 from ..observability import Trace
 from ..prompts.rewrite_prompt import REWRITE_SYSTEM_PROMPT, build_rewrite_user
+from ..query_normalization import (
+    MAX_REWRITE_CHARS,
+    collapse_question,
+    rewrite_reason,
+    validate_rewritten_query,
+)
 from ..state import QueryState
+from . import c_retrieve
 
 logger = get_logger(__name__)
 
-MAX_REWRITE_CHARS = 500
+# Keep these as module constants so offline tests can shorten them without
+# adding environment keys or changing shared settings.
+REWRITE_TIMEOUT_SECONDS = 2.0
+REWRITE_MAX_TOKENS = 192
+REWRITE_PREFETCH_GRACE_SECONDS = 0.05
 
 
-def rewrite_question(question: str, history: list[dict]) -> tuple[str, bool]:
-    """Return ``(rewritten_query, fell_back)``."""
-    if not history:
-        return question, False
+def rewrite_question(
+    question: str,
+    history: list[dict],
+    *,
+    slots: dict[str, Any] | None = None,
+    selected_products: list[str] | None = None,
+) -> tuple[str, bool]:
+    """Return ``(rewritten_query, fell_back)``; always invokes the light model."""
+    normalized = collapse_question(question)
     try:
         raw = chat(
             [
                 {"role": "system", "content": REWRITE_SYSTEM_PROMPT},
-                {"role": "user", "content": build_rewrite_user(question, history)},
+                {
+                    "role": "user",
+                    "content": build_rewrite_user(
+                        normalized,
+                        history,
+                        slots=slots,
+                        selected_products=selected_products,
+                    ),
+                },
             ],
             model=settings.LLM_MODEL_LIGHT,
             temperature=0.0,
-            timeout=20,
+            max_tokens=REWRITE_MAX_TOKENS,
+            timeout=REWRITE_TIMEOUT_SECONDS,
         )
-    except Exception as exc:  # noqa: BLE001 - rewrite failure must not block
-        logger.warning("多轮改写调用失败，回退原问题: %s", type(exc).__name__)
-        return question, True
-    candidate = (raw or "").strip()
+    except Exception as exc:  # noqa: BLE001 - rewrite is strictly best-effort
+        logger.warning("问题重写调用失败，回退规范化问题: %s", type(exc).__name__)
+        return normalized, True
+
+    candidate = collapse_question(raw)
     if not candidate:
-        logger.warning("多轮改写返回空结果，回退原问题")
-        return question, True
+        logger.warning("问题重写返回空结果，回退规范化问题")
+        return normalized, True
     if len(candidate) > MAX_REWRITE_CHARS:
-        logger.warning("多轮改写结果超过 %d 字符，回退原问题", MAX_REWRITE_CHARS)
-        return question, True
-    return candidate, False
+        logger.warning("问题重写结果超过 %d 字符，回退规范化问题", MAX_REWRITE_CHARS)
+        return normalized, True
+    rewritten, valid = validate_rewritten_query(
+        normalized,
+        candidate,
+        slots=slots,
+    )
+    if not valid:
+        logger.warning("问题重写未通过数字/否定/产品保真校验，回退规范化问题")
+        return normalized, True
+    return rewritten, False
+
+
+def _prefetch_embedding(query: str) -> dict | None:
+    """Best-effort embedding of the normalized query during rewrite latency."""
+    try:
+        dense_vec, sparse_vec = c_retrieve.embed_query_locked(query)
+    except Exception as exc:  # noqa: BLE001 - c_retrieve retries with final query
+        logger.warning("规范化问题 embedding 预取失败，检索阶段将重试: %s", type(exc).__name__)
+        return None
+    if dense_vec is None or not isinstance(sparse_vec, dict):
+        return None
+    return {"query": query, "dense": dense_vec, "sparse": sparse_vec}
+
+
+def _rewrite_bounded(
+    *,
+    normalized: str,
+    history: list[dict],
+    slots: dict[str, Any],
+    selected_products: list[str],
+    allow_prefetch: bool,
+) -> tuple[str, bool, dict | None, bool]:
+    """Run rewrite in a worker; start normalized embedding in parallel if slow.
+
+    Returns ``(rewritten, fell_back, prefetch, timed_out)``. A timed-out daemon
+    worker is ignored, so a non-cooperative client cannot hold the request past
+    the configured deadline.
+    """
+    outcome: dict[str, Any] = {}
+
+    def _worker() -> None:
+        try:
+            outcome["result"] = rewrite_question(
+                normalized,
+                history,
+                slots=slots,
+                selected_products=selected_products,
+            )
+        except Exception as exc:  # noqa: BLE001 - defensive
+            logger.warning("问题重写线程异常，回退规范化问题: %s", type(exc).__name__)
+            outcome["result"] = (normalized, True)
+
+    started = time.perf_counter()
+    worker = threading.Thread(target=_worker, name="qp-query-rewrite", daemon=True)
+    worker.start()
+    worker.join(REWRITE_PREFETCH_GRACE_SECONDS)
+
+    prefetch: dict | None = None
+    if worker.is_alive() and allow_prefetch:
+        prefetch = _prefetch_embedding(normalized)
+
+    deadline = started + max(0.0, float(REWRITE_TIMEOUT_SECONDS))
+    remaining = deadline - time.perf_counter()
+    if worker.is_alive() and remaining > 0:
+        worker.join(remaining)
+    if worker.is_alive():
+        logger.warning("问题重写超过 %.2fs，立即回退规范化问题", REWRITE_TIMEOUT_SECONDS)
+        return normalized, True, prefetch, True
+
+    rewritten, fell_back = outcome.get("result") or (normalized, True)
+    return str(rewritten or normalized), bool(fell_back), prefetch, False
 
 
 def run(state: QueryState) -> dict:
-    question = state.get("question") or ""
-    history = state.get("history") or []
+    question = state.get("normalized_question") or state.get("question") or ""
+    raw_question = state.get("raw_question") or state.get("question") or question
+    intent = str(state.get("intent") or "product_qa")
+    history = list(state.get("history") or [])
+    slots = dict(state.get("slots") or {})
+    selected_products = list(state.get("selected_products") or [])
     trace: Trace = state.get("trace") or Trace.disabled()
     warnings = list(state.get("warnings") or [])
 
     span = trace.span(
         "rewrite",
-        input={"question": question, "history_turns": len(history) // 2},
+        input={
+            "raw_question": raw_question,
+            "normalized_question": question,
+            "intent": intent,
+            "history_turns": len(history) // 2,
+            "slots": slots,
+            "selected_products": selected_products,
+        },
     )
-    if not history:
-        rewritten, fell_back, skipped = question, False, True
-    else:
-        rewritten, fell_back = rewrite_question(question, history)
-        skipped = False
+
+    # O4 coordination: only product retrieval needs query embedding. With
+    # history, preserve the old no-prefetch behavior and encode final text once.
+    allow_prefetch = not history and intent == "product_qa"
+    rewritten, fell_back, prefetch, timed_out = _rewrite_bounded(
+        normalized=question,
+        history=history,
+        slots=slots,
+        selected_products=selected_products,
+        allow_prefetch=allow_prefetch,
+    )
+    rewritten = collapse_question(rewritten) or collapse_question(question) or raw_question
     if fell_back:
         warnings.append("rewrite_fallback")
+    reason = rewrite_reason(
+        normalized_question=question,
+        rewritten_query=rewritten,
+        has_history=bool(history),
+        slots=slots,
+        normalization_reason=str(state.get("normalization_reason") or "none"),
+        fell_back=fell_back,
+    )
+
     span.end(
-        output={"rewritten_query": rewritten, "skipped": skipped, "fallback": fell_back},
+        output={
+            "rewritten_query": rewritten,
+            "reason": reason,
+            "fallback": fell_back,
+            "timed_out": timed_out,
+            "prefetch_used_candidate": prefetch.get("query") if prefetch else None,
+        },
         level="WARNING" if fell_back else None,
     )
-    trace.set_metadata(rewritten_query=rewritten, intent="product_qa")
-    emit_meta(intent="product_qa", rewritten_query=rewritten, refused=False)
-    return {"rewritten_query": rewritten, "intent": "product_qa", "warnings": warnings}
+    trace.set_metadata(
+        raw_question=raw_question,
+        normalized_question=question,
+        rewritten_query=rewritten,
+        rewrite_reason=reason,
+        rewrite_skipped=False,
+        intent=intent,
+    )
+    emit_meta(intent=intent, rewritten_query=rewritten, refused=False)
+
+    update: dict[str, Any] = {
+        "rewritten_query": rewritten,
+        "intent": intent,
+        "rewrite_reason": reason,
+        "rewrite_skipped": False,
+        "warnings": warnings,
+    }
+    if prefetch is not None:
+        update["embed_prefetch"] = prefetch
+    return update
 
 
-__all__ = ["MAX_REWRITE_CHARS", "rewrite_question", "run"]
+__all__ = [
+    "MAX_REWRITE_CHARS",
+    "REWRITE_MAX_TOKENS",
+    "REWRITE_PREFETCH_GRACE_SECONDS",
+    "REWRITE_TIMEOUT_SECONDS",
+    "rewrite_question",
+    "run",
+]

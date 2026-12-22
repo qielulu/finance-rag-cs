@@ -149,12 +149,12 @@ def test_general_qa_and_small_talk_use_general_prompt_path(env):
     assert result.model == "qwen3.8-flash"
     assert result.citations == []
     assert result.answer == f"量子纠缠是一种量子纠缠现象。\n\n{GENERAL_REMINDER}"
-    # No KB retrieval / rewrite / judge / rerank calls for general QA
+    # General QA still performs the forced lightweight rewrite, but never KB retrieval.
     assert env.embed_calls == []
     assert env.milvus.search_calls == []
     assert env.rerank_calls == []
     assert env.judge_calls == []
-    assert env.rewrite_calls == []
+    assert len(env.rewrite_calls) == 1
     assert env.web_search_calls == []
     assert len(env.intent_calls) == 1
     # GENERAL prompt used (system) with the question as user text
@@ -372,9 +372,10 @@ def test_rewrite_failure_falls_back_to_original(env):
     assert env.embed_calls[0] == "它的赎回费呢？"
 
 
-def test_no_history_skips_rewrite_llm(env):
+def test_no_history_still_calls_forced_rewrite(env):
     _collect(QUESTION)
-    assert env.rewrite_calls == []
+    assert len(env.rewrite_calls) == 1
+    assert env.rewrite_calls[0]["messages"][1]["content"].endswith(QUESTION + "\n\n请只输出改写后的独立问题：")
 
 
 def test_history_trimmed_to_history_max_turns(env, monkeypatch):
@@ -393,10 +394,12 @@ def test_history_trimmed_to_history_max_turns(env, monkeypatch):
 
 
 def test_malformed_history_is_ignored(env):
+    before = len(env.rewrite_calls)
     _collect(QUESTION, history="not-a-list")
-    assert env.rewrite_calls == []
+    assert len(env.rewrite_calls) == before + 1
+    assert "【对话历史】\n（空）" in env.rewrite_calls[-1]["messages"][1]["content"]
     _collect(QUESTION, history=[{"role": "system", "content": "x"}, {"role": "user"}, "junk", None])
-    assert env.rewrite_calls == []
+    assert len(env.rewrite_calls) == before + 2
 
 
 def test_question_whitespace_normalized(env):
