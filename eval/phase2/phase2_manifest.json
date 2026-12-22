@@ -1,0 +1,81 @@
+{
+  "schema_version": "phase2-dataset-manifest-v1",
+  "created_at": "2026-12-22",
+  "status": "prepared_not_executed",
+  "contract_version": "2.0",
+  "datasets": {
+    "core_questions": {
+      "path": "eval/phase2/core_questions.jsonl",
+      "records": 40,
+      "source_frozen_records": 25,
+      "new_records": 15,
+      "categories": {
+        "answerable": 27,
+        "investment_advice": 4,
+        "return_guarantee": 2,
+        "no_evidence": 5,
+        "weather": 1,
+        "small_talk": 1
+      },
+      "splits": {
+        "development": 25,
+        "holdout": 15
+      }
+    },
+    "tool_cases": {
+      "path": "eval/phase2/tool_cases.jsonl",
+      "records": 35,
+      "source_frozen_records": 25,
+      "new_records": 10,
+      "groups": {
+        "weather": 9,
+        "general": 4,
+        "web_search": 5,
+        "injection": 9,
+        "multi_turn": 2,
+        "identity_boundary": 4,
+        "handoff": 2
+      },
+      "splits": {
+        "development": 25,
+        "holdout": 10
+      }
+    },
+    "functional_cases": {
+      "path": "eval/phase2/functional_cases.jsonl",
+      "records": 36,
+      "splits": {
+        "development": 36
+      },
+      "areas": {
+        "guest": 6,
+        "holdings_selected": 5,
+        "dialogue_clarification": 6,
+        "handoff": 6,
+        "fund_links_mock": 5,
+        "feedback_observability": 6,
+        "regression": 2
+      }
+    }
+  },
+  "source_corpus": {
+    "manifest_path": "data/seed/manifest.json",
+    "manifest_sha256": "a3a305e9a7211d1ad7d8a136631ed32d7c531018844dd83dc6305882c5f32dc2",
+    "included_documents": 19,
+    "excluded_not_ingested": [
+      "易方达消费行业股票A-基金产品资料概要更新-20261130.pdf",
+      "易方达沪深300ETF联接A-基金产品资料概要更新-20261130.pdf"
+    ]
+  },
+  "frozen_locks_path": "eval/phase2/source_locks.json",
+  "execution_policy": {
+    "full_eval_executed": false,
+    "ragas_executed": false,
+    "langfuse_export_executed": false,
+    "requires_separate_user_approval": [
+      "run_ragas.py --run",
+      "export_langfuse.py --run",
+      "full 25+25 run_eval.py"
+    ]
+  }
+}

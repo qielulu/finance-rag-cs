@@ -1,0 +1,113 @@
+{
+  "fixture_version": "phase2-langfuse-fixture-v1",
+  "synthetic_only": true,
+  "records": [
+    {
+      "trace_id": "fixture-trace-001",
+      "observations": [
+        {
+          "id": "fixture-root-001",
+          "name": "chat-answer",
+          "type": "SPAN",
+          "level": "DEFAULT",
+          "is_root": true,
+          "parent_observation_id": null,
+          "start_time": "2026-12-22T00:00:00Z",
+          "end_time": "2026-12-22T00:00:01Z",
+          "model": "fixture-model",
+          "input": "synthetic input that must not be exported",
+          "output": "synthetic output that must not be exported",
+          "metadata": {
+            "user_id": "fixture-user-001",
+            "session_id": "fixture-session-001",
+            "intent": "product_qa",
+            "answer_source": "kb",
+            "refused": false,
+            "citations_count": 2,
+            "selected_products": [
+              "110006"
+            ],
+            "slots": {
+              "fund_code": "110006",
+              "fee_type": "管理费"
+            },
+            "emotion": "neutral",
+            "handoff_suggested": false,
+            "handoff_requested": false,
+            "queried_funds": [
+              {
+                "fund_code": "110006",
+                "product_name": "易方达货币市场基金",
+                "short_name": "易方达货币A"
+              }
+            ]
+          },
+          "usage_details": {
+            "input": 120,
+            "output": 30,
+            "total": 150
+          }
+        },
+        {
+          "id": "fixture-generation-001",
+          "parent_observation_id": "fixture-root-001",
+          "name": "generation",
+          "type": "GENERATION",
+          "level": "DEFAULT",
+          "start_time": "2026-12-22T00:00:00.200Z",
+          "end_time": "2026-12-22T00:00:00.800Z",
+          "model": "fixture-model",
+          "input": "synthetic prompt",
+          "output": "synthetic answer",
+          "metadata": {
+            "guard_aborted": false
+          },
+          "usage_details": {
+            "input": 80,
+            "output": 20,
+            "total": 100
+          }
+        }
+      ],
+      "scores": [
+        {
+          "id": "fixture-score-001",
+          "trace_id": "fixture-trace-001",
+          "observation_id": "fixture-root-001",
+          "name": "user_feedback",
+          "data_type": "NUMERIC",
+          "value": 1,
+          "source": "API",
+          "timestamp": "2026-12-22T00:01:00Z",
+          "comment": "synthetic comment that must be redacted",
+          "metadata": {
+            "note": "synthetic metadata that must be redacted"
+          }
+        }
+      ]
+    },
+    {
+      "trace_id": "fixture-trace-002",
+      "observations": [
+        {
+          "id": "fixture-root-002",
+          "name": "chat-answer",
+          "type": "SPAN",
+          "level": "DEFAULT",
+          "is_root": true,
+          "parent_observation_id": null,
+          "start_time": "2026-12-22T00:02:00Z",
+          "end_time": "2026-12-22T00:02:02Z",
+          "model": "fixture-model",
+          "metadata": {
+            "intent": "weather",
+            "answer_source": "weather",
+            "refused": false,
+            "weather_provider": "fixture-only"
+          }
+        }
+      ],
+      "scores": []
+    }
+  ]
+}
