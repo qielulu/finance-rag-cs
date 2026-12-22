@@ -11,7 +11,7 @@
 - **原因**：两处文档冲突。若 import_processor 不删 `originals/` 而 import_server 也未删，会造成原文残留（违反总 PRD 验收 B6）；若两边都删，`delete_prefix` 幂等、无副作用。
 - **影响模块**：`processor/import_processor`（`service.delete_document` / `cli --delete`）、`web/import_server`（删除文档流程）、`contracts/api.md` §2.1、`contracts/data-model.md` §5、总 PRD §5.3 / 02 PRD §5.7。
 - **本分支临时处理**：按 02 PRD §5.7 实现——`delete_document` 同时删除 `originals/{doc_id}/` 与 `markdown/{doc_id}/`（均幂等；bucket 不存在时 `list_prefix` 吞 `S3Error` 返回空）。`import_server` 再删一次 `originals/` 不会有副作用。若 supervisor 裁定只删 `markdown/`，改动点仅 `nodes/f_index.py::delete_document` 两行即可。
-- **状态**：待 supervisor 处理。
+- **状态**：**已处理（contracts v1.3 裁定 APPROVED）**——`api.md` §2.1 / `data-model.md` §5 已改为双方幂等清理：`originals/{doc_id}/` 主责在 import_server，`delete_document` 作为防御性兜底同时清理；本分支既有实现（两个前缀都删）无需改动。
 
 ## CR-2：`effective_date` 未知值的表示（`null` vs `""`）
 
@@ -22,7 +22,7 @@
 - **原因**：`null` 与 `""` 混用会导致下游（Mongo 过滤、前端展示、Milvus 标量、评测断言）出现两种空值判断。
 - **影响模块**：`processor/import_processor`（`c_metadata` / `d_chunk`）、`web/import_server`（写入 `documents.effective_date`）、`processor/query_processor`（citation 不暴露该字段，基本无影响）、`contracts/api.md` / `data-model.md` / 02 PRD。
 - **本分支临时处理**：遵循契约 `api.md` §2.1，未知时输出 `""`（metadata 与 chunk 文档一致）；接受 LLM 返回 `null`/空串并归一为 `""`。若裁定改为 `None`，改动点为 `c_metadata.EMPTY_EFFECTIVE_DATE` 及 `_finalize_metadata`。
-- **状态**：待 supervisor 处理。
+- **状态**：**已处理（contracts v1.3 裁定 APPROVED）**——统一为 `""`（空字符串），LLM 返回 `null`/空串归一为 `""`；本分支实现与裁定一致（`EMPTY_EFFECTIVE_DATE = ""`）。RW-002 v2 补充：优先文档自身日期（报告送出/更新/公告/编制日期或文件名日期），解析中文数字日期，仅找不到文档日期时才回退基金合同生效日并写 warning；未知仍输出 `""`。
 
 ## 说明（非契约变更请求，供评审/下游知悉）
 

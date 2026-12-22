@@ -48,23 +48,46 @@ _TYPE_FIELD_RE = re.compile(
     r"(?:基金类型|产品类型|投资类型|基金类别|产品类别|产品种类)\s*[:：]?\s*([^\n]{1,40})"
 )
 _DATE_BODY = r"((?:19|20)\d{2})\s*[年\-/.]\s*(\d{1,2})\s*[月\-/.]\s*(\d{1,2})\s*日?"
-_DATE_AFTER_KW_RE = re.compile(r"[^\d\n]{0,12}" + _DATE_BODY)
-# Document-level date keywords are checked before generic "生效日/生效" so that
-# "基金合同生效日 2013年…" is not mistaken for the document's update/effective date.
+_NUM_DATE_RE = re.compile(_DATE_BODY)
+_CN_DATE_RE = re.compile(
+    r"([〇零一二三四五六七八九]{4})\s*年\s*([一二三四五六七八九十]{1,3})\s*月\s*([一二三四五六七八九十]{1,3})\s*日"
+)
+_FILENAME_COMPACT_DATE_RE = re.compile(r"(?<!\d)((?:19|20)\d{2})(\d{2})(\d{2})(?!\d)")
+# Document's own dates first (report dispatch/update/announcement/compile date, then
+# filename date); "基金合同生效日" is only a fallback and must carry a warning.
 _DATE_KEYWORDS: tuple[str, ...] = (
+    "报告送出日期",
     "更新日期",
     "公告日期",
     "发布日期",
-    "生效日期",
     "送出日期",
     "编制日期",
+    "生效日期",
+)
+_FALLBACK_DATE_KEYWORDS: tuple[str, ...] = (
+    "基金合同生效日",
+    "合同生效日",
+    "基金合同于",
+    "成立日",
     "生效日",
     "生效",
 )
 
+# Self-built catalogue / capability documents are not fund announcements.
+CATALOG_MARKERS: tuple[str, ...] = ("产品目录", "能力说明")
+CATALOG_METADATA: dict[str, str] = {
+    "product_name": "易方达基金产品目录",
+    "product_type": "其他",
+    "risk_level": "未知",
+    "effective_date": "",
+    "source_type": "other",
+}
+
 # Product-name suffix handling: cut at the earliest document-type keyword, then trim tails.
 _PRODUCT_CUT_KEYWORDS: tuple[str, ...] = (
     "基金产品资料概要",
+    "基金产品资料",
+    "基金产品",
     "产品资料概要",
     "产品概要",
     "招募说明书",
@@ -109,11 +132,67 @@ def extract_first_h1(markdown: str) -> str | None:
     return None
 
 
+def _leading_h1_fragments(markdown: str) -> list[str]:
+    """Level-1 headings forming the leading heading block (MinerU may split one title across lines)."""
+    fragments: list[str] = []
+    fence: str | None = None
+    started = False
+    for line in (markdown or "").split("\n"):
+        fm = _FENCE_RE.match(line)
+        if fm:
+            fence = None if fence else fm.group(1)
+            break
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if fence:
+            break
+        hm = _H1_RE.match(stripped)
+        if hm:
+            fragments.append(hm.group(1).strip())
+            started = True
+            continue
+        if started or stripped:
+            break
+    return fragments
+
+
 def extract_title(markdown: str, filename: str) -> str:
+    fragments = _leading_h1_fragments(markdown)
+    if fragments:
+        return normalize_name_spaces("".join(fragments))
     h1 = extract_first_h1(markdown)
     if h1:
-        return h1
-    return strip_extension(filename)
+        return normalize_name_spaces(h1)
+    return normalize_name_spaces(strip_extension(filename))
+
+
+def _repair_title_with_product_name(title: str, product_name: str) -> str:
+    """If the heading's fund-name part was truncated, rebuild it from the full product name."""
+    t = normalize_name_spaces(title)
+    pn = normalize_name_spaces(product_name)
+    if not t or not pn or t.startswith(pn):
+        return t
+    k = 0
+    limit = min(len(t), len(pn))
+    while k < limit and t[k] == pn[k]:
+        k += 1
+    if k >= 6 and k < len(pn):
+        return pn + t[k:]
+    return t
+
+
+def _complete_title_from_filename(title: str, product_name: str, filename: str) -> str:
+    """When the H1 is only the fund name (report title on a separate non-H1 line), append the doc type."""
+    t = normalize_name_spaces(title)
+    pn = normalize_name_spaces(product_name)
+    if pn and t == pn:
+        stem = normalize_name_spaces(strip_extension(filename))
+        if stem.startswith(pn):
+            rest = stem[len(pn) :].lstrip("-_—–· ")
+            if rest and any(k in rest for k in ("报告", "概要", "说明书", "合同", "公告")):
+                return pn + rest
+    return t
 
 
 def _strip_product_suffixes(raw: str) -> str:
@@ -147,14 +226,55 @@ _GENERIC_NAME_TOKENS = frozenset(
 )
 
 
+def normalize_name_spaces(value: str) -> str:
+    """Normalize OCR/MinerU spacing inside Chinese names.
+
+    ``易方达沪深 300 交易型…`` -> ``易方达沪深300交易型…``;
+    ``易方达增强回 报债券A`` -> ``易方达增强回报债券A``.
+    Only spaces/tabs are touched (never newlines).
+    """
+    s = (value or "").replace("\u3000", " ")
+    s = re.sub(r"[ \t]+", " ", s).strip()
+    s = re.sub(r"(?<=[\u4e00-\u9fff])[ \t]+(?=[\u4e00-\u9fff])", "", s)
+    s = re.sub(r"[ \t]*(\d+)[ \t]*", r"\1", s)
+    s = re.sub(r"(?<=\d)[ \t]+(?=[A-Za-z])", "", s)
+    s = re.sub(r"(?<=[A-Za-z])[ \t]+(?=\d)", "", s)
+    return s.strip()
+
+
+def is_full_fund_name(name: Any) -> bool:
+    """True when ``name`` looks like a fund's full name (ends with 基金, e.g. …证券投资基金)."""
+    return isinstance(name, str) and len(name.strip()) >= 6 and name.strip().endswith("基金")
+
+
+def extend_product_name_from_body(name: str, markdown: str) -> str:
+    """Repair a heading truncated by line wrapping, e.g. ``…证券投资基金联`` + ``接基金`` in body."""
+    if not name or name.endswith("基金"):
+        return name
+    md_norm = normalize_name_spaces(markdown or "")
+    start = 0
+    while True:
+        idx = md_norm.find(name, start)
+        if idx == -1:
+            return name
+        tail = md_norm[idx + len(name) : idx + len(name) + 12]
+        m = re.match(r"^([\u4e00-\u9fffA-Za-z0-9]{1,8}?基金)", tail)
+        if m:
+            candidate = name + m.group(1)
+            if candidate.endswith("基金") and len(candidate) > len(name):
+                return candidate
+        start = idx + 1
+
+
 def derive_product_name(raw: str, filename: str) -> str:
-    candidate = _strip_product_suffixes(raw)
+    raw_norm = normalize_name_spaces(raw)
+    file_norm = normalize_name_spaces(strip_extension(filename))
+    candidate = _strip_product_suffixes(raw_norm)
     if len(candidate) < 2 or candidate in _GENERIC_NAME_TOKENS:
-        candidate = _strip_product_suffixes(strip_extension(filename))
+        candidate = _strip_product_suffixes(file_norm)
     if len(candidate) < 2 or candidate in _GENERIC_NAME_TOKENS:
-        fallback = strip_extension(filename) or (filename or "")
-        candidate = fallback.strip()
-    return candidate
+        candidate = file_norm or normalize_name_spaces(filename)
+    return normalize_name_spaces(candidate)
 
 
 # --------------------------------------------------------------------- product_type
@@ -219,28 +339,119 @@ def extract_source_type(filename: str, title: str, text: str) -> str:
 
 
 # --------------------------------------------------------------------- effective_date
-def _normalize_date(year: str, month: str, day: str) -> str | None:
+def _normalize_date(year: Any, month: Any, day: Any) -> str | None:
     try:
         d = _dt.date(int(year), int(month), int(day))
-    except ValueError:
+    except (ValueError, TypeError):
         return None
     return d.isoformat()
 
 
-def extract_effective_date(text: str, filename: str = "") -> str | None:
-    """Find a date near 生效/更新/公告 keywords; returns YYYY-MM-DD or None."""
-    src = text or ""
-    for kw in _DATE_KEYWORDS:
-        for m in re.finditer(re.escape(kw), src):
-            window = src[m.end() : m.end() + 40]
-            dm = _DATE_AFTER_KW_RE.match(window)
-            if not dm:
-                continue
-            # "生效日" followed by a word boundary check isn't needed; first valid date wins.
-            iso = _normalize_date(dm.group(1), dm.group(2), dm.group(3))
+_CN_DIGITS = {"〇": 0, "零": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+
+
+def _cn_year(s: str) -> int | None:
+    if len(s) != 4 or any(c not in _CN_DIGITS for c in s):
+        return None
+    return int("".join(str(_CN_DIGITS[c]) for c in s))
+
+
+def _cn_month_day(s: str) -> int | None:
+    if not s:
+        return None
+    if "十" in s:
+        left, _, right = s.partition("十")
+        if len(left) > 1 or len(right) > 1:
+            return None
+        tens = 1 if left == "" else _CN_DIGITS.get(left)
+        ones = 0 if right == "" else _CN_DIGITS.get(right)
+        if tens is None or ones is None:
+            return None
+        return tens * 10 + ones
+    if len(s) == 1:
+        return _CN_DIGITS.get(s)
+    return None
+
+
+def parse_cn_date(text: str) -> str | None:
+    """Parse a Chinese-numeral date such as ``二〇二六年十月二十七日`` -> ``2026-10-27``."""
+    compact = re.sub(r"[ \t]+", "", text or "")
+    m = _CN_DATE_RE.search(compact)
+    if not m:
+        return None
+    year = _cn_year(m.group(1))
+    month = _cn_month_day(m.group(2))
+    day = _cn_month_day(m.group(3))
+    if year is None or month is None or day is None:
+        return None
+    return _normalize_date(year, month, day)
+
+
+def _parse_date_near(src: str, keyword: str) -> str | None:
+    """Find an ASCII or Chinese-numeral date shortly after ``keyword`` on the same line."""
+    for m in re.finditer(re.escape(keyword), src):
+        line_part = src[m.end() : m.end() + 40].split("\n", 1)[0][:32]
+        if not line_part.strip():
+            continue
+        candidates: list[tuple[int, str | None]] = []
+        nm = _NUM_DATE_RE.search(line_part)
+        if nm:
+            candidates.append((nm.start(), _normalize_date(nm.group(1), nm.group(2), nm.group(3))))
+        compact = re.sub(r"[ \t]+", "", line_part)
+        cm = _CN_DATE_RE.search(compact)
+        if cm:
+            year = _cn_year(cm.group(1))
+            month = _cn_month_day(cm.group(2))
+            day = _cn_month_day(cm.group(3))
+            if year is not None and month is not None and day is not None:
+                candidates.append((cm.start(), _normalize_date(year, month, day)))
+        for _pos, iso in sorted(candidates, key=lambda x: x[0]):
             if iso:
                 return iso
     return None
+
+
+def extract_date_from_filename(filename: str) -> str | None:
+    """Extract a document date from a filename such as ``…-20261130.pdf`` / ``2026-11-30``."""
+    stem = strip_extension(filename or "")
+    if not stem:
+        return None
+    for m in _FILENAME_COMPACT_DATE_RE.finditer(stem):
+        iso = _normalize_date(m.group(1), m.group(2), m.group(3))
+        if iso:
+            return iso
+    for m in _NUM_DATE_RE.finditer(stem):
+        iso = _normalize_date(m.group(1), m.group(2), m.group(3))
+        if iso:
+            return iso
+    return None
+
+
+def extract_effective_date_with_basis(text: str, filename: str = "") -> tuple[str | None, str | None]:
+    """Return ``(date, fallback_warning_or_None)``.
+
+    Priority: the document's own date (report dispatch / update / announcement /
+    compile date in text, then filename date); only if none exists fall back to
+    基金合同生效日 with a warning.
+    """
+    src = text or ""
+    for kw in _DATE_KEYWORDS:
+        iso = _parse_date_near(src, kw)
+        if iso:
+            return iso, None
+    iso = extract_date_from_filename(filename or "")
+    if iso:
+        return iso, None
+    for kw in _FALLBACK_DATE_KEYWORDS:
+        iso = _parse_date_near(src, kw)
+        if iso:
+            return iso, f"effective_date 未找到文档自身日期，已回退基金合同生效日 {iso}（关键词：{kw}）"
+    return None, None
+
+
+def extract_effective_date(text: str, filename: str = "") -> str | None:
+    """Date-only wrapper around :func:`extract_effective_date_with_basis`."""
+    return extract_effective_date_with_basis(text, filename)[0]
 
 
 # --------------------------------------------------------------------- risk_level
@@ -298,51 +509,129 @@ def extract_explicit_risk_level(text: str) -> str | None:
     return None
 
 
-def infer_risk_level(text: str, filename: str, product_type: str) -> tuple[str, str | None]:
-    """Return ``(risk_level, basis_or_None)``.
+# Risk wording that describes the product itself (not boilerplate such as
+# "托管业务高风险环节" or generic risk-scope mentions).
+_SELF_RISK_RE = re.compile(
+    r"(?:本基金|本产品|本理财产品|本集合计划|本计划|该基金)[^。；;！？\n]{0,16}?"
+    r"(?:属于|为|是|风险等级为|风险评级为|的风险等级为|的风险评级为)\s*"
+    r"(?P<p1>中低风险|中高风险|中等风险|中风险|较低风险|低风险|高风险)"
+    r"|(?:风险等级|风险评级|风险级别)\s*(?:为|是|[:：])\s*"
+    r"(?P<p2>中低风险|中高风险|中等风险|中风险|较低风险|低风险|高风险)"
+    r"|(?:风险收益特征|风险特征)\s*(?:为|是|[:：])\s*"
+    r"(?P<p3>中低风险|中高风险|中等风险|中风险|较低风险|低风险|高风险)"
+)
 
-    ``basis`` is None when the level was stated explicitly in the text; otherwise it
-    describes the conservative inference (to be surfaced as a warning).
+# Product-identity keywords for high-risk varieties (R5). Checked only against the
+# fund's identity (title/product name/filename/基金简称/基金名称 fields), never against
+# generic investment-scope or boilerplate sentences in the body.
+_HIGH_RISK_IDENTITY_KEYWORDS: tuple[str, ...] = ("科创板", "创业板", "北交所", "QDII", "海外", "杠杆", "商品")
+
+_IDENTITY_FIELD_RE = re.compile(
+    r"(?:基金全称|基金名称|基金简称|下属基金简称|下属分级基金的基金简称|场内简称|扩位简称)"
+    r"\s*[:：]?\s*(?:</td>\s*<td[^>]*>)?\s*([^<\n|]{2,80})"
+)
+
+
+def _extract_identity_fields(markdown: str) -> str:
+    """Fund identity strings from labelled fields / HTML tables (基金简称, 基金名称, ...)."""
+    values = [m.group(1).strip() for m in _IDENTITY_FIELD_RE.finditer(markdown or "")]
+    return "\n".join(v for v in values if v and v.upper() not in ("X", "XX"))
+
+
+def _identity_text(markdown: str, filename: str, title: str = "", product_name: str = "") -> str:
+    h1 = extract_first_h1(markdown) or ""
+    combined = "\n".join(p for p in (title, product_name, h1, filename, _extract_identity_fields(markdown)) if p)
+    return normalize_risk_text(normalize_name_spaces(combined))
+
+
+def _explicit_self_risk_word(text: str) -> str | None:
+    """Return the risk phrase when the text explicitly describes this product's risk level."""
+    m = _SELF_RISK_RE.search(text or "")
+    if not m:
+        return None
+    return m.group("p1") or m.group("p2") or m.group("p3")
+
+
+def _has_high_risk_identity(identity: str) -> bool:
+    return any(k.upper() in identity.upper() for k in _HIGH_RISK_IDENTITY_KEYWORDS)
+
+
+def _infer_fixed_income_risk(text: str, identity: str) -> tuple[str, str]:
+    # Enhanced / convertible / secondary-market bond funds -> R3.
+    if any(k in identity for k in ("转债", "可转债", "双债", "二级债", "一级债", "增强")):
+        return "R3", "固收类产品身份含增强/可转债/二级债等关键词"
+    # Pure bond / short bond funds -> R2.
+    if any(k in identity for k in ("纯债", "短债", "利率债", "中长期纯债")):
+        return "R2", "产品类型为固收类（纯债/短债）"
+    # Text evidence: a pure-bond fund explicitly excludes convertibles / secondary-market stocks.
+    if re.search(
+        r"(?:不参与|不投资于?|不直接[^。；\n]{0,12}买入|不申购)[^。；\n]{0,16}(?:可转换债券|可转债|股票)",
+        text,
+    ):
+        return "R2", "产品类型为固收类，文本明确不参与可转债/股票投资"
+    # Otherwise, the ability to invest in convertibles marks it as a secondary-market bond fund (R3).
+    if re.search(r"(?:投资于|投资范围|可投资|可转换债券|可转债)[^。；\n]{0,60}(?:可转换债券|可转债)", text) or re.search(
+        r"可转换债券|可转债", text
+    ):
+        return "R3", "固收类产品文本显示可投资可转换债券（二级债/可转债增强特征）"
+    return "R2", "产品类型为固收类"
+
+
+def infer_risk_level(
+    text: str,
+    filename: str,
+    product_type: str,
+    title: str = "",
+    product_name: str = "",
+) -> tuple[str, str | None]:
+    """Return ``(risk_level, basis_or_None)`` following the conservative PRD 5.3 mapping.
+
+    ``basis`` is None when the level was stated explicitly as an R-level in the text;
+    otherwise it describes the inference (surfaced as a warning). Generic boilerplate
+    (e.g. 招募说明书 trustee/internal-control clauses or investment-scope mentions of
+    科创板/创业板/QDII) must not trigger R5.
     """
     explicit = extract_explicit_risk_level(text)
     if explicit:
         return explicit, None
 
     t = text or ""
-    combined = f"{filename}\n{t[:8000]}"
+    identity = _identity_text(t, filename, title=title, product_name=product_name)
 
-    # Explicit risk wording (check longer phrases first).
-    if "中低风险" in t:
-        return "R2", "文中出现「中低风险」"
-    if "中高风险" in t:
-        return "R4", "文中出现「中高风险」"
-    if "中等风险" in t or re.search(r"风险(?:等级|评级|水平|程度)?\s*(?:为|是|[:：])?\s*中风险", t):
-        return "R3", "文中出现「中等风险/中风险」"
-    if "较低风险" in t:
-        return "R2", "文中出现「较低风险」"
-    if re.search(r"(?<!较)(?<!中)低风险", t):
-        if product_type == "现金管理类" or any(k in combined for k in ("货币市场基金", "货币基金", "现金管理")):
-            return "R1", "文中出现「低风险」且为货币/现金管理类产品"
-        if product_type == "固收类" or any(k in combined for k in ("纯债", "短债", "债券型")):
-            return "R2", "文中出现「低风险」且为债券/固收类产品"
-        return "R2", "文中出现「低风险」"
-    if re.search(r"(?<!较)(?<!中)高风险", t):
-        return "R5", "文中出现「高风险」"
+    # 1) wording that explicitly describes this product's own risk level
+    phrase = _explicit_self_risk_word(t)
+    if phrase == "低风险":
+        if product_type == "现金管理类" or any(k in identity for k in ("货币", "现金管理")):
+            return "R1", "文中明确为「低风险」且为货币/现金管理类产品"
+        if product_type == "固收类" or any(k in identity for k in ("纯债", "短债", "债券")):
+            return "R2", "文中明确为「低风险」且为债券/固收类产品"
+        return "R2", "文中明确为「低风险」"
+    if phrase:
+        mapping = {
+            "中低风险": "R2",
+            "中高风险": "R4",
+            "中等风险": "R3",
+            "中风险": "R3",
+            "较低风险": "R2",
+            "高风险": "R5",
+        }
+        level = mapping.get(phrase)
+        if level:
+            return level, f"文中明确描述本产品为「{phrase}」"
 
-    # Product-type fallback (conservative mapping per PRD 5.3).
+    # 2) product-type based conservative mapping (consistent across a product's documents)
     if product_type == "现金管理类":
         return "R1", "产品类型为现金管理类"
     if product_type == "固收类":
-        if any(k in combined for k in ("二级债", "一级债", "可转债", "转债", "增强")):
-            return "R3", "固收类中含二级债/可转债/增强策略关键词"
-        return "R2", "产品类型为固收类"
-    if product_type == "混合类":
-        return "R4", "产品类型为混合类"
-    if product_type == "权益类":
-        if any(k in combined for k in ("科创板", "创业板", "北交所", "QDII", "商品", "杠杆")):
-            return "R5", "权益类中含科创板/创业板/北交所/QDII 等高风险品种关键词"
-        return "R4", "产品类型为权益类"
-    # product_type == "其他": fall back to text keywords
+        level, basis = _infer_fixed_income_risk(t, identity)
+        return level, basis
+    if product_type in ("混合类", "权益类"):
+        if _has_high_risk_identity(identity):
+            return "R5", f"{product_type}且产品身份含科创板/创业板/北交所/QDII/海外等高风险品种关键词"
+        return "R4", f"产品类型为{product_type}"
+
+    # 3) product_type == "其他": fall back to text/identity keywords (short window only)
+    combined = normalize_risk_text(normalize_name_spaces(f"{filename}\n{t[:8000]}"))
     if any(k in combined for k in ("货币市场基金", "货币基金", "现金管理")):
         return "R1", "文中识别为货币/现金管理类产品"
     if any(k in combined for k in ("纯债", "短债", "中长期纯债")):
@@ -357,25 +646,61 @@ def infer_risk_level(text: str, filename: str, product_type: str) -> tuple[str, 
 
 
 # --------------------------------------------------------------------- rules bundle
+def is_catalog_document(markdown: str, filename: str) -> bool:
+    """Self-built catalogue / capability docs (产品目录 / 能力说明) are not fund announcements."""
+    h1 = extract_first_h1(markdown) or ""
+    hay = f"{filename}\n{h1}"
+    return any(marker in hay for marker in CATALOG_MARKERS)
+
+
+def catalog_rule_metadata(markdown: str, filename: str) -> dict[str, Any]:
+    h1 = extract_first_h1(markdown) or strip_extension(filename)
+    title = re.sub(r"\s*[·•|｜]\s*", "", normalize_name_spaces(h1)).strip() or strip_extension(filename)
+    return {
+        "title": title,
+        "product_name": CATALOG_METADATA["product_name"],
+        "product_type": CATALOG_METADATA["product_type"],
+        "risk_level": CATALOG_METADATA["risk_level"],
+        "effective_date": CATALOG_METADATA["effective_date"],
+        "source_type": CATALOG_METADATA["source_type"],
+    }
+
+
 def extract_rule_metadata(markdown: str, filename: str) -> dict[str, Any]:
-    """Rule-only extraction (no network); always returns the 6 metadata keys."""
+    """Rule-only extraction (no network); always returns the 6 metadata keys.
+
+    Internal flags prefixed with ``_`` are stripped by ``metadata_node`` before the
+    metadata dict is returned to callers.
+    """
     md = markdown or ""
+    if is_catalog_document(md, filename):
+        meta = catalog_rule_metadata(md, filename)
+        meta.update({"_risk_basis": None, "_date_basis": None, "_catalog": True})
+        return meta
+
     title = extract_title(md, filename)
     h1 = extract_first_h1(md)
-    product_type = extract_product_type(filename, md, title=title)
-    risk_level, risk_basis = infer_risk_level(md, filename, product_type)
-    effective_date = extract_effective_date(md, filename) or EMPTY_EFFECTIVE_DATE
-    source_type = extract_source_type(filename, title, md)
     product_name = derive_product_name(h1 if h1 else strip_extension(filename), filename)
+    product_name = extend_product_name_from_body(product_name, md)
+    title = _repair_title_with_product_name(title, product_name)
+    title = _complete_title_from_filename(title, product_name, filename)
+    product_type = extract_product_type(filename, md, title=title)
+    risk_level, risk_basis = infer_risk_level(
+        md, filename, product_type, title=title, product_name=product_name
+    )
+    effective_date, date_basis = extract_effective_date_with_basis(md, filename)
+    source_type = extract_source_type(filename, title, md)
     return {
         "title": title,
         "product_name": product_name,
         "product_type": product_type,
         "risk_level": risk_level,
-        "effective_date": effective_date,
+        "effective_date": effective_date or EMPTY_EFFECTIVE_DATE,
         "source_type": source_type,
         # internal flags (stripped before returning metadata)
         "_risk_basis": risk_basis,
+        "_date_basis": date_basis,
+        "_catalog": False,
     }
 
 
@@ -391,6 +716,46 @@ def _valid_date(value: Any) -> str | None:
     return _normalize_date(m.group(1), m.group(2), m.group(3))
 
 
+_DOC_SUFFIXES: tuple[str, ...] = (
+    "基金产品资料概要更新",
+    "基金产品资料概要",
+    "产品资料概要更新",
+    "产品资料概要",
+    "更新的招募说明书",
+    "招募说明书",
+    "季度报告",
+    "年度报告",
+    "中期报告",
+    "基金合同",
+    "理财产品说明书",
+    "产品说明书",
+    "风险揭示书",
+)
+
+
+def _prefer_rule_title(llm_title: str, rule_title: str) -> bool:
+    """True when the rule title is more complete than a shortened LLM title.
+
+    Examples: LLM returns only the fund name (a prefix of the rule title), or an
+    abbreviated fund short name + same document suffix (``…ETF联接基金-2026年第3季度报告``)
+    instead of the full fund name + suffix from the rule layer.
+    """
+    llm_n = normalize_name_spaces(llm_title)
+    rule_n = normalize_name_spaces(rule_title)
+    if not rule_n or not llm_n or rule_n == llm_n or len(rule_n) <= len(llm_n):
+        return False
+    if rule_n.startswith(llm_n):
+        return True
+    k = 0
+    while k < len(rule_n) and k < len(llm_n) and rule_n[k] == llm_n[k]:
+        k += 1
+    if k < 6:
+        return False
+    llm_compact = re.sub(r"[\s\-—_]+", "", llm_n)
+    rule_compact = re.sub(r"[\s\-—_]+", "", rule_n)
+    return any(rule_compact.endswith(s) and llm_compact.endswith(s) for s in _DOC_SUFFIXES)
+
+
 def merge_metadata(
     rule_meta: dict[str, Any],
     llm_meta: dict[str, Any] | None,
@@ -404,12 +769,25 @@ def merge_metadata(
 
     invalid: list[str] = []
 
-    for key in ("title", "product_name"):
-        value = llm_meta.get(key)
-        if isinstance(value, str) and value.strip():
-            merged[key] = value.strip()
-        elif value not in (None, ""):
-            invalid.append(key)
+    title_value = llm_meta.get("title")
+    if isinstance(title_value, str) and title_value.strip():
+        llm_title = normalize_name_spaces(title_value.strip())
+        rule_title = str(rules.get("title") or "")
+        if _prefer_rule_title(llm_title, rule_title):
+            merged["title"] = rule_title
+        else:
+            merged["title"] = llm_title
+    elif title_value not in (None, ""):
+        invalid.append("title")
+
+    # product_name: a rule-derived full fund name (…基金) is never overridden by an LLM
+    # answer (LLMs tend to return the share-class short name such as 易方达纯债债券A).
+    pn_value = llm_meta.get("product_name")
+    if isinstance(pn_value, str) and pn_value.strip():
+        if not is_full_fund_name(rules.get("product_name")):
+            merged["product_name"] = normalize_name_spaces(pn_value.strip())
+    elif pn_value not in (None, ""):
+        invalid.append("product_name")
 
     def _enum_field(key: str, allowed: tuple[str, ...], *, rule_wins_if_not: Any) -> None:
         value = llm_meta.get(key)
@@ -501,25 +879,30 @@ def metadata_node(state: ImportState, progress_cb: ProgressCb | None = None) -> 
 
     rule_meta = extract_rule_metadata(cleaned_md, filename)
     risk_basis = rule_meta.pop("_risk_basis", None)
+    date_basis = rule_meta.pop("_date_basis", None)
+    is_catalog = bool(rule_meta.pop("_catalog", False))
     if risk_basis and rule_meta.get("risk_level") not in (None, "未知"):
         warnings.append(f"风险等级未在文中明确标注为 R 级，按规则推断为 {rule_meta['risk_level']}（依据：{risk_basis}）")
+    if date_basis:
+        warnings.append(date_basis)
 
     llm_meta: dict[str, Any] | None = None
-    try:
-        raw = llm_utils.chat_json(
-            METADATA_SYSTEM_PROMPT,
-            build_metadata_user_prompt(filename, cleaned_md),
-            model=settings.LLM_MODEL_LIGHT,
-        )
-        if isinstance(raw, dict):
-            llm_meta = raw
-        else:
-            raise ValueError(f"LLM 返回顶层类型异常: {type(raw).__name__}")
-    except Exception as exc:  # noqa: BLE001 - LLM failure is non-fatal
-        detail = str(exc).replace("\n", " ")[:200]
-        logger.warning("元数据 LLM 抽取失败，使用规则兜底: %s: %s", type(exc).__name__, detail)
-        warnings.append(f"元数据 LLM 抽取失败，已使用规则兜底: {type(exc).__name__}: {detail}")
-        llm_meta = None
+    if not is_catalog:
+        try:
+            raw = llm_utils.chat_json(
+                METADATA_SYSTEM_PROMPT,
+                build_metadata_user_prompt(filename, cleaned_md),
+                model=settings.LLM_MODEL_LIGHT,
+            )
+            if isinstance(raw, dict):
+                llm_meta = raw
+            else:
+                raise ValueError(f"LLM 返回顶层类型异常: {type(raw).__name__}")
+        except Exception as exc:  # noqa: BLE001 - LLM failure is non-fatal
+            detail = str(exc).replace("\n", " ")[:200]
+            logger.warning("元数据 LLM 抽取失败，使用规则兜底: %s: %s", type(exc).__name__, detail)
+            warnings.append(f"元数据 LLM 抽取失败，已使用规则兜底: {type(exc).__name__}: {detail}")
+            llm_meta = None
 
     metadata = _finalize_metadata(merge_metadata(rule_meta, llm_meta, warnings))
 
@@ -547,14 +930,24 @@ __all__ = [
     "PRODUCT_TYPES",
     "RISK_LEVELS",
     "SOURCE_TYPES",
+    "CATALOG_MARKERS",
+    "CATALOG_METADATA",
     "extract_rule_metadata",
     "extract_explicit_risk_level",
     "infer_risk_level",
     "extract_effective_date",
+    "extract_effective_date_with_basis",
+    "extract_date_from_filename",
+    "parse_cn_date",
     "extract_product_type",
     "extract_source_type",
     "extract_title",
     "derive_product_name",
+    "normalize_name_spaces",
+    "is_full_fund_name",
+    "extend_product_name_from_body",
+    "is_catalog_document",
+    "catalog_rule_metadata",
     "merge_metadata",
     "ensure_h1",
     "metadata_node",
