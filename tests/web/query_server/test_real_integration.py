@@ -72,6 +72,8 @@ def test_real_user_sync_sse_feedback_and_cleanup(real_client: TestClient):
         assert answer.status_code == 200, answer.text
         first = answer.json()["assistant_message"]
         assert first["citations"]
+        assert first["answer_source"] == "kb"
+        assert all(item["source"] == "kb" for item in first["citations"])
         cited_ids = {item["chunk_id"] for item in first["citations"]}
         stored_citations = list(
             mongo_utils.get_collection("chunks").find(
@@ -101,6 +103,7 @@ def test_real_user_sync_sse_feedback_and_cleanup(real_client: TestClient):
         # Worker B gives explicit return-guarantee keywords priority over
         # investment-advice keywords (e.g. "推荐一只稳赚的基金").
         assert refused_message["refusal_type"] == "return_guarantee"
+        assert refused_message["answer_source"] == "refusal"
         assert refused_message["citations"] == []
 
         feedback = client.post(
@@ -152,17 +155,92 @@ def test_real_user_sync_sse_feedback_and_cleanup(real_client: TestClient):
                 if event_name == "delta" and first_delta_ms is None:
                     first_delta_ms = (time.perf_counter() - stream_started) * 1000
         assert events[0][0] == "meta"
+        event_names = [name for name, _data in events]
+        assert any(name == "stage" for name in event_names)
+        assert event_names.index("meta") < event_names.index("stage")
+        assert event_names.index("stage") < event_names.index("delta")
         assert any(name == "delta" for name, _data in events)
         assert events[-1][0] == "done"
         assert first_delta_ms is not None
         assert first_delta_ms >= 0
 
         done_message = events[-1][1]["assistant_message"]
+        assert done_message["answer_source"] in {"kb", "web"}
         stored_done = mongo_utils.get_collection("messages").find_one(
             {"_id": done_message["id"], "user_id": settings.SEED_USER_USERNAME}
         )
         assert stored_done is not None
         assert stored_done["content"] == done_message["content"]
+    finally:
+        if conversation_id:
+            client.delete(f"/api/conversations/{conversation_id}")
+        _logout(client)
+
+
+def test_real_v15_weather_clarification_and_web_search(real_client: TestClient):
+    client = real_client
+    client.cookies.clear()
+    _login(client, settings.SEED_USER_USERNAME, settings.SEED_USER_PASSWORD)
+    conversation_id = None
+    try:
+        conversation_id = client.post("/api/conversations").json()["id"]
+
+        weather = client.post(
+            "/api/chat",
+            json={
+                "conversation_id": conversation_id,
+                "question": "宝安区明天天气怎么样？",
+                "web_search": False,
+            },
+        )
+        assert weather.status_code == 200, weather.text
+        weather_message = weather.json()["assistant_message"]
+        assert weather_message["answer_source"] == "weather"
+        assert weather_message["refused"] is False
+        assert weather_message["refusal_type"] is None
+        weather_citation = weather_message["citations"][0]
+        assert weather_citation["source"] == "weather"
+        assert weather_citation["provider"] in {"open-meteo", "wttr.in"}
+        assert weather_citation["title"]
+        assert weather_citation["url"]
+        assert weather_citation["snippet"]
+
+        clarify = client.post(
+            "/api/chat",
+            json={
+                "conversation_id": conversation_id,
+                "question": "朝阳区明天天气怎么样？",
+                "web_search": False,
+            },
+        )
+        assert clarify.status_code == 200, clarify.text
+        clarify_message = clarify.json()["assistant_message"]
+        assert clarify_message["answer_source"] == "weather"
+        assert clarify_message["refused"] is False
+        assert clarify_message["refusal_type"] is None
+        assert clarify_message["citations"] == []
+
+        web = client.post(
+            "/api/chat",
+            json={
+                "conversation_id": conversation_id,
+                "question": "易方达基金管理有限公司的官网网址是什么？",
+                "web_search": True,
+            },
+        )
+        assert web.status_code == 200, web.text
+        web_message = web.json()["assistant_message"]
+        assert web_message["refused"] is False
+        assert web_message["refusal_type"] is None
+        assert web_message["answer_source"] in {"general", "web"}
+        web_citations = [
+            item for item in web_message["citations"] if item["source"] == "web"
+        ]
+        assert web_citations
+        assert web_citations[0]["title"]
+        assert web_citations[0]["url"]
+        assert web_citations[0]["snippet"]
+        assert web_citations[0]["hostname"]
     finally:
         if conversation_id:
             client.delete(f"/api/conversations/{conversation_id}")

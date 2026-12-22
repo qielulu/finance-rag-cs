@@ -23,6 +23,7 @@ MOCK_ANSWER = (
 )
 MOCK_CITATION = CitationView(
     index=1,
+    source="kb",
     chunk_id="mock:0000",
     doc_id="mock",
     filename="示例基金产品资料概要.pdf",
@@ -47,6 +48,7 @@ def _refusal(question: str, intent: str, refusal_type: str, answer: str) -> Answ
         trace_id=None,
         latency_ms=350,
         model="mock",
+        answer_source="refusal",
     )
 
 
@@ -56,8 +58,9 @@ def answer_question(
     filters: dict[str, str] | None = None,
     user_id: str | None = None,
     conversation_id: str | None = None,
+    web_search: bool = False,
 ) -> AnswerResultView:
-    del history, filters, user_id, conversation_id
+    del history, filters, user_id, conversation_id, web_search
     if any(marker in question for marker in ("推荐", "该不该", "能不能买")):
         advice = settings.REFUSAL_ADVICE_TEXT or DEFAULT_REFUSAL_ADVICE
         return _refusal(question, "investment_advice", "investment_advice", advice)
@@ -74,6 +77,7 @@ def answer_question(
         trace_id=None,
         latency_ms=350,
         model="mock",
+        answer_source="kb",
     )
 
 
@@ -90,6 +94,7 @@ def stream_answer(
     filters: dict[str, str] | None = None,
     user_id: str | None = None,
     conversation_id: str | None = None,
+    web_search: bool = False,
 ) -> Iterator[dict[str, Any]]:
     result = answer_question(
         question,
@@ -97,6 +102,7 @@ def stream_answer(
         filters=filters,
         user_id=user_id,
         conversation_id=conversation_id,
+        web_search=web_search,
     )
     yield {
         "type": "meta",
