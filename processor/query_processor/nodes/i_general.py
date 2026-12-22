@@ -33,6 +33,7 @@ from ..observability import Trace
 from ..output_guard import SAFE_REPLY_TEXT, inspect_output
 from ..prompts.general_prompt import build_general_messages
 from ..state import QueryState
+from ..stream_guard import consume_guarded
 from ..web_support import normalize_web_results
 
 logger = get_logger(__name__)
@@ -139,27 +140,26 @@ def run(state: QueryState) -> dict:
         model=settings.LLM_MODEL_ANSWER,
     )
     started = time.perf_counter()
-    parts: list[str] = []
-    delta_count = 0
+    outcome = None
     try:
-        for piece in stream_chat(
+        stream = stream_chat(
             messages,
             model=settings.LLM_MODEL_ANSWER,
             temperature=settings.LLM_TEMPERATURE,
             max_tokens=MAX_GENERAL_TOKENS,
-        ):
-            if not piece:
-                continue
-            parts.append(piece)
-            delta_count += 1
-            emit_delta(piece)
+        )
+        outcome = consume_guarded(stream, emit_delta)
     except RetrievalPipelineError:
         raise
     except Exception as exc:  # noqa: BLE001 - stream failure / interruption
         elapsed = int((time.perf_counter() - started) * 1000)
         logger.warning("通用问答流式生成失败: %s", type(exc).__name__)
         span.end(
-            output={"error": type(exc).__name__, "delta_count": delta_count, "elapsed_ms": elapsed},
+            output={
+                "error": type(exc).__name__,
+                "delta_count": outcome.delta_count if outcome is not None else 0,
+                "elapsed_ms": elapsed,
+            },
             level="ERROR",
             status_message=GENERATION_FAILED,
         )
@@ -167,8 +167,60 @@ def run(state: QueryState) -> dict:
             GENERATION_FAILED, f"生成失败：{type(exc).__name__}: {exc}"
         ) from exc
 
-    raw_text = "".join(parts)
     elapsed = int((time.perf_counter() - started) * 1000)
+    if outcome.violation is not None:
+        violation = outcome.violation
+        logger.warning(
+            "通用问答流式输出守卫早停: violation=%s delta_count=%d elapsed_ms=%d",
+            violation,
+            outcome.delta_count,
+            elapsed,
+        )
+        span.end(
+            output={
+                "guard": violation,
+                "aborted": True,
+                "delta_count": outcome.delta_count,
+                "elapsed_ms": elapsed,
+            },
+            level="ERROR",
+        )
+        warnings.append(f"output_guard_early:{violation}")
+        if violation == "guarantee":
+            guard_text = get_refusal_guarantee_text()
+        elif violation == "advice":
+            guard_text = get_refusal_advice_text()
+        else:
+            guard_text = SAFE_REPLY_TEXT
+        answer = normalize_answer(ensure_reminder(guard_text))
+        trace.set_metadata(
+            guard_aborted=True,
+            refused=False,
+            refusal_type=None,
+            citations_count=0,
+            answer_source="general",
+            web_search=web_search_enabled,
+            web_results_count=len(web_results),
+            web_search_degraded=bool(degraded),
+            general_search_skipped=search_skipped or "",
+        )
+        return {
+            "intent": intent,
+            "rewritten_query": question,
+            "answer": answer,
+            "refused": False,
+            "refusal_type": None,
+            "citations": [],
+            "answer_source": "general",
+            "model": settings.LLM_MODEL_ANSWER,
+            "web_results": web_results,
+            "web_search_degraded": degraded,
+            "warnings": warnings,
+            "guard_aborted": True,
+        }
+
+    raw_text = outcome.text
+    delta_count = outcome.delta_count
     if not raw_text.strip():
         span.end(
             output={"error": "empty_output", "delta_count": delta_count, "elapsed_ms": elapsed},
