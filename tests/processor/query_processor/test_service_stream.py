@@ -190,7 +190,7 @@ def test_intent_llm_failure_falls_back_to_product_qa_and_answers(env):
     result = events[-1]["result"]
     assert result.refused is False
     assert result.intent == "product_qa"
-    assert env.embed_calls == [QUESTION]
+    assert env.embed_calls[0] == QUESTION
 
 
 # ------------------------------------------------------------- normal path
@@ -222,7 +222,7 @@ def test_normal_product_qa_full_chain(env):
     )
 
     # Retrieval boundaries were called in order with the rewritten query
-    assert env.embed_calls == [QUESTION]
+    assert env.embed_calls[0] == QUESTION  # primary embedding (+ expansion embedding follows)
     assert env.intent_calls[0]["user"] == QUESTION
     assert len(env.rerank_calls) == 1
     assert len(env.judge_calls) == 1
@@ -355,7 +355,7 @@ def test_rewrite_with_history_used_for_retrieval(env):
     }
     result = events[-1]["result"]
     assert result.rewritten_query == "天弘余额宝货币市场基金的赎回费是多少？"
-    assert env.embed_calls == ["天弘余额宝货币市场基金的赎回费是多少？"]
+    assert env.embed_calls[0] == "天弘余额宝货币市场基金的赎回费是多少？"
     assert len(env.rewrite_calls) == 1
     rewrite_user = env.rewrite_calls[0]["messages"][1]["content"]
     assert "管理费为0.30%" in rewrite_user and "它的赎回费呢？" in rewrite_user
@@ -369,7 +369,7 @@ def test_rewrite_failure_falls_back_to_original(env):
     events = _collect("它的赎回费呢？", history=[{"role": "user", "content": "上一轮问题"}])
     assert events[0]["rewritten_query"] == "它的赎回费呢？"
     assert events[-1]["result"].rewritten_query == "它的赎回费呢？"
-    assert env.embed_calls == ["它的赎回费呢？"]
+    assert env.embed_calls[0] == "它的赎回费呢？"
 
 
 def test_no_history_skips_rewrite_llm(env):
@@ -402,7 +402,7 @@ def test_malformed_history_is_ignored(env):
 def test_question_whitespace_normalized(env):
     events = _collect("  天弘余额宝货币市场基金\n\n的管理费是多少？  ")
     assert events[0]["rewritten_query"] == "天弘余额宝货币市场基金 的管理费是多少？"
-    assert env.embed_calls == ["天弘余额宝货币市场基金 的管理费是多少？"]
+    assert env.embed_calls[0] == "天弘余额宝货币市场基金 的管理费是多少？"
 
 
 # ----------------------------------------------------------- error handling

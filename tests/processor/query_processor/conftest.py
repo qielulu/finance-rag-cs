@@ -164,7 +164,20 @@ class MockEnv:
                 ]
             ]
         )
-        self.documents = FakeDocuments(["天弘余额宝货币市场基金", "易方达纯债债券型证券投资基金"])
+        self.documents = FakeDocuments(
+            docs=[
+                {
+                    "_id": "d1",
+                    "product_name": "天弘余额宝货币市场基金",
+                    "filename": "天弘余额宝货币市场基金-基金产品资料概要.pdf",
+                },
+                {
+                    "_id": "d2",
+                    "product_name": "易方达纯债债券型证券投资基金",
+                    "filename": "易方达纯债债券A-基金产品资料概要更新.pdf",
+                },
+            ]
+        )
         self.chunks = FakeChunks([doc_from_chunk(c) for c in sample_chunks])
         self.rerank_response = [
             {"index": 1, "relevance_score": 0.93},

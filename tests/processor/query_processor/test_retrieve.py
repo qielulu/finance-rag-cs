@@ -67,7 +67,20 @@ def test_hybrid_search_requests_and_candidate_join(monkeypatch):
             _doc("d1:9999", "未被召回的块"),
         ]
     )
-    documents = FakeDocuments(["天弘余额宝货币市场基金", "易方达纯债债券型证券投资基金"])
+    documents = FakeDocuments(
+        docs=[
+            {
+                "_id": "d1",
+                "product_name": "天弘余额宝货币市场基金",
+                "filename": "天弘余额宝货币市场基金-基金产品资料概要.pdf",
+            },
+            {
+                "_id": "d2",
+                "product_name": "易方达纯债债券型证券投资基金",
+                "filename": "易方达纯债债券A-基金产品资料概要更新.pdf",
+            },
+        ]
+    )
     calls, _, _ = _patch(monkeypatch, milvus, documents, chunks)
 
     state = {
@@ -78,16 +91,20 @@ def test_hybrid_search_requests_and_candidate_join(monkeypatch):
     }
     update = r.run(state)
 
-    # --- embedding called with the rewritten query
-    assert calls["embed"] == ["天弘余额宝货币市场基金的管理费是多少？"]
+    # --- embedding: primary query + deterministic fee-section expansion query (RW-005)
+    assert calls["embed"][0] == "天弘余额宝货币市场基金的管理费是多少？"
+    assert calls["embed"][1] == "天弘余额宝货币市场基金 基金运作相关费用 管理费 托管费 年费率"
+    assert len(calls["embed"]) == 2
 
-    # --- documents.distinct read-only query
+    # --- documents.distinct (+ find for aliases/filenames) read-only queries
     assert documents.distinct_calls == [("product_name", {"status": "completed"})]
+    assert len(documents.find_calls) == 1
 
-    # --- milvus request shape
+    # --- milvus request shape: primary filtered search + expansion search (same filter)
     assert milvus.has_calls == ["fin_chunks_v1"]
-    assert len(milvus.search_calls) == 1
+    assert len(milvus.search_calls) == 2
     call = milvus.search_calls[0]
+    assert milvus.search_calls[1]["reqs"][0].expr == call["reqs"][0].expr
     assert call["collection_name"] == "fin_chunks_v1"
     assert call["limit"] == 30
     assert call["output_fields"] == [

@@ -34,8 +34,9 @@ SPARSE = {1: 0.5, 7: 0.25}
 
 # ---- fake Milvus / Mongo ------------------------------------------------
 class FakeMilvus:
-    def __init__(self, hits=None, has=True, has_exc=None, search_exc=None):
+    def __init__(self, hits=None, has=True, has_exc=None, search_exc=None, hit_sequence=None):
         self.hits = hits if hits is not None else []
+        self.hit_sequence = list(hit_sequence) if hit_sequence is not None else None
         self.has = has
         self.has_exc = has_exc
         self.search_exc = search_exc
@@ -52,20 +53,40 @@ class FakeMilvus:
         self.search_calls.append(kwargs)
         if self.search_exc is not None:
             raise self.search_exc
+        if self.hit_sequence:
+            return self.hit_sequence.pop(0)
         return self.hits
 
 
 class FakeDocuments:
-    def __init__(self, names=None, exc=None):
-        self.names = names if names is not None else []
+    """Fake ``documents`` collection supporting ``distinct`` + ``find`` (product directory)."""
+
+    def __init__(self, names=None, exc=None, docs=None, find_exc=None):
         self.exc = exc
+        self.find_exc = find_exc
+        if docs is not None:
+            self.docs = [dict(d) for d in docs]
+            self.names = sorted({str(d.get("product_name") or "") for d in self.docs if d.get("product_name")})
+        else:
+            self.docs = [
+                {"_id": f"doc{i}", "product_name": n, "filename": f"{n}-基金产品资料概要.pdf"}
+                for i, n in enumerate(names or [])
+            ]
+            self.names = list(names or [])
         self.distinct_calls: list[tuple] = []
+        self.find_calls: list[tuple] = []
 
     def distinct(self, field, query):
         self.distinct_calls.append((field, query))
         if self.exc is not None:
             raise self.exc
         return list(self.names)
+
+    def find(self, query=None, projection=None):
+        self.find_calls.append((query, projection))
+        if self.find_exc is not None:
+            raise self.find_exc
+        return [dict(d) for d in self.docs]
 
 
 class FakeChunks:

@@ -373,10 +373,37 @@ def test_stage_failure_does_not_change_trace(env, monkeypatch):
 
 
 # --------------------------------------------------- v1.5 tools in traces
-def test_weather_tool_trace_span_and_metadata(monkeypatch):
+def _tomorrow_cn() -> str:
+    """Next day in Asia/Shanghai (RW-004: date-independent assertions)."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    return (datetime.now(ZoneInfo("Asia/Shanghai")).date() + timedelta(days=1)).isoformat()
+
+
+def test_weather_tool_trace_span_and_metadata(env, monkeypatch):
     _enable_langfuse(monkeypatch)
     client = FakeClient()
     monkeypatch.setattr(observability, "_get_client", lambda: client)
+
+    # Offline + date-independent: build the mocked weather payload with "tomorrow"
+    # computed dynamically in Asia/Shanghai (never a hard-coded calendar date).
+    tomorrow = _tomorrow_cn()
+    payload = dict(env.weather_result)
+    payload["answer"] = (
+        f"深圳市宝安区 {tomorrow}（周二）：阴，气温 10～19℃，降水概率 4%。\n"
+        "注：区级以所在城市预报为参考（当前展示深圳市预报）。\n数据来源：Open-Meteo\n\n"
+        "天气信息仅供参考，请以当地气象部门最新发布为准。"
+    )
+    payload["days"] = [{"date": tomorrow, "weekday": "周二", "offset": 1, "description": "阴"}]
+    payload["citations"] = [
+        dict(
+            env.weather_result["citations"][0],
+            title=f"深圳市 {tomorrow} 天气预报",
+            snippet=f"{tomorrow}（周二）阴，10～19℃，降水概率 4%",
+        )
+    ]
+    env.weather_result = payload
 
     events = list(stream_answer("宝安区明天天气怎么样？", user_id="worker-b"))
     result = events[-1]["result"]
@@ -394,7 +421,7 @@ def test_weather_tool_trace_span_and_metadata(monkeypatch):
     assert wm["status"] == "ok"
     assert wm["city"] == "深圳市"
     assert wm["district"] == "宝安区"
-    assert wm["dates"] == ["2026-12-22"]
+    assert wm["dates"] == [tomorrow]
     assert wm["provider"] == "open-meteo"
     assert "elapsed_ms" in wm
 
@@ -477,3 +504,57 @@ def test_general_path_trace(env, monkeypatch):
     assert meta["web_search"] is False
     assert meta["web_results_count"] == 0
     assert root.output["answer_source"] == "general"
+
+
+def test_product_filter_soft_merge_trace_metadata(env, monkeypatch):
+    """RW-005: alias-derived product filter + soft-filter merge are recorded in trace metadata/spans."""
+    _enable_langfuse(monkeypatch)
+    client = FakeClient()
+    monkeypatch.setattr(observability, "_get_client", lambda: client)
+
+    from .helpers import FakeChunks, FakeDocuments, FakeMilvus, doc_from_chunk, hit
+
+    matched_full = "易方达纯债债券型证券投资基金"
+    env.documents = FakeDocuments(
+        docs=[
+            {"_id": "d1", "product_name": "天弘余额宝货币市场基金", "filename": "天弘余额宝货币市场基金-基金产品资料概要.pdf"},
+            {"_id": "d2", "product_name": matched_full, "filename": "易方达纯债债券A-基金产品资料概要更新.pdf"},
+        ]
+    )
+    extra_doc = doc_from_chunk(
+        {
+            "chunk_id": "d2:0000",
+            "doc_id": "d2",
+            "text": "易方达纯债债券A 管理费 年费率 0.30%",
+            "filename": "易方达纯债债券A-基金产品资料概要更新.pdf",
+            "title": "易方达纯债债券A-基金产品资料概要更新.pdf",
+            "product_name": matched_full,
+            "product_type": "固收类",
+            "risk_level": "R2",
+            "section_path": "基金运作相关费用",
+        }
+    )
+    env.chunks = FakeChunks(list(env.chunks.docs) + [extra_doc])
+    filtered = [[hit("d1:0000", 0.031), hit("d1:0001", 0.029)]]
+    unfiltered = [[hit("d2:0000", 0.02, product_name=matched_full)]]
+    env.milvus = FakeMilvus(hit_sequence=[filtered, filtered, unfiltered])
+
+    events = list(stream_answer("易方达纯债债券A的管理费是多少？", user_id="worker-b"))
+    result = events[-1]["result"]
+    assert result.refused is False
+    root = client.roots[0]
+    meta = root.metadata
+    assert meta["matched_products"] == [matched_full]
+    assert meta["product_filter_alias_used"] is True
+    assert meta["soft_filter_merged"] is True
+    assert meta["recall_expanded"] is True
+    assert "soft_filter_merged_unfiltered" in meta["warnings"]
+
+    names = root.child_names()
+    ms_span = root.children[names.index("milvus_search")]
+    assert ms_span.output["alias_used"] is True
+    assert ms_span.output["soft_filter_merged"] is True
+    assert ms_span.output["matched_products"] == [matched_full]
+    assert ms_span.output["expansion_phrases"] == 1
+    assert ms_span.metadata["soft_filter_merged"] is True
+    assert ms_span.metadata["alias_used"] is True
