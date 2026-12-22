@@ -20,6 +20,7 @@ RW-005 recall fixes (v1.5.1):
 
 from __future__ import annotations
 
+import threading
 from typing import Any, Callable, Iterable
 
 from config.settings import settings
@@ -40,6 +41,19 @@ from ..observability import Span, Trace
 from ..state import QueryState
 
 logger = get_logger(__name__)
+
+#: ``utils.embedding_utils`` guards lazy model loading with a lock but the BGE-M3
+#: ``encode_queries`` inference itself is not guaranteed re-entrant across threads
+#: (FlagEmbedding / torch model). Serialize every query_processor embedding call
+#: (c_retrieve primary + expansions, O4 prefetch, across concurrent requests)
+#: without modifying ``utils/``.
+_EMBED_LOCK = threading.Lock()
+
+
+def embed_query_locked(text: str) -> tuple[Any, Any]:
+    """Call c_retrieve's module-level ``embed_query`` under the model lock."""
+    with _EMBED_LOCK:
+        return embed_query(text)
 
 OUTPUT_FIELDS: tuple[str, ...] = (
     "chunk_id",
@@ -554,18 +568,35 @@ def run(state: QueryState) -> dict:
 
     # ---- 1) local BGE-M3 query encoding --------------------------------
     embed_span = trace.span("embedding", input={"query": rewritten_query})
-    try:
-        dense_vec, sparse_vec = embed_query(rewritten_query)
-    except Exception as exc:  # noqa: BLE001 - infra failure → EMBEDDING_UNAVAILABLE
-        logger.warning("本地 BGE-M3 编码失败: %s", type(exc).__name__)
-        embed_span.end(
-            output={"error": type(exc).__name__},
-            level="ERROR",
-            status_message=EMBEDDING_UNAVAILABLE,
-        )
-        raise RetrievalPipelineError(
-            EMBEDDING_UNAVAILABLE, f"向量编码失败：{type(exc).__name__}: {exc}"
-        ) from exc
+    prefetch = state.get("embed_prefetch")
+    dense_vec: Any = None
+    sparse_vec: Any = None
+    reused_prefetch = False
+    # O4: reuse the first-turn prefetch only when it was computed for exactly this
+    # query (no history → rewrite returns the question unchanged; with history or a
+    # rewritten query mismatch the prefetch is ignored and the query is encoded normally).
+    if (
+        isinstance(prefetch, dict)
+        and prefetch.get("query") == rewritten_query
+        and prefetch.get("dense") is not None
+        and isinstance(prefetch.get("sparse"), dict)
+    ):
+        dense_vec = prefetch["dense"]
+        sparse_vec = prefetch["sparse"]
+        reused_prefetch = True
+    if not reused_prefetch:
+        try:
+            dense_vec, sparse_vec = embed_query_locked(rewritten_query)
+        except Exception as exc:  # noqa: BLE001 - infra failure → EMBEDDING_UNAVAILABLE
+            logger.warning("本地 BGE-M3 编码失败: %s", type(exc).__name__)
+            embed_span.end(
+                output={"error": type(exc).__name__},
+                level="ERROR",
+                status_message=EMBEDDING_UNAVAILABLE,
+            )
+            raise RetrievalPipelineError(
+                EMBEDDING_UNAVAILABLE, f"向量编码失败：{type(exc).__name__}: {exc}"
+            ) from exc
     embed_span.end(
         output={
             "dense_dim": len(dense_vec) if dense_vec is not None else 0,
@@ -599,7 +630,7 @@ def run(state: QueryState) -> dict:
             hits = _hybrid(client, dense_vec, sparse_vec, page_expr)
             search_count += 1
             for phrase in expansion_phrases:
-                exp_dense, exp_sparse = embed_query(f"{rewritten_query} {phrase}")
+                exp_dense, exp_sparse = embed_query_locked(f"{rewritten_query} {phrase}")
                 _merge_hits(hits, _hybrid(client, exp_dense, exp_sparse, page_expr))
                 search_count += 1
         elif len(matched_products) == 1:
@@ -608,7 +639,7 @@ def run(state: QueryState) -> dict:
             hits = _hybrid(client, dense_vec, sparse_vec, expr_p)
             search_count += 1
             for phrase in expansion_phrases:
-                exp_dense, exp_sparse = embed_query(f"{product} {phrase}")
+                exp_dense, exp_sparse = embed_query_locked(f"{product} {phrase}")
                 _merge_hits(hits, _hybrid(client, exp_dense, exp_sparse, expr_p))
                 search_count += 1
             if via_alias or not _hits_include_summary_doc(hits, doc_filenames):
@@ -629,7 +660,7 @@ def run(state: QueryState) -> dict:
                 _merge_hits(hits, _hybrid(client, dense_vec, sparse_vec, expr_p))
                 search_count += 1
                 for phrase in expansion_phrases:
-                    exp_dense, exp_sparse = embed_query(f"{product} {phrase}")
+                    exp_dense, exp_sparse = embed_query_locked(f"{product} {phrase}")
                     _merge_hits(hits, _hybrid(client, exp_dense, exp_sparse, expr_p))
                     search_count += 1
             if via_alias or not _hits_include_summary_doc(hits, doc_filenames):
