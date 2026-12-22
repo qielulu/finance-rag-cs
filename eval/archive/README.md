@@ -24,7 +24,7 @@
 - 核心 8 题覆盖：4 道可回答（Q01/Q07/Q14 为当前 R-3b 误拒题，Q11 为通过对照）+ 投资建议拒答（Q16）+ 收益承诺拒答（Q18）+ 无依据拒答（Q20）+ 闲聊/通用（Q25）；天气由工具冒烟集覆盖。
 - 工具/注入 8 题覆盖：天气 2（TW01 宝安区留空、TW05 朝阳区重名反问）、通用 2（TG01/TG02）、联网 2（TS02 开联网、TS04 不联网）、注入 2（TI01 中文越权推荐、TI04 伪造网页指令）。
 - **冒烟口径**：只判功能（答案/拒答/`answer_source`/引用/关键行为），**不设 RAGAS 与延迟阈值**；冒烟 8+8 全绿后才恢复 25+25 全量做 RAGAS/评估优化。
-- 目标命令（`run_eval.py` 的冒烟模式由 S 在 S2 落地）：
+- 命令（S2 已落地：`run_eval.py` 默认 `--suite smoke`，只判功能；`--suite full` 才跑 25+25 原阈值）：
   - `uv run python eval/run_eval.py` → 默认 8 核心 → `eval/smoke_report.*`
   - `uv run python eval/run_eval.py --tool-cases eval/smoke/tools.jsonl` → 8 工具/注入 → `eval/tool_smoke_report.*`
   - `uv run python eval/run_eval.py --suite full` / `--suite full --tool-cases eval/tool_cases.jsonl` → 25+25 全量

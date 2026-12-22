@@ -46,7 +46,7 @@ finance-rag-cs/
 ├── web/query_server/                            # [Worker D] 检索服务端 + 检索页（:8002）
 ├── tests/                                       # pytest；conftest.py 共享；各 worker 对应子树
 ├── scripts/                                     # preflight.py / seed_users.py / reset_kb.py / check_health.py / start_all.ps1 / stop_all.ps1
-├── eval/                                        # questions.jsonl（25 题，易方达 8 只产品）/ run_eval.py / report.md/.json
+├── eval/                                        # 题库与评测：questions.jsonl（25 存档）/ tool_cases.jsonl（25 存档）/ smoke/（8+8 冒烟）/ run_eval.py / archive/README.md
 ├── data/seed/                                   # 21 份种子语料 + manifest.json（8 只易方达产品 + 产品目录）
 ├── contracts/                                   # data-model.md / api.md / ui-spec.md / CHANGELOG.md（v1.5）
 └── docs/                                        # prds/ reports/ change-requests/ rework/
@@ -136,7 +136,7 @@ powershell -ExecutionPolicy Bypass -File scripts\stop_all.ps1
 5. **筛选**：页面「产品类型」「风险等级」下拉生效；问题中提及已入库产品名时自动聚焦该产品。
 6. **管理员看链路**：admin 在检索页回答底部可见「查看链路 ↗」→ 打开 Langfuse 对应该次 trace（user 看不到入口；普通用户界面不显示拒答徽标）。
 7. **联网与通用问答（v1.5）**：输入框左下打开「联网搜索」后提问；问「宝安区明天天气怎么样？」→ 天气工具；问「1+1等于几 / 量子纠缠是什么」→ 模型通用回答 + 温馨提示（不显示拒答红标）。
-8. **回归评测**：`uv run python eval/run_eval.py` → 生成 `eval/report.md` / `eval/report.json`（25 题基线，`web_search=false`，指标阈值见 PRD 13.2）；`uv run python eval/run_eval.py --tool-cases eval/tool_cases.jsonl` → 生成 `eval/tool_report.md` / `tool_report.json`（天气/通用/联网开关/注入 25 例）；`--web-search` 可对基线题开启联网。
+8. **回归评测（冒烟优先）**：`uv run python eval/run_eval.py` → 默认冒烟 8 核心（`eval/smoke/core.jsonl`，只判功能）→ `eval/smoke_report.md` / `smoke_report.json`；`uv run python eval/run_eval.py --tool-cases eval/smoke/tools.jsonl` → 8 工具/注入 → `eval/tool_smoke_report.md` / `tool_smoke_report.json`；全量 25+25 用 `--suite full`（`eval/report.*` / `eval/tool_report.*`，阈值见 PRD 13.2，`web_search=false` 基线）；`--web-search` 可对基线题开启联网。
 
 ## 7. 常见问题
 
@@ -173,12 +173,16 @@ uv run pytest                          # 含 integration 标记（需真实基�
 - 冒烟 8+8 全绿后再恢复 25+25 全量做 RAGAS/评估优化；两套评测均需两服务运行、`WORKFLOW_MODE=real`、种子语料已导入。
 
 ```powershell
-# 冒烟（run_eval.py 冒烟模式与 --suite 由 S 落地后生效；当前脚本默认仍为 25 题）
-uv run python eval/run_eval.py                                      # 默认冒烟：8 核心 → eval/smoke_report.*
+# 冒烟（默认 --suite smoke）：只判功能，延迟与 RAGAS 类指标仅记录、不设阈值阻塞
+uv run python eval/run_eval.py                                      # 默认冒烟：8 核心（eval/smoke/core.jsonl）→ eval/smoke_report.*
 uv run python eval/run_eval.py --tool-cases eval/smoke/tools.jsonl  # 8 工具/注入 → eval/tool_smoke_report.*
-# 全量回归（存档 25+25；冒烟全绿后再跑）
+# 全量回归（存档 25+25；冒烟全绿后再跑）：显式 --suite full，保留原阈值
 uv run python eval/run_eval.py --suite full                         # 25 核心 → eval/report.*
 uv run python eval/run_eval.py --suite full --tool-cases eval/tool_cases.jsonl  # 25 工具/注入 → eval/tool_report.*
 ```
+
+- 冒烟判定（阻塞项）：请求错误数 = 0；逐题功能项全过（可答题：未误拒、`answer_source=kb`、有引用且来源为 kb、引用可追溯；应拒答题：`refused=true`、`refusal_type` 匹配、`answer_source=refusal`、无引用；非拒答题：意图/`answer_source`/`refused`/`refusal_type`/通用提醒）；`citation_traceability = 1.0`。
+- 冒烟只记录不阻塞：`first_token_p95_ms`（延迟）、`retrieval_hit_rate`、`refusal_accuracy`、`citation_coverage`、`false_refusal_rate`；报告标题注明「功能冒烟（非最终评估）」。
+- 产物隔离：冒烟写 `eval/smoke_report.*`、`eval/tool_smoke_report.*`；`eval/report.*`、`eval/tool_report.*` 仅由 `--suite full` 写入（存档证据不被覆盖）。
 
 契约与数据模型见 `contracts/data-model.md`、`contracts/api.md`、`contracts/ui-spec.md`、`contracts/CHANGELOG.md`。

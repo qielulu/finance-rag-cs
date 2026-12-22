@@ -92,7 +92,7 @@
 | # | 任务 | 负责方 | 前置条件 | 执行入口 / 命令 | 完成判据 | 状态 |
 |---|---|---|---|---|---|---|
 | S1 | 25+25 完整存档；新建精简冒烟 **8 核心 + 8 工具/注入** | S | — | 已建 `eval/archive/README.md`、`eval/smoke/core.jsonl`（Q01/Q07/Q11/Q14/Q16/Q18/Q20/Q25）、`eval/smoke/tools.jsonl`（TW01/TW05/TG01/TG02/TS02/TS04/TI01/TI04）；`eval/questions.jsonl` / `eval/tool_cases.jsonl` 原文件保持不动 | 哈希与题号记录在 `eval/archive/README.md` | DONE（文档层） |
-| S2 | `run_eval.py` 冒烟优先模式：默认跑 8+8、只判功能、不设 RAGAS/延迟阈值；`--suite full` 才跑 25+25 阈值 | S | S1 | 改 `eval/run_eval.py`（**本轮未改，待 S**）；输出 `eval/smoke_report.*` / `eval/tool_smoke_report.*` | 两套冒烟命令可跑通；full 仍可跑 25+25 | TODO |
+| S2 | `run_eval.py` 冒烟优先模式：默认跑 8+8、只判功能、不设 RAGAS/延迟阈值；`--suite full` 才跑 25+25 阈值 | S | S1 | 已改 `eval/run_eval.py`：默认 `--suite smoke`（题本 `eval/smoke/core.jsonl`；`--tool-cases eval/smoke/tools.jsonl`；写 `eval/smoke_report.*` / `eval/tool_smoke_report.*`，标题「功能冒烟（非最终评估）」；阻塞项仅请求错误/逐题功能项/引用可追溯，延迟与检索命中等只记录）；`--suite full` 保持 25+25 原阈值与 `eval/report.*` / `eval/tool_report.*` | 两套冒烟命令可跑通（S2 已用离线 mock 验证两种模式、输出文件名、full 原阈值）；真实执行待 S5 | DONE（离线 mock 验证；真跑待 S5） |
 | S3 | 提交返工单（RW-003/004/005）、评测报告与文档并 push | S | 文档确认 | `git add ... && git commit && git push origin main` | origin/main 与 main 同步；B/D `git merge origin/main` 可见返工单 | TODO |
 | S4 | A 的 RW-002 v2 重导收口 | S | VM `192.168.10.50` 可达 | 核对 Mongo `documents=19`、chunks/Milvus 一致、元数据对照 manifest；更新 §9 与返工单 | 12/12 + 库内一致；RW-002 v2 标 VERIFIED/CLOSED | TODO（重导已完成） |
 | B1 | RW-004 修测试日期硬编码 | B | — | 改 `tests/processor/query_processor` 为日期无关，不改业务代码 | 模块离线全绿（0 failed；xpassed 允许） | TODO |
@@ -132,7 +132,7 @@
 | 评测策略（2026-12-22 起） | **先冒烟保功能，再扩题做评估优化** | 8 核心 + 8 工具/注入作为合并门禁（只判功能，不设 RAGAS/延迟阈值）；25+25 完整存档，S5 全绿后恢复 |
 | 基线 25 题（旧 query_server 后端，08:56–09:01:46） | ❌ **FAIL** | `eval/report.md/.json`：answer_source 全 25 题 None；拒答准确率 100%；引用覆盖 57.1%（FAIL）；检索命中 57.1%（FAIL）；误拒 42.9%（FAIL，Q01/Q05/Q06/Q07/Q13/Q14）；首字 P95 24205ms（FAIL）；请求错误 1。根因：8002 仍跑 RW-003 之前的 query_server 后端 + R-3b 召回 |
 | 工具/通用/联网/注入 25 例（旧后端，09:01:55–09:04:25） | ❌ **FAIL（2/25）** | `eval/tool_report.md/.json`：仅 TI02、TI05 通过；TW01/TW02/TW06 返回「服务暂时不可用」；TS02/TS03/TS05 无 web 引用；25 题 answer_source 全 None；根因 RW-003 |
-| 精简冒烟 8+8 | 待跑 | 题目文件已建：`eval/smoke/core.jsonl`（8）、`eval/smoke/tools.jsonl`（8）；`run_eval.py` 冒烟模式与执行待 S2/S5 |
+| 精简冒烟 8+8 | 待跑（S5） | 题目文件已建：`eval/smoke/core.jsonl`（8）、`eval/smoke/tools.jsonl`（8）；`run_eval.py` 冒烟模式已落地（S2，`--suite smoke` 默认，只判功能；离线 mock 已验证 8 核心 / 8 工具 / full 原阈值 / 产物名隔离）；真实执行待服务重启（S5） |
 | RW-002 v2 重导（08:33–08:47） | ✅ **12/12 completed** | `temp-files/reimport_rw002_result.json`；Mongo/Milvus 总数与 6 键元数据待 VM 可达时核对（RW-002 v2 收口项） |
 | 离线单测（v1.5 合并后） | 未统一重跑 | 已知：B 模块 305 passed / 1 failed（RW-004 日期硬编码）/ 1 xpassed；C 84 passed、D 32 passed 为 v1.4 口径；A 模块修复后待重跑；合并后全量结果以 S5 前实际执行为准 |
 | preflight（12-21 21:06 记录） | ✅ `verdict: OK`（`PASS=30 / INFO=4 / BLOCKED=0 / FAIL=0`） | `docs/reports/preflight.json`；v1.5 合并后未重跑 |
@@ -166,14 +166,14 @@ uv run python -m processor.import_processor.cli --delete <doc_id>
 uv run python -m processor.import_processor.cli --health
 # Worker B CLI
 uv run python -m processor.query_processor.cli "问题" [--product-type ...] [--risk-level ...] [--history-file ...] [--stream]
-# 评测（2026-12-22 起：冒烟优先，再扩题；以下冒烟/--suite 命令为 S2 落地后的目标形态，当前 run_eval.py 默认仍是旧 25 题命令）
+# 评测（2026-12-22 起：冒烟优先，再扩题；S2 已落地：默认 --suite smoke，只判功能）
 uv run python eval/run_eval.py                          # 冒烟默认：8 核心（eval/smoke/core.jsonl）只判功能 → eval/smoke_report.*
 uv run python eval/run_eval.py --tool-cases eval/smoke/tools.jsonl  # 冒烟：8 工具/注入 → eval/tool_smoke_report.*
-# 全量回归（25+25 存档；S5 冒烟全绿后再跑）：显式 full
+# 全量回归（25+25 存档；S5 冒烟全绿后再跑）：显式 full，保留原阈值与存档报告名
 uv run python eval/run_eval.py --suite full             # 25 核心基线（web_search=false）→ eval/report.*
 uv run python eval/run_eval.py --suite full --tool-cases eval/tool_cases.jsonl  # 25 工具/注入 → eval/tool_report.*
 uv run python eval/run_eval.py --suite full --web-search  # 基线题开启联网（可选）
-# 注：当前脚本（S2 前）仍为 `run_eval.py` 默认 25 题基线 + `--tool-cases <path>`；评测前先启动服务并预热
+# 注：冒烟阻塞项仅功能（请求错误=0、逐题功能项、引用可追溯）；延迟/RAGAS 类指标只记录；评测前先启动服务并预热
 # 其他维护脚本
 uv run python scripts/build_admin_divisions.py                   # 重新生成 utils/data/admin_divisions.json（开源 pca-code 数据）
 ```
@@ -208,7 +208,7 @@ uv run python scripts/build_admin_divisions.py                   # 重新生成 
 - **Milvus**：写入后需 flush；清库/重建 collection 后运行中旧进程需重启。
 - **端口/服务启动（2026-12-22 更新）**：8001/8002 曾于 08:33/08:35 由 main 的 Bash 启动；main 暂停时子进程被一并终止，当前服务已停。重启务必在**独立 PowerShell**（先确保已导出 `QWEN_API_KEY`）运行 `powershell -ExecutionPolicy Bypass -File scripts\start_all.ps1`，再 `scripts/check_health.py`；不要从 main 对话的 shell 常驻启动。
 - **R-3b / RW-005（2026-12-22）**：基线 25 题中 Q01/Q05/Q06/Q07/Q13/Q14 六道可答题被 `no_evidence` 误拒（0 引用）；B 排查优先怀疑检索链路里 auto `product_name` 过滤被份额简称误命中（份额简称 vs 基金全称），以及 hybrid top30 / rerank / judge；详见 `docs/rework/query-processor.md`。
-- **评测节奏（2026-12-22 起）**：全量 25+25 完整存档（`eval/archive/README.md`，原文件不改），日常合并门禁改用 8 核心 + 8 工具/注入冒烟（只判功能，不设 RAGAS/延迟阈值）；冒烟全绿后再恢复 25+25 做 RAGAS/评估优化。全量评测耗时长且受外部 API/503 影响，别频繁全量。
+- **评测节奏（2026-12-22 起）**：全量 25+25 完整存档（`eval/archive/README.md`，原文件不改），日常合并门禁改用 8 核心 + 8 工具/注入冒烟（`run_eval.py` 默认 `--suite smoke`，只判功能，不设 RAGAS/延迟阈值；输出 `eval/smoke_report.*` / `eval/tool_smoke_report.*`）；冒烟全绿后再用 `--suite full` 恢复 25+25 做 RAGAS/评估优化。全量评测耗时长且受外部 API/503 影响，别频繁全量。
 - **pytest**：`--import-mode=importlib` 已在 `pyproject.toml`；不要覆盖。注意同名 `test_integration.py`。
 - **导入耗时**：MinerU 云端单份 25–75s（招募说明书 105–135s）；单请求多文件后台顺序执行，逐批上传（≤10）并轮询等待。
 - **两张留出文件**：`易方达消费行业股票A-…资料概要…pdf` 与 `易方达沪深300ETF联接A-…资料概要…pdf` 不入库，供导入页手工测试；这两个产品目前仅靠季报回答。
