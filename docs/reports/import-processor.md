@@ -395,3 +395,44 @@ $ uv run pytest tests/processor/import_processor -m "not integration"
 - 极端畸形 HTML（`<tr>` 内无 `<td>/<th>` 单元格，或单元格之外混有文本）不做强行拆分：整表/整行原样保留；若超过 `CHUNK_MAX_SIZE` 会记录 `CHUNK_OVERSIZE_TABLE` warning，不丢内容。
 - 表头/单元格标签本身超过 `CHUNK_MAX_SIZE` 时物理上无法在限长内保持重复表头/完整标签：优先保留全部内容并记录结构化 warning（每超限 chunk 一条），符合 O5 第 2 条要求。
 - 真实 19 份语料的新分块均无超限 warning；`CHUNK_OVERSIZE*` 仅在上述病理输入下出现。
+
+---
+
+## Title 标点归一加固：根因/改动函数/新测试/原有回归结果
+
+> 触发：S 在 O5 重导核验时发现 `merge_metadata` 可能让带连字符的 LLM `title` 覆盖规则 `title`（例：「易方达安心回报债券型证券投资基金-2026年第3季度报告」覆盖「易方达安心回报债券型证券投资基金2026年第3季度报告」）。本任务只加固 `c_metadata.py` 的 title 优先级逻辑；未重导/写 Mongo/Milvus/MinIO、未调用 MinerU 或真实 LLM。
+
+### 根因
+
+- `merge_metadata` 在 LLM 返回非空 `title` 时调用 `_prefer_rule_title(llm_title, rule_title)` 决定是否保留规则标题。
+- 旧 `_prefer_rule_title` 在 `rule_n == llm_n or len(rule_n) <= len(llm_n)` 时直接返回 `False`；带连字符的 LLM 标题（`…基金-2026年第3季度报告`）比无连字符的规则标题更长，因此判为「LLM 胜出」，最终 `metadata.title` 带连字符，与 manifest 口径不一致，且是否带连字符取决于 LLM 输出（非确定性漂移）。
+- 旧逻辑做前缀判断时只比较 `normalize_name_spaces` 后的原串，连字符/冒号/空格等分隔标点差异会被当作不同标题。
+
+### 改动函数（仅 `processor/import_processor/nodes/c_metadata.py`）
+
+| 符号 | 改动 |
+|---|---|
+| `_TITLE_SEPARATOR_RE`（新增常量） | 标题比较用分隔符集合：空白、`- — – ― － _ · • ・ | ｜ : ： , ， 、 /`。 |
+| `_canonical_title(value)`（新增） | 先 `normalize_name_spaces`，再去掉空白与上述分隔标点，得到「分隔标点无关」的 canonical 形式；保留中文、字母数字及括号和括号内容（不吞掉「（更新）」「（易方达XXA）」等有意义括号）。 |
+| `_prefer_rule_title(llm_title, rule_title)`（修改判定顺序） | ① `rule_n` 或 `llm_n` 为空 → `False`（前提不变）；② `llm_c == rule_c`（canonical 完全相同，仅空格/分隔标点差异，含两串完全相同）→ `True`（输出确定的规则标题，保留 H1/文件名口径）；③ `rule_n.startswith(llm_n)` 或 `rule_c.startswith(llm_c)`（LLM 只给更短前缀/带分隔符的截断标题）→ `True`；④ 保留原有「LLM 用简称 + 相同文档后缀且规则标题更长（`len(rule_n) > len(llm_n)`、公共前缀 `k >= 6`、两者均以同一 `_DOC_SUFFIXES` 结尾）」→ `True`；⑤ 其余 → `False`（无关 LLM 标题如「LLM 标题」「产品说明书」仍胜出）。 |
+
+未改动：`extract_title`、`normalize_name_spaces`、`_repair_title_with_product_name`、`_complete_title_from_filename`、`ensure_h1`，以及 `product_name` / `product_type` / `risk_level` / `effective_date` / `source_type` 规则；未新增对外字段/契约变更（无需 CR）。
+
+### 新测试（`tests/processor/import_processor/test_metadata_node.py`）
+
+- `test_prefer_rule_title_hyphenated_llm_title_uses_rule_title`：题目给定用例 `_prefer_rule_title("易方达安心回报债券型证券投资基金-2026年第3季度报告", "易方达安心回报债券型证券投资基金2026年第3季度报告")` 为 `True`；
+- `test_prefer_rule_title_punctuation_only_variants`（18 组参数化）：ASCII 连字符/em dash/en dash/全角连字符、下划线、空格、全角与半角冒号、全角与半角竖线、中点、项目符号、全角/半角逗号、顿号、斜杠、带空格连字符、完全相同的标题 —— canonical 相同且均返回 `True`；
+- `test_prefer_rule_title_canonical_prefix_truncation`：LLM 只给基金全称、带尾部连字符的截断标题、带连字符的简称 + 文档后缀（`易方达沪深300ETF联接基金-2026年第3季度报告`）→ `True`；
+- `test_canonical_title_keeps_brackets_and_content`：`某基金-（更新）` → `某基金（更新）`；括号内容保留；`某基金（更新）` 与 `某基金` canonical 不同且规则标题不错误胜出；无关标题（`LLM 标题`、`产品说明书`）返回 `False`；空标题返回 `False`；
+- `test_merge_metadata_hyphenated_llm_title_keeps_rule_title`：`merge_metadata` 端到端（mock LLM 返回带连字符 title）→ 最终 `title` 为规则标题（无连字符），其它字段不受影响；
+- `test_metadata_node_end_to_end_hyphenated_llm_title_uses_rule_title`：`metadata_node` 端到端（mock LLM 返回带连字符 title + 份额简称 product_name）→ `metadata["title"]` 为规则标题「易方达安心回报债券型证券投资基金2026年第3季度报告」（无连字符、与 manifest 口径一致），`product_type/risk_level/effective_date/source_type` 正确。
+
+### 原有回归结果
+
+- `test_title_unrelated_llm_title_still_wins`（`LLM 标题` 返回 `False`；`易方达沪深300ETF联接基金-2026年第3季度报告` 返回 `True`）保持通过；
+- `test_title_rule_full_name_preferred_over_llm_short_name_title`、`test_title_joined_from_split_h1_fragments`、`test_title_and_product_name_repair_truncated_heading_from_body`、`test_title_completed_from_filename_for_quarterly_report_with_h1_fund_name_only`、`test_metadata_node_rule_priority_over_llm`（`LLM 标题` 胜出）、`test_metadata_node_llm_invalid_json_falls_back_with_warning` 等 title 相关用例全部通过；
+- 离线全量：`uv run pytest tests/processor/import_processor -m "not integration"` → **281 passed, 5 deselected**（加固前 258 passed；新增 23 个参数化/用例全部通过）。
+
+### 未解决/说明
+
+- 无遗留问题；未改动任何数据。S 已用重导修正库内该文档；本加固保证后续重导遇到带连字符等标点差异的 LLM 标题时稳定采用规则标题（无连字符）。若后续有重导，受影响文档的 `chunks.title` 将以规则标题为准。
