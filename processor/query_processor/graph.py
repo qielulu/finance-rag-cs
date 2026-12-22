@@ -45,7 +45,7 @@ _lock = threading.Lock()
 
 def route_after_intent(state: QueryState) -> str:
     intent = state.get("intent")
-    if state.get("refused") or intent == "handoff":
+    if state.get("refused") or intent == "handoff" or state.get("login_required"):
         return "end"
     if state.get("rewrite_skipped"):
         return route_after_rewrite(state)

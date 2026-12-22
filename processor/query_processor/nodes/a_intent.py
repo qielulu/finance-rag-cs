@@ -11,9 +11,11 @@ from utils.logger import get_logger
 from .. import dialogue
 from ..compliance import (
     INTENTS,
+    LOGIN_REQUIRED_INTENTS,
     REFUSAL_INTENTS,
     early_exit_answer,
     has_injection_keyword,
+    login_required_fields,
     precheck_intent,
 )
 from ..events import emit_delta, emit_meta
@@ -267,6 +269,55 @@ def run(state: QueryState) -> dict:
         raw_question=raw_question,
         normalized_question=normalized,
     )
+
+    # v2.3 guest capability gate: raw safety checks and intent classification
+    # have already completed. Return the fixed result before rewrite, tools,
+    # web search, or any answer-generation node can run.
+    if (
+        state.get("is_authenticated", True) is False
+        and intent in LOGIN_REQUIRED_INTENTS
+    ):
+        gate_fields = login_required_fields(intent, normalized)
+        update: dict[str, Any] = {
+            "intent_source": source,
+            "intent_slots": merged_slots,
+            "slots": merged_slots,
+            "intent_emotion": decision["intent_emotion"],
+            "intent_confidence": decision["intent_confidence"],
+            "normalization_reason": decision["normalization_reason"],
+            "safety_flags": safety_flags,
+            "warnings": warnings,
+            **gate_fields,
+        }
+        span.end(
+            output={
+                "intent": intent,
+                "source": source,
+                "route": "login_required",
+                "normalized_question": normalized,
+                "rewrite_skipped": True,
+            }
+        )
+        trace.set_metadata(
+            intent=intent,
+            raw_question=raw_question,
+            normalized_question=normalized,
+            rewritten_query=normalized,
+            rewrite_reason="fallback",
+            rewrite_skipped=True,
+            normalization_reason=decision["normalization_reason"],
+            safety_flags=safety_flags,
+            intent_confidence=decision["intent_confidence"],
+            refused=False,
+            refusal_type=None,
+            citations_count=0,
+            answer_source="login_required",
+            login_required=True,
+        )
+        emit_meta(intent=intent, rewritten_query=normalized, refused=False)
+        emit_delta(gate_fields["answer"])
+        return update
+
     skip_rewrite = "injection" in safety_flags
     update: dict[str, Any] = {
         "intent": intent,

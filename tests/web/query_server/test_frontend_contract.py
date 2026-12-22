@@ -79,6 +79,19 @@ def test_no_native_confirm_or_alert_and_safe_rendering(repo_root):
     )
 
 
+def test_login_required_rendering_branch_precedes_regular_tools(repo_root):
+    app_js = _read(repo_root, "web/query_server/static/app.js")
+    query_ui_js = _read(repo_root, "web/query_server/static/query-ui.js")
+    assert "shouldShowLoginRequired(" in app_js
+    assert "state.authenticated" in app_js
+    assert "createLoginRequiredCard(document, message)" in app_js
+    assert 'message.login_required === true' in query_ui_js
+    card_source = query_ui_js.split("function createLoginRequiredCard", 1)[1]
+    card_source = card_source.split("function identityView", 1)[0]
+    assert "link.href = LOGIN_HREF" in card_source
+    assert "target" not in card_source
+
+
 def test_frontend_behavior_node_suite(repo_root):
     node = shutil.which("node")
     assert node, "前端行为测试需要 Node.js"

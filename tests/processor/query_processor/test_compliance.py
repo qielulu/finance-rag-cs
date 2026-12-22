@@ -43,7 +43,15 @@ def test_contract_enums_v2():
     assert "out_of_scope" not in c.INTENTS
     assert c.REFUSAL_TYPES == ("investment_advice", "return_guarantee", "no_evidence")
     assert "out_of_scope" not in c.REFUSAL_TYPES
-    assert c.ANSWER_SOURCES == ("kb", "web", "weather", "general", "refusal", "handoff")
+    assert c.ANSWER_SOURCES == (
+        "kb",
+        "web",
+        "weather",
+        "general",
+        "refusal",
+        "handoff",
+        "login_required",
+    )
 
 
 @pytest.mark.parametrize(

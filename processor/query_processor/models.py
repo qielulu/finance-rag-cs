@@ -47,7 +47,7 @@ class AnswerResult:
     trace_id: str | None
     latency_ms: int
     model: str  # LLM_MODEL_ANSWER for generated answers; "rule" for templates/refusals/weather
-    # v1.5: kb | web | weather | general | refusal; v2.0: handoff
+    # v1.5: kb | web | weather | general | refusal; v2.0: handoff; v2.3: login_required
     answer_source: str = "kb"
     # v2.0 fields are appended with compatible defaults.
     dialogue_state: dict = field(default_factory=dict)
@@ -55,6 +55,8 @@ class AnswerResult:
     emotion: str = "neutral"
     handoff_suggested: bool = False
     handoff_requested: bool = False
+    # v2.3 guest capability-gate result; old/authenticated results default false.
+    login_required: bool = False
 
 
 __all__ = ["Citation", "AnswerResult", "RefusalType"]

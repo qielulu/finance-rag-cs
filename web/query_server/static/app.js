@@ -503,6 +503,21 @@
     card.className = "assistant-card";
     if (pending) card.classList.add("pending");
 
+    if (
+      !pending &&
+      window.FinRagQueryUI.shouldShowLoginRequired(
+        state.authenticated,
+        message
+      )
+    ) {
+      card.appendChild(
+        window.FinRagQueryUI.createLoginRequiredCard(document, message)
+      );
+      row.appendChild(card);
+      container.appendChild(row);
+      return;
+    }
+
     if (!pending) {
       var handoffSummary =
         window.FinRagQueryUI.createHandoffSummary(document, message);
@@ -782,6 +797,7 @@
       handoff_suggested: false,
       handoff: null,
       fund_links: [],
+      login_required: false,
     };
   }
 

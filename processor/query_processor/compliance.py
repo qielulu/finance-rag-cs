@@ -37,7 +37,16 @@ INTENTS: tuple[str, ...] = (
 REFUSAL_INTENTS: tuple[str, ...] = ("investment_advice", "return_guarantee")
 DIRECT_INTENTS: tuple[str, ...] = ("small_talk", "general_qa", "weather")
 REFUSAL_TYPES: tuple[str, ...] = ("investment_advice", "return_guarantee", "no_evidence")
-ANSWER_SOURCES: tuple[str, ...] = ("kb", "web", "weather", "general", "refusal", "handoff")
+ANSWER_SOURCES: tuple[str, ...] = (
+    "kb",
+    "web",
+    "weather",
+    "general",
+    "refusal",
+    "handoff",
+    "login_required",
+)
+LOGIN_REQUIRED_INTENTS: tuple[str, ...] = ("weather", "general_qa", "small_talk")
 PRODUCT_TYPES: tuple[str, ...] = ("现金管理类", "固收类", "混合类", "权益类", "其他")
 RISK_LEVELS: tuple[str, ...] = ("R1", "R2", "R3", "R4", "R5", "未知")
 
@@ -63,6 +72,8 @@ DEFAULT_GENERAL_REMINDER_TEXT = (
 GENERAL_REMINDER_TEXT = DEFAULT_GENERAL_REMINDER_TEXT
 # v1.5: fixed weather disclaimer (same literal as utils.weather_utils.WEATHER_DISCLAIMER).
 WEATHER_DISCLAIMER = "天气信息仅供参考，请以当地气象部门最新发布为准。"
+# v2.3: guest capability gate. This wording is intentionally fixed by contract.
+LOGIN_REQUIRED_TEXT = "登录后可使用天气查询、通用问答与闲聊等更多功能。请点击“去登录”继续。"
 # Deprecated since v1.5 (out_of_scope no longer produced / small_talk uses the general path);
 # kept for backward-compatible exports and historical wording.
 OUT_OF_SCOPE_TEXT = (
@@ -117,6 +128,27 @@ def get_out_of_scope_text() -> str:
 
 def get_small_talk_text() -> str:
     return _override(getattr(settings, "SMALL_TALK_TEXT", ""), SMALL_TALK_TEXT)
+
+
+def login_required_fields(intent: str, normalized_question: str) -> dict[str, Any]:
+    """Return the fixed v2.3 guest capability-gate result fields."""
+    if intent not in LOGIN_REQUIRED_INTENTS:
+        raise ValueError(f"unsupported login-required intent: {intent!r}")
+    question = str(normalized_question or "").strip()
+    return {
+        "intent": intent,
+        "normalized_question": question,
+        "rewritten_query": question,
+        "rewrite_reason": "fallback",
+        "rewrite_skipped": True,
+        "answer": LOGIN_REQUIRED_TEXT,
+        "answer_source": "login_required",
+        "login_required": True,
+        "refused": False,
+        "refusal_type": None,
+        "citations": [],
+        "model": "rule",
+    }
 
 
 # ------------------------------------------------------ keyword pre-checks
@@ -494,6 +526,7 @@ __all__ = [
     "DIRECT_INTENTS",
     "REFUSAL_TYPES",
     "ANSWER_SOURCES",
+    "LOGIN_REQUIRED_INTENTS",
     "PRODUCT_TYPES",
     "RISK_LEVELS",
     "DISCLAIMER_TEXT",
@@ -503,6 +536,7 @@ __all__ = [
     "DEFAULT_GENERAL_REMINDER_TEXT",
     "GENERAL_REMINDER_TEXT",
     "WEATHER_DISCLAIMER",
+    "LOGIN_REQUIRED_TEXT",
     "OUT_OF_SCOPE_TEXT",
     "SMALL_TALK_TEXT",
     "STRONG_RETURN_GUARANTEE_PATTERNS",
@@ -521,6 +555,7 @@ __all__ = [
     "get_refusal_no_evidence_text",
     "get_out_of_scope_text",
     "get_small_talk_text",
+    "login_required_fields",
     "normalize_answer",
     "ensure_disclaimer",
     "ensure_reminder",

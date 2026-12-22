@@ -105,8 +105,15 @@ def _dialogue_after_result(result: Any, previous: dict[str, Any]) -> dict[str, A
     return store.normalize_dialogue_state(previous)
 
 
-def _guest_final_content(identity: RequestIdentity, content: str) -> str:
+def _guest_final_content(
+    identity: RequestIdentity,
+    content: str,
+    *,
+    login_required: bool = False,
+) -> str:
     if identity.authenticated:
+        return content
+    if login_required:
         return content
     if content.endswith(DEFAULT_GUEST_LOGIN_HINT):
         return content
@@ -164,7 +171,14 @@ def _finalize_result(
     dialogue_state["updated_at"] = store.iso_z(store.utcnow())
     handoff: dict[str, Any] | None = None
     fund_links: list[dict[str, str]] = []
-    if bool(getattr(result, "handoff_requested", False)):
+    login_required = bool(getattr(result, "login_required", False))
+    if login_required:
+        try:
+            result.handoff_suggested = False
+            result.handoff_requested = False
+        except (AttributeError, TypeError):
+            pass
+    if not login_required and bool(getattr(result, "handoff_requested", False)):
         context = handoffs.build_context(
             owner=identity.user_id,
             conversation_id=conversation_id,
@@ -195,15 +209,20 @@ def _finalize_result(
         result.dialogue_state = dialogue_state
         content = handoffs.fixed_handoff_answer(handoff["ticket_no"])
     else:
-        fund_links = holdings.build_fund_links(
-            identity,
-            getattr(result, "queried_funds", []),
-        )
+        if not login_required:
+            fund_links = holdings.build_fund_links(
+                identity,
+                getattr(result, "queried_funds", []),
+            )
         content = str(getattr(result, "answer", "") or "")
     return FinalizedResult(
         result=result,
         dialogue_state=dialogue_state,
-        content=_guest_final_content(identity, content),
+        content=_guest_final_content(
+            identity,
+            content,
+            login_required=login_required,
+        ),
         handoff=handoff,
         fund_links=fund_links,
     )
@@ -242,6 +261,7 @@ async def answer_sync(
             web_search=bool(web_search),
             selected_products=selected,
             dialogue_state=dialogue_state,
+            is_authenticated=identity.authenticated,
         )
     except Exception:
         logger.exception("同步问答工作流调用失败: conversation_id=%s", conversation_id)
@@ -504,6 +524,7 @@ async def stream_events(prepared: PreparedStream) -> AsyncIterator[str]:
             web_search=prepared.web_search,
             selected_products=prepared.selected_products,
             dialogue_state=prepared.dialogue_state,
+            is_authenticated=identity.authenticated,
         )
         while True:
             event = await asyncio.to_thread(next, iterator, sentinel)

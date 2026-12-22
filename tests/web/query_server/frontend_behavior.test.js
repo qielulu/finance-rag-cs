@@ -7,6 +7,7 @@ const test = require("node:test");
 const STATIC_DIR = path.resolve(__dirname, "../../../web/query_server/static");
 const SSE = require(path.join(STATIC_DIR, "sse.js"));
 const Retrieval = require(path.join(STATIC_DIR, "retrieval-state.js"));
+const QueryUI = require(path.join(STATIC_DIR, "query-ui.js"));
 const CitationCard = require(path.join(STATIC_DIR, "citation-card.js"));
 const Confirm = require(path.join(STATIC_DIR, "confirm-popover.js"));
 
@@ -371,6 +372,65 @@ test("answer source labels distinguish tools, general answers, and refusals", ()
     Retrieval.answerSourceTag({ refused: true, refusal_type: null }),
     null
   );
+  assert.equal(
+    Retrieval.answerSourceTag({
+      answer_source: "login_required",
+      login_required: true,
+      refused: false,
+    }),
+    null
+  );
+});
+
+test("guest login-required card is neutral, same-tab, and field-driven", () => {
+  const documentRef = new FakeDocument();
+  const guestMessage = {
+    login_required: true,
+    content:
+      "登录后可使用天气查询、通用问答与闲聊等更多功能。请点击“去登录”继续。",
+    refused: false,
+    citations: [{ index: 1 }],
+    handoff_suggested: true,
+    fund_links: [{ url: "/mock/fund/110011", label: "不应展示" }],
+  };
+
+  assert.equal(QueryUI.shouldShowLoginRequired(false, guestMessage), true);
+  assert.equal(QueryUI.shouldShowLoginRequired(true, guestMessage), false);
+  assert.equal(
+    QueryUI.shouldShowLoginRequired(false, {
+      ...guestMessage,
+      login_required: false,
+    }),
+    false
+  );
+  assert.equal(
+    QueryUI.shouldShowLoginRequired(false, { content: guestMessage.content }),
+    false
+  );
+  assert.equal(
+    Retrieval.refusalBadge("admin", guestMessage),
+    null
+  );
+
+  const card = QueryUI.createLoginRequiredCard(documentRef, guestMessage);
+  assert.equal(card.className, "login-required-card");
+  assert.equal(
+    card.querySelector(".login-required-content").textContent,
+    guestMessage.content
+  );
+  const link = card.querySelector(".login-required-link");
+  assert.ok(link);
+  assert.equal(link.tagName, "A");
+  assert.equal(link.href, "/login?service=query");
+  assert.equal(link.target, undefined);
+  assert.equal(link.getAttribute("target"), undefined);
+  assert.equal(link.textContent, "去登录");
+  assert.equal(card.querySelector("button"), null);
+  assert.equal(card.querySelector(".refused"), null);
+  assert.equal(card.querySelector(".sources"), null);
+  assert.equal(card.querySelector(".handoff-suggestion"), null);
+  assert.equal(card.querySelector(".fund-links"), null);
+  assert.equal(card.querySelector(".feedback-controls"), null);
 });
 
 test("chat request payload always carries an explicit web_search boolean", () => {
