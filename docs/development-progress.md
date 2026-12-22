@@ -34,7 +34,7 @@
 | Worker | 分支 | 分支 HEAD（最新评审） | 已 push | 越界文件 | 验收清单 | 合并状态 | 合并 commit | 报告 |
 |---|---|---|---|---|---|---|---|---|
 | A · import-processor | `feat/import-processor` | `0e147fc`（O5 分块修复 + 回归测试 + 报告，已合并） | ✅ | 无 | `tests/processor/import_processor` **258 passed, 5 deselected**；RW-002 v2 VERIFIED/CLOSED；O5 库内重导待后续统一执行 | ✅ 已合并 | `47019cd`（O5）；`34be53c`（RW-002 v2） | `docs/reports/import-processor.md` |
-| B · query-processor | `feat/query-processor` | `5c182ba`（RW-005 `f773078` + RW-004 `5c182ba`，已合并） | ✅ | 无 | 全量离线 705 passed / 0 failed；冒烟 Q01/Q07/Q14 带引用通过；RW-004 VERIFIED；RW-005 冒烟口径 VERIFIED（全量待 S6）；报告未追加（本报告代记） | ✅ 已合并 | `45b5fe2` | `docs/reports/query-processor.md` |
+| B · query-processor | `feat/query-processor` | `5c182ba`（RW-005 `f773078` + RW-004 `5c182ba`，已合并） | ⚠️ 分支未推送（远端仍 `472dcd4`；提交已在 `origin/main` `45b5fe2`） | 无 | 全量离线 705 passed / 0 failed；冒烟 Q01/Q07/Q14 带引用通过；RW-004 VERIFIED；RW-005 冒烟口径 VERIFIED（全量待 S6）；报告未追加（本报告代记） | ✅ 已合并 | `45b5fe2` | `docs/reports/query-processor.md` |
 | C · import-server | `feat/import-server` | `24b32f2`（v1.4，已合并；本轮无新提交） | ✅ | 无 | v1.4 口径离线 84 passed（全量已含） | ✅ 已合并 | `c0f4568` | `docs/reports/import-server.md` |
 | D · query-server | `feat/query-server` | `2614b41`（RW-003 后端 v1.5，已合并） | ✅ | 无 | `tests/web/query_server` 36 passed；工具冒烟 8/8 + SSE stage / weather / web 引用 / answer_source 真实复验通过 → RW-003 VERIFIED/CLOSED | ✅ 已合并 | `149479b`（RW-003）；`eca1acc`（v1.5 前端） | `docs/reports/query-server.md` |
 

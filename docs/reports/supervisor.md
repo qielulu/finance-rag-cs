@@ -378,6 +378,7 @@ uv run pytest tests/web/query_server/test_real_integration.py -m integration -v
 ## 1. 分支核对与合并（B → D → A，均 `--no-ff`）
 
 > 注：10:15 左右 `git fetch origin` 连 GitHub 失败（connection reset / timeout，502 类网络问题）。B 的提交已在本地共享 `.git` 的分支 `feat/query-processor`（worker B 工作树 HEAD `5c182ba`）；D/A 的本地分支与 `origin/feat/*` 引用一致（`2614b41` / `0e147fc`）。三支共同基于 `6a59744`。
+> **push 后复核（10:38 `git fetch origin --prune`）**：`origin/feat/query-processor` 仍为旧 `472dcd4`（B 实际未把分支推到远端，worker B 状态 `ahead 15`）；D（`2614b41`）与 A（`0e147fc`）已在远端。B 的 `f773078`/`5c182ba` 已通过 `45b5fe2` 进入 `origin/main`，`origin/main` 与 `origin/feat/query-processor` 的差异仅为旧分支未更新，无代码丢失。
 
 | 分支 | 新提交（merge-base `6a59744`） | 所有权 diff（`git diff --name-only main...branch`） | 越界/CR | 合并 commit |
 |---|---|---|---|---|
