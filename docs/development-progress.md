@@ -6,11 +6,11 @@
 
 | 项 | 值 |
 |---|---|
-| 最后更新时间 | 2026-12-22 评估前收尾（RAGAS 0.4.4 eval 组锁定；Langfuse 原生 user/session propagation 契约 v2.2；真实 user+guest trace 通过；离线 **816 passed, 78 deselected**；Worker I 任务书就绪） |
-| 当前阶段 | **进入评估阶段**：业务/契约仍保持 v2.2（仅观测增量），不改变问答语义；Worker I 执行新 `exam25` 25 题采集、14 条 RAGAS 评分与行为基线，不跑旧 25+25，不重启服务 |
-| main HEAD | `ebf1545`（v2.1 收口）→ 本轮评估前收尾提交（RAGAS锁、v2.2原生Langfuse、Worker I任务书） |
+| 最后更新时间 | 2026-12-22 评估基线首轮完成：Worker I 合并 `6361df9`；run-id `baseline-v22-20261222`；25/25 采集、行为 11/11、RAGAS 13/14 scored，已保留 Q013 业务 bad case 与 7 题裁判 incomplete；离线 816 passed |
+| 当前阶段 | **评估基线首轮完成，等待评审优化优先级**：先补 RAGAS 打分完整性并复审 Q013，再决定检索/生成/延迟优化；v2.3 guest 能力门由 Worker J 离线实现，待合并后另做真实验收 |
+| main HEAD | `056dc6b`（评估前收尾）→ `f370336`（v2.3 契约/J任务书）→ Worker I 合并 `6361df9` → 本轮 baseline 文档收口 |
 | origin/main 同步状态 | 本轮文档提交后 push；以 `git rev-parse HEAD origin/main` 为准 |
-| 一句话现状 | 评估依赖与观测前收尾完成；真实 user/guest trace 顶层原生 user/session 与 v2/v2.1 metadata 均验证。`functional_cases` 旧赞踩 score 规格明确交 Worker I 改为“仅页面/Mongo、不写 Langfuse”。数据/服务无业务语义改动。 |
+| 一句话现状 | 评估首轮给出可审计基线与 bad cases，但没有伪造全绿：25 题采集成功，11 条行为全过，Q013 是确认业务异常；RAGAS 因 1 条缺引用与 7 条裁判结构化不完整仅形成 incomplete baseline，不能据此定最终门槛。 |
 
 ## 2. 环境与配置状态（只写键名与是否就绪，不含值）
 
@@ -327,3 +327,45 @@ uv run python scripts/build_admin_divisions.py                   # 重新生成 
 - `docs/team/worker-i.md` 已写：固定 run-id `baseline-v22-20261222`，先由 I 修正
   `functional_cases` 的旧赞踩 score 期望，再运行 exam25 25 题采集、14 题 RAGAS、行为基线与
   score CSV；禁止改 frozen/ground_truth/业务代码/服务进程，不跑旧 25+25。
+
+## 14. 评估基线首轮：exam25 / RAGAS / bad cases（2026-12-22）
+
+### 14.1 合并与产物
+
+- Worker I dispatch `ctx_b0f14df9aa15`；实现/产物 `97401ab`、报告 `98b980a`；合并 `6361df9`。
+- 采集服务版本：`056dc6b`；run-id：`baseline-v22-20261222`。
+- 预测与评分表：
+  `eval/phase2/exam25/runs/baseline-v22-20261222/{predictions.jsonl,predictions.csv,score_25.csv,baseline_summary.json/.md}`。
+- 有效 RAGAS：
+  `eval/phase2/reports/ragas/baseline-v22-20261222/ragas_report.json/.md`。
+- 错误绑定 core27 的入口尝试单独留证：
+  `eval/phase2/reports/ragas/baseline-v22-20261222.invalid-attempt-core27/`，不进入基线。
+- `functional_cases` F029–F032 已改为“赞踩仅 Mongo/页面、无评估数据、无 Langfuse score”，
+  F031 增 v2.2 原生 user/session；未改 ground truth/题面/frozen 源锁。
+
+### 14.2 结果
+
+- 采集：25/25 HTTP 成功、0 error；9 拒答、16 正常回答；14 answerable 非空，13 有引用，Q013 0 引用。
+- 行为基线：11 条非 RAGAS（拒答/天气/闲聊）**11/11**。
+- 服务延迟（25 题，仅记录）：mean 13887.2ms、P50 11653ms、P95 35056ms、max 43438ms。
+- RAGAS：eligible 14、ready/scored 13、missing_contexts 1；
+  - Faithfulness：0.337500（observed 6，报告 missing 7）
+  - AnswerRelevancy：0.904067（13/0）
+  - AnswerCorrectness：0.607999（6/7）
+  - ContextPrecision：0.632479（13/0）
+  - ContextRecall：0.666117（13/0）
+- `IncompleteOutput/InstructorRetry` 导致 Faithfulness 7 条、AnswerCorrectness 7 条缺项；不得把
+  missing 当 0 分，也不得把当前 partial 均值当最终门槛。
+- Langfuse 只做三条 root 抽样（Q001/Q013/Q024）：原生 user/session 与 metadata 均存在；
+  本轮无批量导出文件。完整抽样见 baseline_summary。
+
+### 14.3 Bad cases 与优化优先级（仅建议，未改业务）
+
+1. **P0 评估器完整性**：Q002/Q006/Q007/Q009/Q011/Q012/Q014 的
+   Faithfulness/AnswerCorrectness 结构化输出/重试缺项，须先提升裁判调用/重试/模型配置使
+   metrics 可完整比较；不得以缺项驱动业务调参。
+2. **P1 P2-Q013**：两产品费用/风险比较误入“多只基金请选一只”澄清，0 引用。
+   建议检查多产品比较槽位/澄清策略；在契约允许的澄清 vs 比较回答边界明确后再修复。
+3. **P2 完成评分后的检索/生成质量**：当前 ContextPrecision 0.632、ContextRecall 0.666、观测到的
+   Faithfulness 0.338，先在完整评分下按题归因检索/分块/生成，暂不冻结或放宽门槛。
+4. **P3 延迟**：P95 35.1s、最大 43.4s，待功能/质量 baseline 固定后再分析 rewrite/RAG/生成耗时。

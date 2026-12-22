@@ -758,3 +758,49 @@ PASS；core=40 / tool=35 / functional=36 / corpus=19 / immutable locks=11
   bad-case 与 Langfuse 原生字段摘要；不跑旧 25+25，不碰服务进程。
 - `functional_cases.jsonl` 的旧“赞踩写 score”由 Worker I 单方修正，Supervisor 本轮不改，
   避免并发覆盖。
+
+# 2026-12-22 评估基线首轮：Worker I exam25 / RAGAS — 已完成（结果含 bad cases）
+
+## 1. Worker I 验收与合并
+
+- Dispatch `ctx_b0f14df9aa15` / task `task_44d8be60afe7`；实现及产物 `97401ab`、报告 `98b980a`。
+- 所有权只含 `eval/phase2/**` 与本报告；未改 11 个 frozen 源锁、题面、ground truth、
+  reference_answer、业务代码或服务。`validate_data` PASS、phase2 测试 11 passed。
+- 首次合并前 main 已含 v2.2 评估前收尾与 v2.3 契约；将 I 以 `--no-ff` 合入 `6361df9`。
+- `functional_cases` F029–F032 已按 v2.1/v2.2 修正赞踩无 score、Mongo-only 与原生 user/session；
+  invalid core27 尝试单独归档，不进入有效基线。
+
+## 2. run `baseline-v22-20261222`
+
+- 采集服务版本 `056dc6b`；25/25 HTTP 成功、0 error；9 拒答、16 正常；14 answerable 非空、
+  13 带引用、Q013 为 0 引用；11 条行为基线 11/11。
+- 延迟仅记录：mean 13.89s、P50 11.65s、P95 35.06s、max 43.44s。
+- 产物：
+  - `eval/phase2/exam25/runs/baseline-v22-20261222/`
+    （predictions JSONL/CSV、score CSV、summary JSON/MD、meta）
+  - `eval/phase2/reports/ragas/baseline-v22-20261222/ragas_report.json/.md`
+  - `docs/reports/worker-i-eval-baseline.md`
+- Langfuse 只抽样 Q001/Q013/Q024 根 observation，原生 user/session 与 v2 metadata 均存在；
+  按本轮边界未做真实批量导出。
+
+## 3. RAGAS 结果（partial/incomplete，不冒充全绿）
+
+- eligible 14、ready/scored 13、precheck `missing_contexts` 1（Q013）。
+- Faithfulness 0.337500（observed 6/missing 7）；
+  AnswerRelevancy 0.904067（13/0）；
+  AnswerCorrectness 0.607999（6/7）；
+  ContextPrecision 0.632479（13/0）；
+  ContextRecall 0.666117（13/0）。
+- 7 条在 Faithfulness/AnswerCorrectness 上出现 `IncompleteOutputException` 或
+  `InstructorRetryException`；保留为缺项，不补 0、不提高并发、不调阈值、不改 ground truth。
+
+## 4. Bad cases 与建议优先级
+
+1. 评估器完整性（P0）：先解决 7 条裁判结构化输出/重试缺项，使 14 eligible 可完整比较；
+   在此之前不根据 partial 均值调业务。
+2. P2-Q013（P1）：多产品费用/风险比较误转单选澄清且 0 引用，需复审多产品比较语境与澄清边界。
+3. 检索/生成质量（P2）：完整评分后按题检查 ContextPrecision/Recall 与 observed Faithfulness，
+   做归因后再改检索或提示词。
+4. 延迟（P3）：P95 35s 仅基线记录，等评分完整与质量修复后再优化 rewrite/RAG/生成耗时。
+
+本轮不修改业务代码，不冻结最终 RAGAS 门槛；等待用户确认优化优先级。

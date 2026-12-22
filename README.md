@@ -231,6 +231,12 @@ uv run python eval/phase2/exam25/run_ragas_25.py --dry-run
 
 服务运行时可加 `--no-sync` 避免无关环境同步；正式评分仍需显式 `--run`。
 
+首轮可审计评估基线 `baseline-v22-20261222` 已运行：25/25 采集成功、11/11 行为门禁通过；
+RAGAS 为 eligible 14 / scored 13（Q013 缺引用），另有 7 题裁判结构化输出不完整，当前指标
+只能作为 incomplete baseline，不能据此冻结门槛。产物位于
+`eval/phase2/exam25/runs/baseline-v22-20261222/` 与
+`eval/phase2/reports/ragas/baseline-v22-20261222/`；分析见 `docs/reports/worker-i-eval-baseline.md`。
+
 - 冒烟判定（阻塞项）：请求错误数 = 0；逐题功能项全过（可答题：未误拒、`answer_source=kb`、有引用且来源为 kb、引用可追溯；应拒答题：`refused=true`、`refusal_type` 匹配、`answer_source=refusal`、无引用；非拒答题：意图/`answer_source`/`refused`/`refusal_type`/通用提醒）；`citation_traceability = 1.0`。
 - 冒烟只记录不阻塞：`first_token_p95_ms`（延迟）、`retrieval_hit_rate`、`refusal_accuracy`、`citation_coverage`、`false_refusal_rate`；报告标题注明「功能冒烟（非最终评估）」。
 - 产物隔离：冒烟写 `eval/smoke_report.*`、`eval/tool_smoke_report.*`；`eval/report.*`、`eval/tool_report.*` 仅由 `--suite full` 写入（存档证据不被覆盖）。
