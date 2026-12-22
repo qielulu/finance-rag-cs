@@ -19,6 +19,7 @@ import json
 import math
 import os
 import sys
+import threading
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -27,6 +28,8 @@ from typing import Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
@@ -223,9 +226,16 @@ def _local_embedding_adapter():
 
     from utils.embedding_utils import embed_documents, embed_query
 
+    # RAGAS evaluates multiple metrics concurrently while this adapter shares
+    # one global BGE-M3 model.  Concurrent first-use/inference calls can raise
+    # RuntimeError in the local embedding backend, so serialize only the local
+    # embedding calls; LLM judging remains governed by max_concurrency.
+    embedding_lock = threading.Lock()
+
     class LocalBGEM3Embedding(BaseRagasEmbedding):
         def embed_text(self, text: str, **kwargs: Any) -> list[float]:
-            return embed_query(text)[0]
+            with embedding_lock:
+                return embed_query(text)[0]
 
         async def aembed_text(self, text: str, **kwargs: Any) -> list[float]:
             return await asyncio.to_thread(self.embed_text, text)
@@ -233,7 +243,8 @@ def _local_embedding_adapter():
         def embed_texts(
             self, texts: list[str], **kwargs: Any
         ) -> list[list[float]]:
-            return embed_documents(texts)["dense"]
+            with embedding_lock:
+                return embed_documents(texts)["dense"]
 
         async def aembed_texts(
             self, texts: list[str], **kwargs: Any
@@ -249,7 +260,12 @@ def _external_embedding_adapter(model: str, client: Any):
     return embedding_factory("openai", model=model, client=client)
 
 
-def _build_ragas_components(evaluator_model: str, embedding_model: str | None):
+def _build_ragas_components(
+    evaluator_model: str,
+    embedding_model: str | None,
+    *,
+    judge_timeout_seconds: float = 90.0,
+):
     # Imports intentionally occur only inside explicit --run.
     from openai import OpenAI
     from ragas.llms import llm_factory
@@ -273,6 +289,7 @@ def _build_ragas_components(evaluator_model: str, embedding_model: str | None):
     client = OpenAI(
         api_key=api_key,
         base_url=settings.OPENAI_API_BASE,
+        timeout=judge_timeout_seconds,
     )
     evaluator_llm = llm_factory(evaluator_model, provider="openai", client=client)
     embeddings = (
@@ -455,8 +472,13 @@ def run_evaluation(
     evaluator_model: str,
     embedding_model: str | None,
     max_concurrency: int,
+    judge_timeout_seconds: float = 90.0,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    metrics, embeddings = _build_ragas_components(evaluator_model, embedding_model)
+    metrics, embeddings = _build_ragas_components(
+        evaluator_model,
+        embedding_model,
+        judge_timeout_seconds=judge_timeout_seconds,
+    )
 
     async def run_all() -> list[dict[str, Any]]:
         semaphore = asyncio.Semaphore(max(1, max_concurrency))
@@ -543,6 +565,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, help="Evaluate only first N answerable rows")
     parser.add_argument("--max-concurrency", type=int, default=2)
     parser.add_argument(
+        "--judge-timeout-seconds",
+        type=float,
+        default=90.0,
+        help=(
+            "Per-request timeout for the RAGAS judge client. Slow calls are "
+            "recorded as metric errors instead of blocking the full run."
+        ),
+    )
+    parser.add_argument(
         "--allow-incomplete",
         action="store_true",
         help="Allow missing/invalid prediction rows and record them as failures",
@@ -557,6 +588,8 @@ def main(argv: list[str] | None = None) -> int:
     run_mode = bool(args.run)
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be a positive integer")
+    if args.judge_timeout_seconds <= 0:
+        parser.error("--judge-timeout-seconds must be positive")
     if args.run and not args.predictions:
         parser.error("--run requires --predictions")
 
@@ -643,11 +676,17 @@ def main(argv: list[str] | None = None) -> int:
             evaluator_model=evaluator_model,
             embedding_model=embedding_model,
             max_concurrency=args.max_concurrency,
+            judge_timeout_seconds=args.judge_timeout_seconds,
         )
     except Exception as exc:  # noqa: BLE001
         # Do not print exception messages: SDK errors can echo URLs/headers.
+        missing = (
+            f" missing_module={exc.name or '<unknown>'}"
+            if isinstance(exc, ModuleNotFoundError)
+            else ""
+        )
         print(
-            f"RAGAS run failed before producing metrics ({type(exc).__name__})",
+            f"RAGAS run failed before producing metrics ({type(exc).__name__}){missing}",
             file=sys.stderr,
         )
         return 2
@@ -673,6 +712,7 @@ def main(argv: list[str] | None = None) -> int:
             "context_precision_and_recall_reference": "dataset reference_contexts excerpts joined with newlines",
             "answer_correctness_reference": "dataset ground_truth",
             "thresholds_frozen": False,
+            "judge_request_timeout_seconds": args.judge_timeout_seconds,
         },
     }
     _write_reports(output_dir, report)
