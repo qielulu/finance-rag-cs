@@ -7,7 +7,12 @@ from typing import Any
 
 from config.fund_catalog import FUND_BY_CODE
 
-from .dialogue import resolve_products
+from .dialogue import (
+    comparison_aspect_terms,
+    has_comparison_semantics,
+    is_multi_product_comparison,
+    resolve_products,
+)
 
 MAX_NORMALIZED_CHARS = 1000
 MAX_REWRITE_CHARS = 500
@@ -123,6 +128,14 @@ def validate_normalized_question(raw: str, candidate: Any) -> tuple[str, bool]:
     candidate_codes = catalog_codes(candidate_clean)
     if raw_codes and raw_codes != candidate_codes:
         return raw_clean, False
+    # v2.4: an explicit multi-product objective comparison must keep its
+    # comparison condition and compared objective attributes when normalized.
+    if is_multi_product_comparison(raw_clean):
+        if not has_comparison_semantics(candidate_clean):
+            return raw_clean, False
+        raw_aspects = comparison_aspect_terms(raw_clean)
+        if raw_aspects and not raw_aspects <= comparison_aspect_terms(candidate_clean):
+            return raw_clean, False
     candidate_folded = candidate_clean.casefold()
     if any(
         name not in candidate_folded
@@ -147,6 +160,13 @@ def complete_from_slots(candidate: str, slots: dict[str, Any] | None) -> str:
     """Deterministically add already-known product/aspect slots, never new facts."""
     text = collapse_question(candidate)
     slots = slots if isinstance(slots, dict) else {}
+    # v2.4: never fold an explicit multi-product question into a single product
+    # via deterministic slot completion.
+    resolution = resolve_products(text)
+    if resolution.explicit and len(
+        {item.fund_code for item in resolution.products}
+    ) >= 2:
+        return text
     code = str(slots.get("fund_code") or "").strip()
     product = FUND_BY_CODE.get(code)
     if product is not None and not _mentions_product(text, code):
@@ -178,6 +198,14 @@ def validate_rewritten_query(
     rewritten_codes = catalog_codes(rewritten)
     if normalized_codes and normalized_codes != rewritten_codes:
         return normalized, False
+    # v2.4: rewritten queries must not drop the comparison condition or compared
+    # objective attributes of an explicit multi-product comparison.
+    if is_multi_product_comparison(normalized):
+        if not has_comparison_semantics(rewritten):
+            return normalized, False
+        normalized_aspects = comparison_aspect_terms(normalized)
+        if normalized_aspects and not normalized_aspects <= comparison_aspect_terms(rewritten):
+            return normalized, False
     rewritten_folded = rewritten.casefold()
     if any(
         name not in rewritten_folded
@@ -185,7 +213,12 @@ def validate_rewritten_query(
     ):
         return normalized, False
     code = str((slots or {}).get("fund_code") or "").strip()
-    if code in FUND_BY_CODE and rewritten_codes and rewritten_codes != {code}:
+    if (
+        code in FUND_BY_CODE
+        and len(normalized_codes) <= 1
+        and rewritten_codes
+        and rewritten_codes != {code}
+    ):
         return normalized, False
     return rewritten or normalized, True
 

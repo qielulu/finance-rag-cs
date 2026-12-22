@@ -94,6 +94,55 @@ _PRODUCT_ASPECT_TERMS: tuple[str, ...] = (
     "分红",
     "净值",
 )
+# Contract v2.4 (CR-L-Q013-COMPARE-01): explicit multi-product objective comparison.
+# Generic distinction phrases express a comparison on their own; choice/comparative
+# words ("哪个/分别/各自/更/高低/...") only count together with an objective product
+# aspect so purely subjective or unrelated multi-product questions keep the old
+# single-product clarification.  "业绩比较基准" is masked before matching because it
+# contains the substring "比较" but is an attribute name, not a comparison request.
+_GENERIC_COMPARISON_TERMS: tuple[str, ...] = (
+    "区别",
+    "不同",
+    "差异",
+    "对比",
+    "比较",
+    "相比",
+    "优劣",
+    "异同",
+    "一样吗",
+    "是否相同",
+    "相同吗",
+    "不同点",
+)
+_CHOICE_COMPARISON_TERMS: tuple[str, ...] = (
+    "哪个",
+    "哪一个",
+    "哪种",
+    "哪一只",
+    "哪只",
+    "哪款",
+    "谁高",
+    "谁低",
+    "高低",
+    "分别",
+    "各自",
+)
+_COMPARISON_ASPECT_TERMS: tuple[str, ...] = (
+    *_PRODUCT_ASPECT_TERMS,
+    "风险",
+    "申购",
+    "赎回",
+    "代码",
+    "类型",
+    "规则",
+    "管理人",
+    "托管人",
+    "基金经理",
+    "成立",
+)
+_COMPARISON_TERM_MASK = "业绩比较基准"
+_COMPARISON_VS_RE = re.compile(r"(?<![a-z])vs\.?(?![a-z])|(?<![a-z])versus(?![a-z])")
+_COMPARISON_MORE_RE = re.compile(r"更(?!新)")
 _ANAPHORA_TERMS: tuple[str, ...] = (
     "它",
     "其",
@@ -471,6 +520,74 @@ def _has_product_aspect(text: str) -> bool:
     return any(term in text for term in _PRODUCT_ASPECT_TERMS)
 
 
+def _comparison_text(text: Any) -> str:
+    """Compact NFKC/casefolded text with attribute names masked from comparison terms."""
+    return _compact(text).replace(_COMPARISON_TERM_MASK, "")
+
+
+def _has_generic_comparison(value: str) -> bool:
+    return any(term in value for term in _GENERIC_COMPARISON_TERMS) or bool(
+        _COMPARISON_VS_RE.search(value)
+    )
+
+
+def has_comparison_semantics(text: Any) -> bool:
+    """Return True when text explicitly asks to compare or distinguish items."""
+    value = _comparison_text(text)
+    if not value:
+        return False
+    if _has_generic_comparison(value):
+        return True
+    if _COMPARISON_MORE_RE.search(value):
+        return True
+    return any(term in value for term in _CHOICE_COMPARISON_TERMS)
+
+
+def comparison_aspect_terms(text: Any) -> set[str]:
+    """Objective product attributes mentioned in text (used for rewrite fidelity)."""
+    value = _compact(text)
+    return {term for term in _PRODUCT_ASPECT_TERMS if term in value}
+
+
+def is_explicit_objective_comparison(text: Any) -> bool:
+    """Detect an explicit comparison over objective product attributes (v2.4)."""
+    value = _comparison_text(text)
+    if not value:
+        return False
+    if _has_generic_comparison(value):
+        return True
+    has_choice = any(term in value for term in _CHOICE_COMPARISON_TERMS) or bool(
+        _COMPARISON_MORE_RE.search(value)
+    )
+    if not has_choice:
+        return False
+    return any(term in _compact(text) for term in _COMPARISON_ASPECT_TERMS)
+
+
+def _requested_share_classes(text: Any) -> set[str]:
+    return {
+        match.group(1).upper()
+        for match in re.finditer(r"([A-Za-z])\s*(?:类|份额)", _compact(text))
+    }
+
+
+def _share_classes_supported(products: Iterable[FundProduct], text: Any) -> bool:
+    requested = _requested_share_classes(text)
+    if not requested:
+        return True
+    return all(product.share_class in requested for product in products)
+
+
+def is_multi_product_comparison(text: Any) -> bool:
+    """True for explicit >=2 catalog funds asking an objective comparison."""
+    resolution = resolve_products(text)
+    if not resolution.explicit or len(resolution.products) < 2:
+        return False
+    if not is_explicit_objective_comparison(text):
+        return False
+    return _share_classes_supported(resolution.products, text)
+
+
 def _has_anaphora(text: str) -> bool:
     return any(term in text for term in _ANAPHORA_TERMS)
 
@@ -558,6 +675,7 @@ class PreparedTurn:
     handoff_requested: bool = False
     shortcut: bool = False
     shortcut_state: dict[str, Any] = field(default_factory=dict)
+    comparison: bool = False
 
     def shortcut_result_fields(self) -> dict[str, Any]:
         return {
@@ -862,6 +980,36 @@ def prepare_turn(
     inherited_product = False
 
     if resolution.kind == "ambiguous_product":
+        # Contract v2.4: explicit >=2 catalog funds with objective comparison
+        # semantics answer normally through the multi-product RAG path instead of
+        # asking which single product the user means.  Subjective/objective
+        # ambiguity, missing products, multi-select holdings without comparison
+        # and share-class ambiguities keep the existing clarification behavior.
+        if (
+            resolution.explicit
+            and len(resolution.products) >= 2
+            and is_explicit_objective_comparison(question)
+            and _share_classes_supported(resolution.products, question)
+        ):
+            for key in (*PRODUCT_SLOT_FIELDS, "fee_type"):
+                state["slots"].pop(key, None)
+            state["slots"].update(extract_non_product_slots(question))
+            state["pending_clarification"] = None
+            state["last_products"] = [
+                _fund_record(product, with_share=True)
+                for product in resolution.products
+            ]
+            state["last_intent"] = "product_qa"
+            state["updated_at"] = _now_iso()
+            base.resolved_funds = list(resolution.products)
+            base.queried_funds = [
+                _fund_record(product) for product in resolution.products
+            ]
+            base.graph_question = question
+            base.effective_question = question
+            base.comparison = True
+            return base
+
         aspect_slots = {
             **state["slots"],
             **pending_product_slots,
@@ -1150,19 +1298,31 @@ def finalize_turn(
 
     state = prepared.dialogue_state
     safe_intent_slots = intent_slots if isinstance(intent_slots, dict) else {}
+    comparison_turn = bool(prepared.comparison) and len(prepared.resolved_funds) >= 2
     state["slots"] = merge_intent_slots(
         state.get("slots"),
         safe_intent_slots,
         raw_question=prepared.original_question,
         normalized_question=normalized_question or prepared.graph_question,
     )
-    resolved = resolve_products(normalized_question or prepared.graph_question)
-    if resolved.kind == "ok":
-        product = resolved.products[0]
-        state["slots"].update(_product_slots(product))
-        if safe_intent_slots.get("risk_level") in RISK_LEVELS:
-            state["slots"]["risk_level"] = str(safe_intent_slots["risk_level"])
-        state["last_products"] = [_fund_record(product, with_share=True)]
+    if comparison_turn:
+        # Contract v2.4: an explicit multi-product comparison is never collapsed
+        # to one product's slots/last_products, even if the intent LLM returns a
+        # single product slot.
+        for key in PRODUCT_SLOT_FIELDS:
+            state["slots"].pop(key, None)
+        state["last_products"] = [
+            _fund_record(product, with_share=True)
+            for product in prepared.resolved_funds
+        ]
+    else:
+        resolved = resolve_products(normalized_question or prepared.graph_question)
+        if resolved.kind == "ok":
+            product = resolved.products[0]
+            state["slots"].update(_product_slots(product))
+            if safe_intent_slots.get("risk_level") in RISK_LEVELS:
+                state["slots"]["risk_level"] = str(safe_intent_slots["risk_level"])
+            state["last_products"] = [_fund_record(product, with_share=True)]
     state["last_intent"] = intent
     state["updated_at"] = _now_iso()
 
@@ -1226,15 +1386,24 @@ def merge_intent_slots(
                 supplied[key] = str(raw).strip()
 
     # Product mentions in the model-normalized text are authoritative and use
-    # the shared catalog for names/share class/product type/risk.
+    # the shared catalog for names/share class/product type/risk.  Explicit
+    # multi-product comparisons (v2.4) must never be reduced to one product's
+    # slots by an intent LLM single-product guess.
+    comparison_turn = is_multi_product_comparison(
+        normalized_question
+    ) or is_multi_product_comparison(raw_question)
+    if comparison_turn:
+        for key in PRODUCT_SLOT_FIELDS:
+            slots.pop(key, None)
+
     resolution = resolve_products(normalized_question)
     if resolution.kind != "ok":
         resolution = resolve_products(raw_question)
-    if resolution.kind == "ok":
+    if resolution.kind == "ok" and not comparison_turn:
         slots.update(_product_slots(resolution.products[0]))
 
     normalized_product_name = supplied.get("product_name")
-    if normalized_product_name:
+    if normalized_product_name and not comparison_turn:
         product_resolution = resolve_products(normalized_product_name)
         if product_resolution.kind == "ok":
             slots.update(_product_slots(product_resolution.products[0]))
@@ -1242,11 +1411,14 @@ def merge_intent_slots(
             slots["product_name"] = normalized_product_name
     code = supplied.get("fund_code", "")
     if code in FUND_BY_CODE:
-        slots.update(_product_slots(FUND_BY_CODE[code]))
+        if not comparison_turn:
+            slots.update(_product_slots(FUND_BY_CODE[code]))
     elif code:
         supplied.pop("fund_code", None)
 
     for key in ("share_class", "fee_type", "product_type", "risk_level", "date_range", "city", "district"):
+        if comparison_turn and key in PRODUCT_SLOT_FIELDS:
+            continue
         value = supplied.get(key)
         if not value:
             continue
@@ -1279,12 +1451,16 @@ __all__ = [
     "WEATHER_PENDING_KINDS",
     "PreparedTurn",
     "ProductResolution",
+    "comparison_aspect_terms",
     "contains_handoff_keyword",
     "detect_emotion",
     "empty_dialogue_state",
     "extract_non_product_slots",
     "finalize_turn",
     "handoff_keyword",
+    "has_comparison_semantics",
+    "is_explicit_objective_comparison",
+    "is_multi_product_comparison",
     "merge_intent_slots",
     "normalize_dialogue_state",
     "prepare_turn",
