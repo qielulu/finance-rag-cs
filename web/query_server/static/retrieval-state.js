@@ -15,6 +15,7 @@
     generating: "大模型生成中…",
     web_search: "正在联网搜索…",
     weather: "正在查询天气…",
+    handoff: "正在转接人工客服（模拟）…",
   });
 
   var REFUSAL_STATES = Object.freeze({
@@ -38,6 +39,7 @@
     weather: "天气信息",
     general: "通用回答",
     refusal: "模型拒答",
+    handoff: "模拟人工服务",
   });
 
   function stageMessage(payload) {
@@ -122,32 +124,64 @@
     return "";
   }
 
-  function chatRequestPayload(conversationId, question, filters, webSearch) {
+  function chatRequestPayload(
+    conversationId,
+    question,
+    filters,
+    webSearch,
+    selectedProducts
+  ) {
     var normalizedFilters =
       filters && typeof filters === "object" && !Array.isArray(filters)
         ? filters
         : {};
-    return {
+    var payload = {
       conversation_id: conversationId,
       question: question,
       filters: normalizedFilters,
       web_search: webSearch === true,
     };
+    // Keep the historical four-argument helper compatible with the existing
+    // browser-behavior suite. The page always passes the fifth argument so its
+    // actual sync/stream request bodies explicitly carry selected_products.
+    if (arguments.length >= 5) {
+      payload.selected_products = Array.isArray(selectedProducts)
+        ? selectedProducts.filter(function (code) {
+            return typeof code === "string";
+          })
+        : [];
+    }
+    return payload;
   }
 
-  function chatRequest(endpoint, conversationId, question, filters, webSearch) {
+  function chatRequest(
+    endpoint,
+    conversationId,
+    question,
+    filters,
+    webSearch,
+    selectedProducts
+  ) {
     if (endpoint !== "/api/chat" && endpoint !== "/api/chat/stream") {
       throw new Error("不支持的问答接口");
     }
+    var payload =
+      arguments.length >= 6
+        ? chatRequestPayload(
+            conversationId,
+            question,
+            filters,
+            webSearch,
+            selectedProducts
+          )
+        : chatRequestPayload(conversationId, question, filters, webSearch);
     return {
       url: endpoint,
       options: {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          chatRequestPayload(conversationId, question, filters, webSearch)
-        ),
+        body: JSON.stringify(payload),
       },
     };
   }

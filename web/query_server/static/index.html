@@ -23,7 +23,8 @@
     <nav class="topbar-actions" aria-label="账户导航">
       <span id="admin-nav"></span>
       <span class="user-summary" id="user-summary"></span>
-      <button class="topbar-button" id="logout-button" type="button">退出登录</button>
+      <a class="topbar-link" id="login-link" href="/login?service=query">登录</a>
+      <button class="topbar-button" id="logout-button" type="button" hidden>退出登录</button>
     </nav>
   </header>
 
@@ -66,6 +67,7 @@
         </label>
         <button class="clear-filters" id="clear-filters" type="button">清除筛选</button>
         <span class="filter-summary" id="filter-summary">当前未限制产品类型和风险等级</span>
+        <div class="holdings-picker" id="holdings-picker" aria-label="持仓选择" hidden></div>
       </section>
 
       <section class="messages" id="messages" aria-label="对话消息" aria-live="polite">
@@ -122,6 +124,7 @@
 
   <script src="/static/sse.js"></script>
   <script src="/static/retrieval-state.js"></script>
+  <script src="/static/query-ui.js"></script>
   <script src="/static/citation-card.js"></script>
   <script src="/static/confirm-popover.js"></script>
   <script src="/static/markdown.js"></script>

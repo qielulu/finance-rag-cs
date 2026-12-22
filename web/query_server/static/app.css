@@ -329,6 +329,7 @@ textarea {
   flex: 0 0 auto;
   display: flex;
   align-items: flex-end;
+  flex-wrap: wrap;
   gap: 14px;
   margin: 0 auto;
   padding: 11px 24px;
@@ -386,6 +387,54 @@ textarea {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.holdings-picker {
+  min-width: 0;
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--color-border);
+}
+
+.holdings-label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.holdings-chip {
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  color: var(--color-text-secondary);
+  background: #f8fafc;
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.holdings-chip:hover:not(:disabled) {
+  border-color: #9fb9f1;
+  color: var(--color-primary);
+}
+
+.holdings-chip.active {
+  border-color: #9fb9f1;
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.holdings-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .messages {
@@ -540,6 +589,94 @@ textarea {
 .answer-source-refusal {
   color: var(--color-queued);
   background: var(--color-queued-soft);
+}
+
+.answer-source-handoff {
+  color: #0f766e;
+  background: #e6f7f5;
+}
+
+.handoff-card {
+  margin-bottom: 12px;
+  padding: 11px 12px;
+  border: 1px solid #b9ded9;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #f3fcfb, #f8fbff);
+}
+
+.handoff-card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.handoff-demo-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  color: #0f766e;
+  background: #dff5f1;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 19px;
+}
+
+.handoff-agent-title {
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
+
+.handoff-details {
+  display: grid;
+  gap: 4px;
+  margin: 9px 0 0;
+}
+
+.handoff-detail-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.handoff-detail-row dt {
+  color: var(--color-text-muted);
+}
+
+.handoff-detail-row dd {
+  margin: 0;
+  color: var(--color-text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.handoff-suggestion {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 0 10px;
+  padding: 4px 11px;
+  border: 1px solid #abd8d2;
+  border-radius: var(--radius-pill);
+  color: #0f766e;
+  background: #eefaf8;
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.handoff-suggestion:hover:not(:disabled) {
+  border-color: #6bbeb3;
+  background: #def5f1;
+}
+
+.handoff-suggestion:disabled {
+  cursor: wait;
+  opacity: 0.7;
 }
 
 .assistant-content > :first-child {
@@ -765,6 +902,52 @@ a.source-file:hover {
 
 a.source-provider:hover {
   text-decoration: underline;
+}
+
+.fund-links {
+  margin-top: 13px;
+  padding: 11px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: #fbfdff;
+}
+
+.fund-links-title {
+  margin: 0 0 8px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.fund-link-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fund-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid #b8c9ed;
+  border-radius: var(--radius-pill);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+a.fund-link:hover {
+  border-color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.fund-link-invalid {
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+  background: var(--color-queued-soft);
 }
 
 .assistant-tools {

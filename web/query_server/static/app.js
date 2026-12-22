@@ -7,6 +7,7 @@
 
   var els = {
     adminNav: byId("admin-nav"),
+    loginLink: byId("login-link"),
     userSummary: byId("user-summary"),
     logoutButton: byId("logout-button"),
     sidebarToggle: byId("sidebar-toggle"),
@@ -19,6 +20,7 @@
     filterRiskLevel: byId("filter-risk-level"),
     clearFilters: byId("clear-filters"),
     filterSummary: byId("filter-summary"),
+    holdingsPicker: byId("holdings-picker"),
     messages: byId("messages"),
     emptyState: byId("empty-state"),
     composer: byId("composer"),
@@ -29,7 +31,11 @@
   };
 
   var state = {
+    authenticated: false,
     user: null,
+    holdings: [],
+    selectedCodes: [],
+    handoffActions: new WeakMap(),
     conversations: [],
     activeConversationId: null,
     messages: [],
@@ -113,23 +119,71 @@
     return data;
   }
 
-  function roleLabel(role) {
-    return role === "admin" ? "管理员" : "普通用户";
+  function applyIdentity(payload) {
+    var identity = window.FinRagQueryUI.renderIdentityNavigation(
+      {
+        adminNav: els.adminNav,
+        userSummary: els.userSummary,
+        loginLink: els.loginLink,
+        logoutButton: els.logoutButton,
+        adminImportLabel: "知识库导入 ↗",
+      },
+      payload
+    );
+    state.authenticated = identity.authenticated;
+    state.user = identity.user;
+    return identity;
   }
 
-  function renderIdentity() {
-    els.userSummary.textContent =
-      state.user.username + " · " + roleLabel(state.user.role);
-    els.adminNav.replaceChildren();
-    if (state.user.role !== "admin" || !state.user.links) return;
-    var importUrl = state.user.links.import;
-    if (!importUrl) return;
-    var link = document.createElement("a");
-    link.className = "topbar-link";
-    link.href = importUrl.replace(/\/?$/, "/");
-    link.target = "_self";
-    link.textContent = "知识库导入 ↗";
-    els.adminNav.appendChild(link);
+  function renderHoldings() {
+    window.FinRagQueryUI.renderHoldingsPicker(
+      els.holdingsPicker,
+      state.holdings,
+      state.selectedCodes,
+      {
+        documentRef: document,
+        disabled: state.streaming,
+        onToggle: function (fundCode) {
+          if (state.streaming) return;
+          state.selectedCodes = window.FinRagQueryUI.toggleSelectedProduct(
+            state.selectedCodes,
+            fundCode
+          );
+          renderHoldings();
+        },
+      }
+    );
+  }
+
+  function clearSelectedProducts() {
+    state.selectedCodes = [];
+    renderHoldings();
+  }
+
+  function getSelectedProducts() {
+    return window.FinRagQueryUI.selectedProducts(
+      state.holdings,
+      state.selectedCodes
+    );
+  }
+
+  async function loadHoldings(identity) {
+    if (!window.FinRagQueryUI.shouldLoadHoldings(identity)) {
+      state.holdings = [];
+      clearSelectedProducts();
+      return;
+    }
+    try {
+      var data = await api("/api/holdings");
+      state.holdings =
+        data && data.authenticated === true
+          ? window.FinRagQueryUI.normalizeHoldings(data.items)
+          : [];
+    } catch (error) {
+      state.holdings = [];
+      showToast(error.detail || "加载持仓失败");
+    }
+    clearSelectedProducts();
   }
 
   function shortTime(iso) {
@@ -261,7 +315,9 @@
     resetStreamingState();
     state.activeConversationId = null;
     state.messages = [];
+    state.handoffActions = new WeakMap();
     setWebSearch(false);
+    clearSelectedProducts();
     renderConversationList();
     renderMessages();
     closeSidebar();
@@ -274,7 +330,9 @@
     resetStreamingState();
     state.activeConversationId = conversationId;
     state.messages = [];
+    state.handoffActions = new WeakMap();
     setWebSearch(false);
+    clearSelectedProducts();
     renderConversationList();
     closeSidebar();
 
@@ -321,12 +379,15 @@
       resetStreamingState();
       state.activeConversationId = null;
       state.messages = [];
+      state.handoffActions = new WeakMap();
+      clearSelectedProducts();
     }
     await refreshConversations(true);
     if (deletingActive) {
       if (state.conversations.length > 0) {
         await selectConversation(state.conversations[0].id);
       } else {
+        state.handoffActions = new WeakMap();
         renderMessages();
       }
     }
@@ -392,13 +453,68 @@
     container.appendChild(row);
   }
 
-  function renderAssistantMessage(container, message) {
+  function getHandoffAction(message) {
+    if (!state.handoffActions.has(message)) {
+      state.handoffActions.set(
+        message,
+        window.FinRagQueryUI.createHandoffAction({
+          documentRef: document,
+          message: message,
+          getConversationId: function () {
+            return state.activeConversationId;
+          },
+          request: function (requestConfig) {
+            return api(requestConfig.url, {
+              method: requestConfig.options.method,
+              headers: requestConfig.options.headers,
+              body: requestConfig.options.body,
+            });
+          },
+          onChange: function () {
+            renderMessages();
+          },
+          onSuccess: function (assistantMessage, sourceMessage) {
+            if (state.messages.indexOf(sourceMessage) < 0) return;
+            state.messages.push(assistantMessage);
+            renderMessages();
+            void refreshConversations(true);
+          },
+          onError: function (error) {
+            showToast(
+              error && typeof error.detail === "string"
+                ? error.detail
+                : "转接人工客服失败，请稍后重试"
+            );
+          },
+        })
+      );
+    }
+    return state.handoffActions.get(message);
+  }
+
+  function renderAssistantMessage(container, message, options) {
     var pending = Boolean(message.streaming);
+    var suppressHandoffSuggestion = Boolean(
+      options && options.suppressHandoffSuggestion
+    );
     var row = document.createElement("article");
     row.className = "message-row assistant";
     var card = document.createElement("div");
     card.className = "assistant-card";
     if (pending) card.classList.add("pending");
+
+    if (!pending) {
+      var handoffSummary =
+        window.FinRagQueryUI.createHandoffSummary(document, message);
+      if (handoffSummary) card.appendChild(handoffSummary);
+    }
+
+    if (!pending && !suppressHandoffSuggestion) {
+      var handoffSuggestion = getHandoffAction(message).createButton();
+      if (handoffSuggestion) {
+        card.appendChild(handoffSuggestion);
+      }
+    }
 
     var content = document.createElement("div");
     content.className = "assistant-content";
@@ -473,6 +589,11 @@
         if (!chip) return;
         highlightCard(sourceCards[chip.dataset.index]);
       });
+    }
+
+    if (!pending) {
+      var fundLinks = window.FinRagQueryUI.createFundLinks(document, message);
+      if (fundLinks) card.appendChild(fundLinks);
     }
 
     var tools = document.createElement("footer");
@@ -550,11 +671,14 @@
     if (state.messages.length === 0) {
       inner.hidden = true;
     } else {
-      state.messages.forEach(function (message) {
+      state.messages.forEach(function (message, index) {
         if (message.role === "user") {
           renderUserMessage(inner, message);
         } else {
-          renderAssistantMessage(inner, message);
+          renderAssistantMessage(inner, message, {
+            suppressHandoffSuggestion:
+              window.FinRagQueryUI.hasLaterHandoff(state.messages, index),
+          });
         }
       });
     }
@@ -632,6 +756,7 @@
     els.sendButton.textContent = state.streaming ? "生成中…" : "发送";
     els.questionInput.disabled = state.streaming;
     renderWebSearchToggle();
+    renderHoldings();
   }
 
   function clearInput() {
@@ -654,14 +779,18 @@
       latency_ms: null,
       feedback: null,
       created_at: new Date().toISOString(),
+      handoff_suggested: false,
+      handoff: null,
+      fund_links: [],
     };
   }
 
   function replacePending(pending, replacement) {
-    var position = state.messages.indexOf(pending);
-    if (position >= 0) {
-      state.messages[position] = replacement;
-    }
+    window.FinRagQueryUI.replacePendingMessage(
+      state.messages,
+      pending,
+      replacement
+    );
   }
 
   async function consumeStream(response, pending, token) {
@@ -773,7 +902,8 @@
         conversationId,
         question,
         getFilters(),
-        state.webSearch
+        state.webSearch,
+        getSelectedProducts()
       );
       state.streamController = new AbortController();
       var response = await fetch(chatRequest.url, Object.assign({}, chatRequest.options, {
@@ -915,18 +1045,15 @@
     bindEvents();
     updateFilterSummary();
     updateComposerState();
+    var identity = applyIdentity({ authenticated: false, user: null });
 
     try {
-      state.user = await api("/api/auth/me");
+      identity = applyIdentity(await api("/api/auth/me"));
     } catch (error) {
-      if (error.status === 401) {
-        redirectToLogin();
-        return;
-      }
-      showToast(error.detail || "加载登录信息失败");
-      return;
+      identity = applyIdentity({ authenticated: false, user: null });
+      if (error.status !== 401) showToast(error.detail || "加载登录信息失败");
     }
-    renderIdentity();
+    await loadHoldings(identity);
 
     try {
       var data = await api("/api/conversations");
