@@ -454,19 +454,8 @@ _TOOL_CASES = _load_tool_cases()
 
 
 def _tool_case_params():
-    params = []
-    for case in _TOOL_CASES:
-        marks = []
-        if case.get("id") == "TW05":
-            marks.append(
-                pytest.mark.xfail(
-                    reason="CR-B-1: shared utils.weather_utils.resolve_location('朝阳区…') "
-                    "matches short city name 朝阳 -> 朝阳市 instead of clarify(北京市/长春市)",
-                    strict=False,
-                )
-            )
-        params.append(pytest.param(case, id=case.get("id", "case"), marks=marks))
-    return params
+    # CR-B-1 (TW05 ambiguous district) was fixed in contract v1.5.1 shared weather_utils.
+    return [pytest.param(case, id=case.get("id", "case")) for case in _TOOL_CASES]
 
 
 @pytest.mark.parametrize("case", _tool_case_params())

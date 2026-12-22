@@ -259,6 +259,11 @@ def _stream_impl(
         trace_metadata["weather_status"] = merged.get("weather_status")
         trace_metadata["weather_provider"] = merged.get("weather_provider")
         trace_metadata["weather_city"] = merged.get("weather_city")
+    if merged.get("matched_products"):
+        trace_metadata["matched_products"] = list(merged.get("matched_products") or [])
+        trace_metadata["product_filter_alias_used"] = bool(merged.get("alias_used"))
+        trace_metadata["soft_filter_merged"] = bool(merged.get("soft_filter_merged"))
+        trace_metadata["recall_expanded"] = bool(merged.get("expansion_phrases"))
     trace_metadata["warnings"] = [str(w) for w in (merged.get("warnings") or [])]
     if merged.get("rerank_degraded"):
         trace_metadata["rerank_degraded"] = True

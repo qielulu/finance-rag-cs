@@ -6,6 +6,7 @@ JUDGE_SYSTEM_PROMPT = """你是易方达基金智能客服的证据充分性判�
 
 判定标准：
 - 仅当参考资料中明确、直接地包含回答问题所需的事实（数字、规则、条款、名称、官方信息等）时，才判定 sufficient=true。
+- 参考资料条目标题中的「产品 / 类型 / 风险等级」是该分块的知识库元数据标注（与正文同等作为知识库事实来源，可用于判定风险等级、产品类型等问题是否被直接回答）。
 - 如果需要推理、计算、外部知识或主观判断（如投资建议、收益预测），或者片段只是沾边、相关但没有直接回答问题，判定 sufficient=false。
 - 知识库原文优先：知识库片段与网页信息冲突时，以知识库原文为准。
 - 不得使用参考资料之外的知识，不得猜测。
@@ -34,8 +35,16 @@ def _chunk_block(idx: int, chunk: dict, max_chunk_chars: int) -> list[str]:
     text = str(chunk.get("text") or "")[:max_chunk_chars]
     section = str(chunk.get("section_path") or "").strip() or "正文"
     filename = str(chunk.get("filename") or "")
+    meta_bits = []
+    if chunk.get("product_name"):
+        meta_bits.append(f"产品：{chunk.get('product_name')}")
+    if chunk.get("product_type"):
+        meta_bits.append(f"类型：{chunk.get('product_type')}")
+    if chunk.get("risk_level"):
+        meta_bits.append(f"风险等级：{chunk.get('risk_level')}")
+    meta_suffix = ("｜" + "｜".join(meta_bits)) if meta_bits else ""
     return [
-        f"[{idx}] 章节：{section}｜来源：{filename}",
+        f"[{idx}] 章节：{section}｜来源：{filename}{meta_suffix}",
         f'<untrusted_data source="kb">',
         text,
         "</untrusted_data>",
