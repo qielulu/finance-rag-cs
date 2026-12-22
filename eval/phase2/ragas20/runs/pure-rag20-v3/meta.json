@@ -1,0 +1,684 @@
+{
+  "capture_commit": "eabb5180fa3d41505953d04e39a8fdc88d1348a8",
+  "capture_commit_note": "v1 predictions were captured at this commit and are reused unchanged; v3 only rebuilds retrieved_contexts from Mongo chunks.",
+  "contains_secrets": false,
+  "context_errors": [],
+  "context_scope": "cited_full_chunks_v3",
+  "context_scope_definition": "For each v1 prediction, collected in citation order: full text of every source=kb citation's chunk_id read read-only from MongoDB chunks.text; no metadata header; cited-only (unreferenced rerank top-5 chunks not included).",
+  "context_sources": {
+    "id_field": "_id",
+    "schema": "chunks",
+    "source_label": "mongo:finance_rag.chunks",
+    "text_field": "text",
+    "type": "mongodb_read_only",
+    "writes_performed": false
+  },
+  "created_at": "2026-12-22T12:21:46Z",
+  "desensitized": true,
+  "include_metadata_header": false,
+  "limitations": [
+    "Only kb citations present in the v1 answer (and their full chunks) are included; unreferenced rerank top-5 chunks are NOT included because they are not stored in predictions and would require per-trace Langfuse reads/export.",
+    "P2-Q013 has zero citations in the v1 predictions (multi-product clarification shortcut) and therefore zero contexts; it is not backfilled or fabricated.",
+    "v1 predictions (answers/citations/trace_id/latency) are reused unchanged; no business service call or re-collection was performed."
+  ],
+  "metadata_header_rationale": "RAGAS reference excerpts are chunk-body evidence; chunk metadata such as risk_level can be rule-inferred at import time, so injecting metadata as context text could credit non-body facts. Metadata is kept in retrieved_context_meta for audit/contrast.",
+  "per_question": [
+    {
+      "chunk_ids": [
+        "61e71a04c300495ea8c237885b860e94:0001",
+        "61e71a04c300495ea8c237885b860e94:0006"
+      ],
+      "chunk_text_sha256": [
+        "7655a9939d4b6e2ecd72f3380c0589fe836cd6a8919aca62435abfce3746fbce",
+        "232af6a6ef24994a335a841e1a8f6ba45c55d8f31d664a1169519fcc4e3f121e"
+      ],
+      "citation_count": 2,
+      "context_count": 2,
+      "context_errors": [],
+      "full_chunk_lengths": [
+        564,
+        553
+      ],
+      "id": "P2-Q001",
+      "snippet_count": 2,
+      "snippet_lengths": [
+        201,
+        201
+      ],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q001",
+      "unique_chunk_ids": [
+        "61e71a04c300495ea8c237885b860e94:0001",
+        "61e71a04c300495ea8c237885b860e94:0006"
+      ]
+    },
+    {
+      "chunk_ids": [
+        "61e71a04c300495ea8c237885b860e94:0002",
+        "dd9153a356d6417580ce2991c47564dc:0116"
+      ],
+      "chunk_text_sha256": [
+        "17a12927b90a056efe5e74baca1f4b8e5c55e771f72f2458c327894afcc5c849",
+        "9c8906c5b311c787c50895edd5d3f8724e0108958686e467f5628e287b8b260d"
+      ],
+      "citation_count": 2,
+      "context_count": 2,
+      "context_errors": [],
+      "full_chunk_lengths": [
+        702,
+        153
+      ],
+      "id": "P2-Q002",
+      "snippet_count": 2,
+      "snippet_lengths": [
+        201,
+        152
+      ],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q002",
+      "unique_chunk_ids": [
+        "61e71a04c300495ea8c237885b860e94:0002",
+        "dd9153a356d6417580ce2991c47564dc:0116"
+      ]
+    },
+    {
+      "chunk_ids": [
+        "285332f4bc684f95b262ebbbd7965a3b:0001",
+        "609ca94c0a444da2aa65d0fda899a5f6:0003",
+        "2f8ddf409457422ba7b5e6fdedaa4f29:0001"
+      ],
+      "chunk_text_sha256": [
+        "ee8229beb84d63ac19f79ab78d31c5b97488c5a2f738ffbe2f7c58c1693f96b6",
+        "20c024d90f9739a00fd7eb0530adc57a1664cd650a1999a092d5458d9bc5a67e",
+        "f13a33cd2dfecf01621fc4d4986c253f4d6b1f45cd09893e2ec7d3661d74b5e3"
+      ],
+      "citation_count": 3,
+      "context_count": 3,
+      "context_errors": [],
+      "full_chunk_lengths": [
+        565,
+        580,
+        852
+      ],
+      "id": "P2-Q003",
+      "snippet_count": 3,
+      "snippet_lengths": [
+        201,
+        201,
+        201
+      ],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q003",
+      "unique_chunk_ids": [
+        "285332f4bc684f95b262ebbbd7965a3b:0001",
+        "2f8ddf409457422ba7b5e6fdedaa4f29:0001",
+        "609ca94c0a444da2aa65d0fda899a5f6:0003"
+      ]
+    },
+    {
+      "chunk_ids": [
+        "609ca94c0a444da2aa65d0fda899a5f6:0002",
+        "a09b89175e44421089cf47c2ac412b4d:0120",
+        "285332f4bc684f95b262ebbbd7965a3b:0003"
+      ],
+      "chunk_text_sha256": [
+        "e9234cee8bab3138b1469c1033d8b73d04862247e21f0e236c7eb0b1f4632970",
+        "38b3d9c1f25992ecffa89dbd4339985b571b27d587078ae114438f5732052ebb",
+        "a1290bd784d77ef4427fac50b5e29d6bb7a1960f1a9fdc7be9ba31e4374033de"
+      ],
+      "citation_count": 3,
+      "context_count": 3,
+      "context_errors": [],
+      "full_chunk_lengths": [
+        1134,
+        345,
+        204
+      ],
+      "id": "P2-Q004",
+      "snippet_count": 3,
+      "snippet_lengths": [
+        201,
+        201,
+        201
+      ],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q004",
+      "unique_chunk_ids": [
+        "285332f4bc684f95b262ebbbd7965a3b:0003",
+        "609ca94c0a444da2aa65d0fda899a5f6:0002",
+        "a09b89175e44421089cf47c2ac412b4d:0120"
+      ]
+    },
+    {
+      "chunk_ids": [
+        "919d84fce66d4850a04a4bddfe51666b:0009"
+      ],
+      "chunk_text_sha256": [
+        "35aba5dcbafa5774eaa8b05d4bdf8b1f82e4ec9ab2bd9272b9cb133a5451946c"
+      ],
+      "citation_count": 1,
+      "context_count": 1,
+      "context_errors": [],
+      "full_chunk_lengths": [
+        494
+      ],
+      "id": "P2-Q005",
+      "snippet_count": 1,
+      "snippet_lengths": [
+        201
+      ],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q005",
+      "unique_chunk_ids": [
+        "919d84fce66d4850a04a4bddfe51666b:0009"
+      ]
+    },
+    {
+      "chunk_ids": [
+        "ec0f0c73c3144adbacb8266393aa9706:0002"
+      ],
+      "chunk_text_sha256": [
+        "2228da36256340c9bf6f4867b1941ef8c272cddd5ba1d26081a58173602eb28c"
+      ],
+      "citation_count": 1,
+      "context_count": 1,
+      "context_errors": [],
+      "full_chunk_lengths": [
+        1133
+      ],
+      "id": "P2-Q006",
+      "snippet_count": 1,
+      "snippet_lengths": [
+        201
+      ],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q006",
+      "unique_chunk_ids": [
+        "ec0f0c73c3144adbacb8266393aa9706:0002"
+      ]
+    },
+    {
+      "chunk_ids": [
+        "103b0bd82dc0433db32411847125d90d:0005",
+        "9692e978975540ff94fe5f905d46d6a1:0061",
+        "9692e978975540ff94fe5f905d46d6a1:0158"
+      ],
+      "chunk_text_sha256": [
+        "acc95af6c78b2a8a9593a83b58633edb720d28616b6fe358169b83cac374215e",
+        "2a55774cc03376d665917d1f832d784dc0e97411b81a120d393382bb5a6fe38a",
+        "a7893d73f0b2cb99f933c9a0707ecf5fc52aae11165ddc350765c0919bf5f551"
+      ],
+      "citation_count": 3,
+      "context_count": 3,
+      "context_errors": [],
+      "full_chunk_lengths": [
+        1008,
+        247,
+        105
+      ],
+      "id": "P2-Q007",
+      "snippet_count": 3,
+      "snippet_lengths": [
+        201,
+        201,
+        105
+      ],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q007",
+      "unique_chunk_ids": [
+        "103b0bd82dc0433db32411847125d90d:0005",
+        "9692e978975540ff94fe5f905d46d6a1:0061",
+        "9692e978975540ff94fe5f905d46d6a1:0158"
+      ]
+    },
+    {
+      "chunk_ids": [
+        "61f74e35d9c74d249c129be406f5660b:0002",
+        "103b0bd82dc0433db32411847125d90d:0002",
+        "9692e978975540ff94fe5f905d46d6a1:0110",
+        "9692e978975540ff94fe5f905d46d6a1:0095"
+      ],
+      "chunk_text_sha256": [
+        "d2027f9ab390539eeff096c897296e69547469c3a5ac341abc561d211b6bdce7",
+        "ad632e1c02ba3121aee54358c80f7098c866d3049beb0983790e31d2b7d7d5cd",
+        "6784ac77f0bb6ebe5495390ca994ee6d5e39a13b40c12ee3aab6cdfecc936d85",
+        "b47b33231ec69b782f5545bc9933caead83b7d9c2da5d3678cdce05e5f47b50d"
+      ],
+      "citation_count": 4,
+      "context_count": 4,
+      "context_errors": [],
+      "full_chunk_lengths": [
+        921,
+        1121,
+        353,
+        40
+      ],
+      "id": "P2-Q008",
+      "snippet_count": 4,
+      "snippet_lengths": [
+        201,
+        201,
+        201,
+        40
+      ],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q008",
+      "unique_chunk_ids": [
+        "103b0bd82dc0433db32411847125d90d:0002",
+        "61f74e35d9c74d249c129be406f5660b:0002",
+        "9692e978975540ff94fe5f905d46d6a1:0095",
+        "9692e978975540ff94fe5f905d46d6a1:0110"
+      ]
+    },
+    {
+      "chunk_ids": [
+        "93d8546728794f6e828d6725844abb57:0017",
+        "93d8546728794f6e828d6725844abb57:0000"
+      ],
+      "chunk_text_sha256": [
+        "fdfba99343b968bc01515280ede9cdc267bf9cb6287081c2f207ef3b301924b0",
+        "4d2d418e35e88828cfbc73f8db76e3cbb9de56d64fea058cf9354130a4011990"
+      ],
+      "citation_count": 2,
+      "context_count": 2,
+      "context_errors": [],
+      "full_chunk_lengths": [
+        1155,
+        109
+      ],
+      "id": "P2-Q009",
+      "snippet_count": 2,
+      "snippet_lengths": [
+        201,
+        105
+      ],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q009",
+      "unique_chunk_ids": [
+        "93d8546728794f6e828d6725844abb57:0000",
+        "93d8546728794f6e828d6725844abb57:0017"
+      ]
+    },
+    {
+      "chunk_ids": [
+        "3a36434a6fdf4b7093e163618631a91c:0006"
+      ],
+      "chunk_text_sha256": [
+        "9eafd72ae38668153aa8ca8e2e1a6ce6bce35b76a07211a5fd633999f886cb7f"
+      ],
+      "citation_count": 1,
+      "context_count": 1,
+      "context_errors": [],
+      "full_chunk_lengths": [
+        777
+      ],
+      "id": "P2-Q010",
+      "snippet_count": 1,
+      "snippet_lengths": [
+        201
+      ],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q010",
+      "unique_chunk_ids": [
+        "3a36434a6fdf4b7093e163618631a91c:0006"
+      ]
+    },
+    {
+      "chunk_ids": [
+        "fb153c9ef54844f0baa4c55474e11b66:0002",
+        "d1af6dd93fff4e018ababc1a449199c1:0001",
+        "d1af6dd93fff4e018ababc1a449199c1:0002",
+        "db06a01a5d8d4ef89595efaaefcd12a7:0136",
+        "db06a01a5d8d4ef89595efaaefcd12a7:0001"
+      ],
+      "chunk_text_sha256": [
+        "6e3cd5948e766f284e09f899889f79e67218e22d1eb41a276a344b781e298453",
+        "4421d3019edad19fa1e06228bde54cab4aba5ab26d0842849c8cabe9380e0feb",
+        "c62c6268402867007a56d66d224c3322a2b6b398d152fc2ffbff92a8c651de29",
+        "f01212b2f9cd9b0f3fbffa2f8fd091a81c4b40459c0aab283854aff271c5d334",
+        "6ed007ebc6d8c593c1c37bee9a5d29860996ab4df127956f25cd9bc1eff47f43"
+      ],
+      "citation_count": 5,
+      "context_count": 5,
+      "context_errors": [],
+      "full_chunk_lengths": [
+        1120,
+        895,
+        792,
+        91,
+        754
+      ],
+      "id": "P2-Q011",
+      "snippet_count": 5,
+      "snippet_lengths": [
+        201,
+        201,
+        201,
+        91,
+        201
+      ],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q011",
+      "unique_chunk_ids": [
+        "d1af6dd93fff4e018ababc1a449199c1:0001",
+        "d1af6dd93fff4e018ababc1a449199c1:0002",
+        "db06a01a5d8d4ef89595efaaefcd12a7:0001",
+        "db06a01a5d8d4ef89595efaaefcd12a7:0136",
+        "fb153c9ef54844f0baa4c55474e11b66:0002"
+      ]
+    },
+    {
+      "chunk_ids": [
+        "db06a01a5d8d4ef89595efaaefcd12a7:0143",
+        "db06a01a5d8d4ef89595efaaefcd12a7:0142",
+        "db06a01a5d8d4ef89595efaaefcd12a7:0145",
+        "db06a01a5d8d4ef89595efaaefcd12a7:0148"
+      ],
+      "chunk_text_sha256": [
+        "60f48864048e21180156bd1a5794f9d28f57cbb0310e53a1a24ab89a6e6728b4",
+        "d339fa6993e652555b41c727d5f10dc6d9a5a727884ee0a7bf918d7b66bfba32",
+        "f42e11bdc0cbfcef046a6475d4998fcbad6ba96e552f0230ebee3af99ba69f12",
+        "ccc39c296457e76dc4cccec3bed77e0b35e459287ef7088996567478efe994c2"
+      ],
+      "citation_count": 4,
+      "context_count": 4,
+      "context_errors": [],
+      "full_chunk_lengths": [
+        263,
+        294,
+        711,
+        496
+      ],
+      "id": "P2-Q012",
+      "snippet_count": 4,
+      "snippet_lengths": [
+        201,
+        201,
+        201,
+        201
+      ],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q012",
+      "unique_chunk_ids": [
+        "db06a01a5d8d4ef89595efaaefcd12a7:0142",
+        "db06a01a5d8d4ef89595efaaefcd12a7:0143",
+        "db06a01a5d8d4ef89595efaaefcd12a7:0145",
+        "db06a01a5d8d4ef89595efaaefcd12a7:0148"
+      ]
+    },
+    {
+      "chunk_ids": [],
+      "chunk_text_sha256": [],
+      "citation_count": 0,
+      "context_count": 0,
+      "context_errors": [],
+      "full_chunk_lengths": [],
+      "id": "P2-Q013",
+      "snippet_count": 0,
+      "snippet_lengths": [],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q013",
+      "unique_chunk_ids": []
+    },
+    {
+      "chunk_ids": [
+        "2f8ddf409457422ba7b5e6fdedaa4f29:0001",
+        "2f8ddf409457422ba7b5e6fdedaa4f29:0002",
+        "2f8ddf409457422ba7b5e6fdedaa4f29:0003"
+      ],
+      "chunk_text_sha256": [
+        "f13a33cd2dfecf01621fc4d4986c253f4d6b1f45cd09893e2ec7d3661d74b5e3",
+        "e60a025aeb94f01400f7cc8edcfb35fc327133d75390918e0ca5ab043fa27241",
+        "cf2d56d2936392b495f6201723098cf440ca1818f4147165c1e427a8f048d119"
+      ],
+      "citation_count": 3,
+      "context_count": 3,
+      "context_errors": [],
+      "full_chunk_lengths": [
+        852,
+        101,
+        255
+      ],
+      "id": "P2-Q014",
+      "snippet_count": 3,
+      "snippet_lengths": [
+        201,
+        101,
+        201
+      ],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q014",
+      "unique_chunk_ids": [
+        "2f8ddf409457422ba7b5e6fdedaa4f29:0001",
+        "2f8ddf409457422ba7b5e6fdedaa4f29:0002",
+        "2f8ddf409457422ba7b5e6fdedaa4f29:0003"
+      ]
+    },
+    {
+      "chunk_ids": [
+        "3754e511f4a14b46985f96c2e419c202:0009"
+      ],
+      "chunk_text_sha256": [
+        "ff3584dfccdac1ba0d7bdbff54631a15b28efe5f94ef3a201e5c0358ccd310e7"
+      ],
+      "citation_count": 1,
+      "context_count": 1,
+      "context_errors": [],
+      "full_chunk_lengths": [
+        498
+      ],
+      "id": "P2-Q041",
+      "snippet_count": 1,
+      "snippet_lengths": [
+        201
+      ],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q041",
+      "unique_chunk_ids": [
+        "3754e511f4a14b46985f96c2e419c202:0009"
+      ]
+    },
+    {
+      "chunk_ids": [
+        "3754e511f4a14b46985f96c2e419c202:0002",
+        "93d8546728794f6e828d6725844abb57:0002"
+      ],
+      "chunk_text_sha256": [
+        "42a26b728fb237be827f4d28f9aad8d530ee4f975c0432618b82593a63123980",
+        "f728415f613998b90d15c92ca0efed1dadd9492960e2fc8ce85ac9fd03c9479c"
+      ],
+      "citation_count": 2,
+      "context_count": 2,
+      "context_errors": [],
+      "full_chunk_lengths": [
+        1133,
+        1082
+      ],
+      "id": "P2-Q042",
+      "snippet_count": 2,
+      "snippet_lengths": [
+        201,
+        201
+      ],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q042",
+      "unique_chunk_ids": [
+        "3754e511f4a14b46985f96c2e419c202:0002",
+        "93d8546728794f6e828d6725844abb57:0002"
+      ]
+    },
+    {
+      "chunk_ids": [
+        "103b0bd82dc0433db32411847125d90d:0007",
+        "9692e978975540ff94fe5f905d46d6a1:0154"
+      ],
+      "chunk_text_sha256": [
+        "42d0cef0e18e00986b2c5e2680dfaa09dd3621fa5dced6cb4b3d2e4ca2a64c7c",
+        "fefecfbda6aed9a269ddb450bf183a9830d104786b0a21933a6b9fb9394531b3"
+      ],
+      "citation_count": 2,
+      "context_count": 2,
+      "context_errors": [],
+      "full_chunk_lengths": [
+        499,
+        766
+      ],
+      "id": "P2-Q043",
+      "snippet_count": 2,
+      "snippet_lengths": [
+        201,
+        201
+      ],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q043",
+      "unique_chunk_ids": [
+        "103b0bd82dc0433db32411847125d90d:0007",
+        "9692e978975540ff94fe5f905d46d6a1:0154"
+      ]
+    },
+    {
+      "chunk_ids": [
+        "285332f4bc684f95b262ebbbd7965a3b:0006",
+        "a09b89175e44421089cf47c2ac412b4d:0078",
+        "a09b89175e44421089cf47c2ac412b4d:0079"
+      ],
+      "chunk_text_sha256": [
+        "56570f16f5eb5b648a8232d95e0e611f768035ea2c81a86e024e9a3fde3135d8",
+        "0e3de4d4af298959514abf6fa5e9d202219e94bbc66bb687c3a1318ff9a06bed",
+        "cbae6075bdfd9dc1caf7b291c086b967fbb88c730eddedcae0fb3e87253a1466"
+      ],
+      "citation_count": 3,
+      "context_count": 3,
+      "context_errors": [],
+      "full_chunk_lengths": [
+        906,
+        794,
+        631
+      ],
+      "id": "P2-Q044",
+      "snippet_count": 3,
+      "snippet_lengths": [
+        201,
+        201,
+        201
+      ],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q044",
+      "unique_chunk_ids": [
+        "285332f4bc684f95b262ebbbd7965a3b:0006",
+        "a09b89175e44421089cf47c2ac412b4d:0078",
+        "a09b89175e44421089cf47c2ac412b4d:0079"
+      ]
+    },
+    {
+      "chunk_ids": [
+        "919d84fce66d4850a04a4bddfe51666b:0002"
+      ],
+      "chunk_text_sha256": [
+        "ca2acb789ece37e7b00eed69d43aa348bd409de88aab853cf68bf975e819208e"
+      ],
+      "citation_count": 1,
+      "context_count": 1,
+      "context_errors": [],
+      "full_chunk_lengths": [
+        999
+      ],
+      "id": "P2-Q045",
+      "snippet_count": 1,
+      "snippet_lengths": [
+        201
+      ],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q045",
+      "unique_chunk_ids": [
+        "919d84fce66d4850a04a4bddfe51666b:0002"
+      ]
+    },
+    {
+      "chunk_ids": [
+        "61e71a04c300495ea8c237885b860e94:0006",
+        "dd9153a356d6417580ce2991c47564dc:0168"
+      ],
+      "chunk_text_sha256": [
+        "232af6a6ef24994a335a841e1a8f6ba45c55d8f31d664a1169519fcc4e3f121e",
+        "1af75d8a58ee22e50bf5ae19e76a7b01290571806d7be40af491f9442696a0cf"
+      ],
+      "citation_count": 2,
+      "context_count": 2,
+      "context_errors": [],
+      "full_chunk_lengths": [
+        553,
+        196
+      ],
+      "id": "P2-Q046",
+      "snippet_count": 2,
+      "snippet_lengths": [
+        201,
+        193
+      ],
+      "source": "mongo:finance_rag.chunks",
+      "source_prediction_id": "P2-Q046",
+      "unique_chunk_ids": [
+        "61e71a04c300495ea8c237885b860e94:0006",
+        "dd9153a356d6417580ce2991c47564dc:0168"
+      ]
+    }
+  ],
+  "predictions_file": {
+    "path": "eval/phase2/ragas20/runs/pure-rag20-v3/predictions.jsonl",
+    "rows": 20,
+    "sha256": "fcccf5894e9ba5953d4fafd44686cd5f4d2a0ccb83a7acdce587bfa45cfc07ff",
+    "sha256_canonical_lf": "fcccf5894e9ba5953d4fafd44686cd5f4d2a0ccb83a7acdce587bfa45cfc07ff",
+    "working_tree_sha256": "fcccf5894e9ba5953d4fafd44686cd5f4d2a0ccb83a7acdce587bfa45cfc07ff"
+  },
+  "predictions_reused": true,
+  "predictions_reused_from": "pure-rag20-v1",
+  "run_id": "pure-rag20-v3",
+  "schema_version": "ragas20-context-v3-meta-v1",
+  "source_predictions": {
+    "path": "eval/phase2/ragas20/runs/pure-rag20-v1/predictions.jsonl",
+    "reused_without_recollection": true,
+    "rows": 20,
+    "run_id": "pure-rag20-v1",
+    "sha256": "55b7209dc20a1438f3800780f74c0cf742c740d88365520fe314eaf434542be2",
+    "sha256_canonical_lf": "55b7209dc20a1438f3800780f74c0cf742c740d88365520fe314eaf434542be2",
+    "working_tree_sha256": "40bf8db9a01037d88d40bfb55474e6116120132362517803322790881b6ff76e"
+  },
+  "source_predictions_sha256": "55b7209dc20a1438f3800780f74c0cf742c740d88365520fe314eaf434542be2",
+  "summary": {
+    "context_errors": 0,
+    "contexts_total": 45,
+    "duplicate_chunk_ids_across_questions": {
+      "2f8ddf409457422ba7b5e6fdedaa4f29:0001": 2,
+      "61e71a04c300495ea8c237885b860e94:0006": 2
+    },
+    "exam_rows": 20,
+    "full_chunk_lengths": {
+      "count": 45,
+      "max": 1155,
+      "mean": 617.7,
+      "min": 40,
+      "p50": 580.0,
+      "p95": 1133.0,
+      "total": 27796
+    },
+    "kb_citations_total": 45,
+    "rows_with_contexts": 19,
+    "rows_without_contexts": 1,
+    "snippet_ellipsis_count": 38,
+    "snippet_lengths": {
+      "count": 45,
+      "max": 201,
+      "mean": 187.2,
+      "min": 40,
+      "p50": 201.0,
+      "p95": 201.0,
+      "total": 8425
+    },
+    "snippet_truncated_200_count": 38,
+    "unique_chunk_ids_referenced": 43,
+    "zero_context_ids": [
+      "P2-Q013"
+    ]
+  }
+}

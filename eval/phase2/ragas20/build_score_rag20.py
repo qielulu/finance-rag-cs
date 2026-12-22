@@ -95,6 +95,9 @@ def main(argv: list[str] | None = None) -> int:
         "trace_id",
         "latency_ms",
         "context_count",
+        "citation_count",
+        "context_scope",
+        "context_errors",
         "error",
         "reference_answer_qwen_plus",
         "ground_truth_curated",
@@ -118,6 +121,14 @@ def main(argv: list[str] | None = None) -> int:
             "trace_id": pred.get("trace_id", ""),
             "latency_ms": pred.get("latency_ms", ""),
             "context_count": len(pred.get("retrieved_contexts") or []),
+            "citation_count": len(pred.get("citations") or []),
+            "context_scope": pred.get("retrieved_context_scope")
+            or pred.get("context_scope", ""),
+            "context_errors": json.dumps(
+                pred.get("context_errors") or [], ensure_ascii=False
+            )
+            if pred.get("context_errors")
+            else "",
             "error": pred.get("error", ""),
             "reference_answer_qwen_plus": exam.get("reference_answer_qwen_plus", ""),
             "ground_truth_curated": exam.get("ground_truth_curated", ""),
