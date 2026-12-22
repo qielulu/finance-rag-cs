@@ -1,6 +1,6 @@
-# contracts/data-model.md — 数据模型契约（v2.1）
+# contracts/data-model.md — 数据模型契约（v2.3）
 
-> 冻结版本：**v2.1**（2026-12-22）。v2.1 冻结规范化问法/强制重写内部字段与 Langfuse metadata，并明确赞踩仅为页面与消息状态、不写 Langfuse；保留 v2.0/v1.6 全部历史语义。基线：`docs/prds/00-master-prd.md` 第 5 章、第 6 章、附录 A。
+> 冻结版本：**v2.3**（2026-12-22）。v2.3 新增未登录访问策略：guest 仅正常使用 RAG product_qa，天气/通用/闲聊返回固定登录引导；新增内部 `is_authenticated` 与公开 `login_required`，保留 v2.2/v2.1/v2.0/v1.6 全部历史语义。基线：`docs/prds/00-master-prd.md` 第 5 章、第 6 章、附录 A。
 > 变更必须走 CR（`docs/change-requests/<agent>.md`）→ supervisor 更新本文件 + `CHANGELOG.md`（版本 +0.1）。
 > 所有服务与工作流只通过 `config.settings.settings` 读取地址/库名/集合名/桶名，不硬编码。
 
@@ -52,7 +52,7 @@
 | `role`（users） | `admin` · `user` |
 | `intent` | `product_qa` · `investment_advice` · `return_guarantee` · `small_talk` · `general_qa` · `weather` · `handoff`（v2.0 新增；`out_of_scope` 仍不产生） |
 | `refusal_type` | `investment_advice` · `return_guarantee` · `no_evidence` · `null`（v1.5：`out_of_scope` 不再返回；历史数据可能含 `out_of_scope`，读取时按旧值兼容展示，新写入禁止） |
-| `answer_source` | `kb` · `web` · `weather` · `general` · `refusal` · `handoff`（v2.0 新增；旧消息无此字段时读取回退：`refused=true` → `refusal`，否则 → `kb`） |
+| `answer_source` | `kb` · `web` · `weather` · `general` · `refusal` · `handoff` · `login_required`（v2.3 新增；旧消息无此字段时读取回退：`refused=true` → `refusal`，否则 → `kb`） |
 | `messages.role` | `user` · `assistant` |
 | `feedback` | `up` · `down` · `null` |
 | `emotion` | `neutral` · `positive` · `negative` · `angry` · `distress`（内部工作流/Langfuse 信号） |
@@ -142,6 +142,33 @@
   `meta`/`delta`/`done`、Message JSON、Conversation API 或页面 DOM。
 - `messages.feedback` 仅保存页面赞/踩并用于刷新恢复；它不是评估数据，反馈接口不得写 Langfuse
   `user_feedback` 或其他 score。评估集与导出器不得把该 UI 状态当 ground truth/RAGAS 信号。
+
+### 1.8 未登录访问策略（v2.3）
+
+- `is_authenticated` 是 processor/service 调用的**内部布尔字段**，默认 `true` 兼容旧调用；
+  query_server 只能由 `RequestIdentity.authenticated` 派生并传 workflow。它不来自 ChatRequest、
+  Message、浏览器存储或用户输入，也不向前端返回。
+- guest（`is_authenticated=false`）权限矩阵：
+
+| 意图/路径 | guest 行为 |
+|---|---|
+| `product_qa` | 正常运行规范化/强制重写、RAG、引用、拒答/澄清；query_server 保留既有 guest 登录提示 |
+| `weather` / `general_qa` / `small_talk` | 意图分类后立即规则短路为固定登录引导；不进强制重写、weather/general/搜索/生成节点，不返回天气/通用/闲聊答案 |
+| `investment_advice` / `return_guarantee` | 仍按既有标准拒答，禁止被能力门替换或洗白 |
+| `handoff` | 保持 v2.0 现有 guest 模拟工单/模拟客服行为 |
+
+- 固定登录引导文案：
+  **「登录后可使用天气查询、通用问答与闲聊等更多功能。请点击“去登录”继续。」**
+- 登录引导结果字段：`intent` 保持分类结果；`answer_source="login_required"`、
+  `login_required=true`、`refused=false`、`refusal_type=null`、`citations=[]`、`model="rule"`、
+  `answer=固定文案`。它没有拒答红标，不调用天气/通用/搜索/答案生成，也不发这些节点的答案 delta。
+- workflow 在 intent 分类后、强制重写和下游节点分流前应用能力门；SSE 仍为既有
+  `meta → delta* → done`（规则回复可一次 delta 输出固定登录文案），无 `error`、无天气/生成 stage。
+  `rewritten_query` 仍非空（可用规范化问题），`rewrite_skipped=true`。
+- Langfuse trace metadata 增加 `login_required`（bool）；能力门命中为 true，其余 false；
+  仍保留 v2.0/v2.1/v2.2 metadata 与原生 user/session。
+- 登录用户（user/user2/admin）`is_authenticated=true`，天气、通用/闲聊、RAG、转人工与持仓上下文
+  行为不变。
 
 ---
 
@@ -263,7 +290,7 @@
 | `refused` | bool | `false` | |
 | `refusal_type` | str \| null | null | 枚举（v1.5：仅 `investment_advice`/`return_guarantee`/`no_evidence`/`null`；天气/通用/网页回答恒 `null`） |
 | `intent` | str \| null | null | 枚举（v2.0 可含 `handoff`）；user 消息为 null |
-| `answer_source` | str | `"kb"` | **v1.5 新增**：`kb`（知识库回答）/ `web`（仅网页证据）/ `weather`（天气工具）/ `general`（通用问答/闲聊）/ `refusal`（拒答）。旧数据缺失时读取回退规则见 §1.4 |
+| `answer_source` | str | `"kb"` | `kb` / `web` / `weather` / `general` / `refusal` / `handoff` / `login_required`；旧数据缺失时读取回退规则见 §1.4 |
 | `rewritten_query` | str \| null | null | user 消息为 null；assistant 可回答消息记录最终非空查询，拒答/handoff 可为原文；接口 Message JSON 不返回 |
 | `trace_id` | str \| null | null | |
 | `latency_ms` | int \| null | null | assistant 消息耗时；user 消息 null |
@@ -272,6 +299,7 @@
 | `handoff_requested` | bool | false | 服务端/内部记录本轮是否因关键词转入模拟人工；Message JSON 可省略 |
 | `handoff` | object \| null | null | 已创建模拟工单时 `{ticket_no, agent_badge_no, agent_name, simulated}` |
 | `fund_links` | list[dict] | `[]` | 登录用户问到未持有基金时生成的模拟页链接，见 §2.9 |
+| `login_required` | bool | false | **v2.3**：仅 guest 被天气/通用/闲聊能力门拦截时为 true；assistant Message 返回/落库，user 消息恒 false，旧数据缺省回退 false |
 | `created_at` | datetime(UTC) | now | |
 
 `citations[]` 元素（与 `Citation` dataclass 对齐；v1.5 增加 `source` 与 web/weather 字段）：

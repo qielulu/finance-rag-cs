@@ -1,6 +1,6 @@
-# contracts/ui-spec.md — 页面与交互规格（v2.1）
+# contracts/ui-spec.md — 页面与交互规格（v2.3）
 
-> 冻结版本：**v2.1**（2026-12-22）。新增说明：规范化/强制重写只影响服务端检索与观测，不新增页面字段；赞踩只用于当前页面和 Mongo 刷新恢复，不计入评估、不写 Langfuse。其余 v2.0/v1.6 交互继续有效。原生 HTML / CSS / JS。
+> 冻结版本：**v2.3**（2026-12-22）。新增 guest 能力门 UI：assistant Message `login_required=true` 时渲染中性登录卡片和「去登录」按钮；其余 v2.1/v2.0/v1.6 交互继续有效。原生 HTML / CSS / JS。
 > 共享样式 `web/common/static/base.css` 定义设计 tokens 与公共组件；页面自己的 `app.css` 只写页面特有布局，**必须**先引入 `/static/common/base.css`。
 > 安全底线：所有动态内容（文件名、标题、消息、引用、会话标题、报错文案）用 `textContent` / `createElement` 渲染；Markdown 渲染先整体转义再解析受限语法；**禁止**把用户输入或模型输出直接拼进 `innerHTML`。
 
@@ -169,6 +169,13 @@
   明确展示「人工客服（模拟）」、工单号 `ticket_no`、工牌号 `agent_badge_no` 与
   `simulated=true` 的「演示用途」标识；固定正文仍按安全 Markdown/纯文本渲染。不得渲染
   account_id、user_id 或“已接入真实坐席”字样。refresh 后仍保留卡片。
+- **未登录能力门卡片（v2.3）**：assistant Message 的 `login_required=true` 时，气泡内渲染中性
+  信息卡片，直接显示服务端固定正文「登录后可使用天气查询、通用问答与闲聊等更多功能。请点击
+  “去登录”继续。」并显示 `去登录` 链接/按钮，目标固定 `/login?service=query`，同标签页进入
+  现有登录流程；不自动跳转、不使用红色拒答样式、不显示引用/来源、拒答徽标、handoff 建议、
+  基金链接或赞踩控件。页面只按 `login_required` 布尔字段渲染，不通过文案猜测。
+  guest 正常 product_qa/拒答/转人工仍用普通消息卡片与既有 guest 登录提示；登录
+  user/user2/admin 永不显示该卡片。旧数据缺省 `login_required=false`，保持原渲染。
 - **等待中阶段进度（v1.4，v1.5 扩展）**：流式期间、收到首个 `delta` 之前，助手占位卡片显示阶段进度文案（来自 SSE `stage` 事件的 `message`）：`retrieving` →「正在检索知识库…」、`reranking` →「正在重排相关资料…」、`generating` →「大模型生成中…」、`web_search` →「正在联网搜索…」、`weather` →「正在查询天气…」、v2.0 `handoff` →「正在转接人工客服（模拟）…」；未收到 `stage` 时默认显示「正在生成…」；首个 `delta` 到达后以正文替换进度文案；`done`/`error` 后移除进度文案。关键词转人工可无 delta，`done` 直接显示模拟卡片，不报错、不 toast。未知 `stage` 值或未知 SSE `event` 一律忽略，不报错、不影响流。
 - 流式期间：助手占位卡片逐字追加累积文本（`[n]` 暂为普通文本；**v1.6**：`delta` 仅为临时预览文本，不保证通过最终校验，不视为终稿）；发送按钮禁用并显示「生成中…」；输入区禁用；收到 `done` 后整体重渲染（整条替换）。
 - **流式解析**：`fetch('/api/chat/stream', {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin', body})`（body：`{conversation_id, question, filters, web_search, selected_products}`；guest 也发送 `selected_products:[]`）→ 读 `response.body.getReader()`，`TextDecoder` 累积缓冲，按 `\n\n` 切分 SSE 帧，解析 `event:` 与 `data:`（多行 data 拼接）。处理：

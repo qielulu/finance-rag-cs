@@ -3,6 +3,26 @@
 All contract changes go through a change request (`docs/change-requests/<agent>.md`) reviewed by the supervisor on `main`.
 Version bump: minor +0.1 per approved CR; frozen baseline entered at Phase 0.
 
+## v2.3 (2026-12-22) — 未登录访问策略（guest 能力门）
+
+- 登录可选与页面匿名访问保持不变；guest 可正常使用 product_qa RAG，但 weather / general_qa /
+  small_talk 在意图分类后、进入强制重写/天气/通用/搜索/生成节点前统一短路为固定登录引导。
+- 新增 workflow/service 内部 `is_authenticated: bool = True`（query_server 只能由
+  RequestIdentity.authenticated 派生）：旧调用默认 true，登录 user/user2/admin 行为完全不变；
+  guest 为 false，客户端 body/Message/浏览器字段不可覆盖。
+- 新增 `AnswerResult.login_required: bool=False`、assistant Message `login_required` 与
+  `answer_source="login_required"`；旧结果/旧消息缺省 false。固定结果：
+  `refused=false`、`refusal_type=null`、`citations=[]`、`model="rule"`，固定文案
+  「登录后可使用天气查询、通用问答与闲聊等更多功能。请点击“去登录”继续。」。
+- guest product_qa/澄清/no_evidence、投资建议/收益承诺标准拒答、handoff 模拟人工保持原语义；
+  guest 正常 RAG 末尾既有登录提示不变，`login_required=true` 不再重复追加普通提示。
+- SSE 不新增事件/字段：guest 能力门可由 workflow 发出 `meta → 一次规则 delta → done`，
+  不产生天气/通用答案或生成 stage，不发 `error`；query_server 正常落库/返回
+  `login_required`，旧数据回退 false。Langfuse metadata 增加 `login_required` bool。
+- 前端在 `login_required=true` 的 assistant 气泡内显示中性登录引导卡片与「去登录」链接
+  `/login?service=query`；无红标、引用、handoff/基金链接或反馈控件。
+- 已撤销赞踩 score 的边界继续保持；不恢复 `user_feedback` 写回。
+
 ## v2.2 (2026-12-22) — Langfuse 原生 user/session 顶层字段
 
 - Langfuse Python SDK 5.3.0 的 `start_observation` 不接受 `user_id/session_id`
