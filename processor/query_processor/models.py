@@ -7,7 +7,7 @@ Defined in a separate module so that both ``compliance``/``nodes`` and
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 # v1.5: ``out_of_scope`` is no longer produced (legacy rows may still contain it).
@@ -42,13 +42,19 @@ class AnswerResult:
     refusal_type: RefusalType
     citations: list[Citation]
     rewritten_query: str
-    # product_qa | investment_advice | return_guarantee | small_talk | general_qa | weather
+    # product_qa | investment_advice | return_guarantee | small_talk | general_qa | weather | handoff
     intent: str
     trace_id: str | None
     latency_ms: int
     model: str  # LLM_MODEL_ANSWER for generated answers; "rule" for templates/refusals/weather
-    # v1.5: kb | web | weather | general | refusal
+    # v1.5: kb | web | weather | general | refusal; v2.0: handoff
     answer_source: str = "kb"
+    # v2.0 fields are appended with compatible defaults.
+    dialogue_state: dict = field(default_factory=dict)
+    queried_funds: list[dict] = field(default_factory=list)
+    emotion: str = "neutral"
+    handoff_suggested: bool = False
+    handoff_requested: bool = False
 
 
 __all__ = ["Citation", "AnswerResult", "RefusalType"]

@@ -74,6 +74,11 @@ def test_non_stream_outputs_json(monkeypatch, capsys):
         "latency_ms",
         "model",
         "answer_source",
+        "dialogue_state",
+        "queried_funds",
+        "emotion",
+        "handoff_suggested",
+        "handoff_requested",
     }
     assert captured["question"] == "管理费是多少？"
     assert captured["filters"] == {"product_type": "固收类"}

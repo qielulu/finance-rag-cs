@@ -30,7 +30,7 @@ def test_default_wording_matches_contract():
     assert c.WEATHER_DISCLAIMER == SHARED_WEATHER_DISCLAIMER
 
 
-def test_v15_enums():
+def test_contract_enums_v2():
     assert c.INTENTS == (
         "product_qa",
         "investment_advice",
@@ -38,11 +38,12 @@ def test_v15_enums():
         "small_talk",
         "general_qa",
         "weather",
+        "handoff",
     )
     assert "out_of_scope" not in c.INTENTS
     assert c.REFUSAL_TYPES == ("investment_advice", "return_guarantee", "no_evidence")
     assert "out_of_scope" not in c.REFUSAL_TYPES
-    assert c.ANSWER_SOURCES == ("kb", "web", "weather", "general", "refusal")
+    assert c.ANSWER_SOURCES == ("kb", "web", "weather", "general", "refusal", "handoff")
 
 
 @pytest.mark.parametrize(

@@ -32,11 +32,12 @@ INTENTS: tuple[str, ...] = (
     "small_talk",
     "general_qa",
     "weather",
+    "handoff",
 )
 REFUSAL_INTENTS: tuple[str, ...] = ("investment_advice", "return_guarantee")
 DIRECT_INTENTS: tuple[str, ...] = ("small_talk", "general_qa", "weather")
 REFUSAL_TYPES: tuple[str, ...] = ("investment_advice", "return_guarantee", "no_evidence")
-ANSWER_SOURCES: tuple[str, ...] = ("kb", "web", "weather", "general", "refusal")
+ANSWER_SOURCES: tuple[str, ...] = ("kb", "web", "weather", "general", "refusal", "handoff")
 PRODUCT_TYPES: tuple[str, ...] = ("现金管理类", "固收类", "混合类", "权益类", "其他")
 RISK_LEVELS: tuple[str, ...] = ("R1", "R2", "R3", "R4", "R5", "未知")
 

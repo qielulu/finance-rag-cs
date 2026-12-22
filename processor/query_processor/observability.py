@@ -14,6 +14,7 @@ and yields ``trace_id=None`` without changing the answer.
 from __future__ import annotations
 
 import threading
+from collections import OrderedDict
 from typing import Any
 
 from config.settings import is_placeholder, settings
@@ -26,6 +27,8 @@ TRACE_NAME = "chat-answer"
 _client: Any | None = None
 _lock = threading.Lock()
 _client_init_failed = False
+_known_trace_ids: OrderedDict[str, None] = OrderedDict()
+_KNOWN_TRACE_LIMIT = 512
 
 
 def _keys_present() -> bool:
@@ -68,6 +71,41 @@ def reset_observability() -> None:
     with _lock:
         _client = None
         _client_init_failed = False
+        _known_trace_ids.clear()
+
+
+def _remember_trace(trace_id: str | None) -> None:
+    if not trace_id:
+        return
+    _known_trace_ids[trace_id] = None
+    _known_trace_ids.move_to_end(trace_id)
+    while len(_known_trace_ids) > _KNOWN_TRACE_LIMIT:
+        _known_trace_ids.popitem(last=False)
+
+
+def _trace_exists(client: Any, trace_id: str) -> bool:
+    """Best-effort existence check used before score/metadata side effects."""
+    if trace_id in _known_trace_ids:
+        return True
+    try:
+        api = getattr(client, "api", None)
+        observations = getattr(api, "observations", None)
+        get_many = getattr(observations, "get_many", None)
+        if not callable(get_many):
+            return False
+        response = get_many(
+            trace_id=trace_id,
+            is_root_observation=True,
+            limit=1,
+        )
+        if isinstance(response, dict):
+            data = response.get("data")
+        else:
+            data = getattr(response, "data", response)
+        return bool(data)
+    except Exception as exc:  # noqa: BLE001 - unknown trace / SDK mismatch
+        logger.debug("Langfuse trace 校验失败（已忽略）: %s", type(exc).__name__)
+        return False
 
 
 class Span:
@@ -203,6 +241,7 @@ class Trace:
             self._metadata.update(metadata)
         if self._root is None:
             return
+        trace_id = self.trace_id
         root, self._root = self._root, None
         try:
             payload: dict[str, Any] = {"metadata": dict(self._metadata)}
@@ -224,6 +263,7 @@ class Trace:
                 self._client.flush()
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Langfuse flush 失败（已忽略）: %s", type(exc).__name__)
+        _remember_trace(trace_id)
 
     def finish_error(self, code: str, message: str) -> None:
         self.finish(
@@ -241,12 +281,25 @@ def start_trace(
     user_id: str | None = None,
     conversation_id: str | None = None,
     web_search: bool = False,
+    metadata: dict[str, Any] | None = None,
 ) -> Trace:
     """Create the root ``chat-answer`` trace; returns a disabled Trace on any failure."""
     try:
         client = _get_client()
         if client is None:
             return Trace.disabled()
+        initial_metadata: dict[str, Any] = {
+            "user_id": user_id,
+            "conversation_id": conversation_id,
+        }
+        if metadata:
+            initial_metadata.update(
+                {
+                    key: value
+                    for key, value in metadata.items()
+                    if isinstance(key, str) and key
+                }
+            )
         root = client.start_observation(
             name=TRACE_NAME,
             input={
@@ -255,14 +308,95 @@ def start_trace(
                 "history_turns": int(history_turns),
                 "web_search": bool(web_search),
             },
-            metadata={"user_id": user_id, "conversation_id": conversation_id},
+            metadata=initial_metadata,
         )
         trace = Trace(client, root)
-        trace.set_metadata(user_id=user_id, conversation_id=conversation_id)
+        trace.set_metadata(**initial_metadata)
+        _remember_trace(trace.trace_id)
         return trace
     except Exception as exc:  # noqa: BLE001
         logger.warning("Langfuse trace 创建失败（已忽略，trace_id=None）: %s", type(exc).__name__)
         return Trace.disabled()
 
 
-__all__ = ["TRACE_NAME", "Span", "Trace", "start_trace", "reset_observability"]
+def update_trace_metadata(trace_id: str, **metadata: Any) -> bool:
+    """Best-effort update of trace metadata by trace id.
+
+    Langfuse 5.x does not expose a client method that mutates an ended root
+    observation in place.  We attach a short observation to the same trace
+    context with the supplied metadata.  Some compatible SDK/client versions do
+    expose ``update_trace``; that path is used when available.
+    """
+    trace = str(trace_id or "").strip()
+    if not trace or not metadata:
+        return False
+    try:
+        if not _keys_present():
+            return False
+        client = _get_client()
+        if client is None or not _trace_exists(client, trace):
+            return False
+        update_trace = getattr(client, "update_trace", None)
+        if callable(update_trace):
+            update_trace(trace_id=trace, metadata=dict(metadata))
+        else:
+            observation = client.start_observation(
+                trace_context={"trace_id": trace},
+                name="trace-metadata",
+                metadata=dict(metadata),
+            )
+            try:
+                observation.update(metadata=dict(metadata))
+            finally:
+                observation.end()
+        flush = getattr(client, "flush", None)
+        if callable(flush):
+            flush()
+        return True
+    except Exception as exc:  # noqa: BLE001 - observability must never break work
+        logger.warning("Langfuse trace metadata 更新失败（已忽略）: %s", type(exc).__name__)
+        return False
+
+
+def record_user_feedback(
+    trace_id: str,
+    value: str,
+    *,
+    user_id: str | None = None,
+) -> bool:
+    """Best-effort numeric ``user_feedback`` score: up=1, down=0."""
+    trace = str(trace_id or "").strip()
+    if not trace or value not in ("up", "down"):
+        return False
+    try:
+        if not _keys_present():
+            return False
+        client = _get_client()
+        if client is None or not _trace_exists(client, trace):
+            return False
+        score_metadata = {"user_id": user_id} if user_id is not None else None
+        client.create_score(
+            name="user_feedback",
+            value=1 if value == "up" else 0,
+            trace_id=trace,
+            data_type="NUMERIC",
+            metadata=score_metadata,
+        )
+        flush = getattr(client, "flush", None)
+        if callable(flush):
+            flush()
+        return True
+    except Exception as exc:  # noqa: BLE001 - feedback must never escape
+        logger.warning("Langfuse 用户反馈写入失败（已忽略）: %s", type(exc).__name__)
+        return False
+
+
+__all__ = [
+    "TRACE_NAME",
+    "Span",
+    "Trace",
+    "start_trace",
+    "reset_observability",
+    "update_trace_metadata",
+    "record_user_feedback",
+]
