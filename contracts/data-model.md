@@ -1,6 +1,6 @@
-# contracts/data-model.md — 数据模型契约（v2.3）
+# contracts/data-model.md — 数据模型契约（v2.4）
 
-> 冻结版本：**v2.3**（2026-12-22）。v2.3 新增未登录访问策略：guest 仅正常使用 RAG product_qa，天气/通用/闲聊返回固定登录引导；新增内部 `is_authenticated` 与公开 `login_required`，保留 v2.2/v2.1/v2.0/v1.6 全部历史语义。基线：`docs/prds/00-master-prd.md` 第 5 章、第 6 章、附录 A。
+> 冻结版本：**v2.4**（2026-12-22）。v2.4（CR-L-Q013-COMPARE-01）补充 `pending_clarification` 口径：显式点名 ≥2 只目录基金且包含客观比较语义的 product_qa 不进入单选澄清，`pending_clarification=null`；不新增字段/枚举，保留 v2.3 guest 能力门与 v2.2/v2.1/v2.0/v1.6 全部历史语义。基线：`docs/prds/00-master-prd.md` 第 5 章、第 6 章、附录 A。
 > 变更必须走 CR（`docs/change-requests/<agent>.md`）→ supervisor 更新本文件 + `CHANGELOG.md`（版本 +0.1）。
 > 所有服务与工作流只通过 `config.settings.settings` 读取地址/库名/集合名/桶名，不硬编码。
 
@@ -108,6 +108,10 @@
   `{"kind": str, "prompt": str, "slots": dict, "candidates": list}`；`kind` 建议为
   `missing_product` / `ambiguous_product` / `ambiguous_share_class` / `missing_city` /
   `ambiguous_city` / `ambiguous_district` / `missing_detail`。下一轮补槽命中后清空。
+  **v2.4 口径**：显式点名 ≥2 只目录基金且包含客观比较语义的 `product_qa`（多产品客观对比）
+  不是澄清轮，`pending_clarification` 为 `null`，不得写入单产品 `slots.fund_code`；
+  `queried_funds` 可按首次出现列出两款目录基金。缺产品、持仓多选且无比较语义、份额歧义、
+  重名区县、天气澄清及其恢复仍按上述 `kind` 保存与恢复。枚举与结构不新增。
 - `last_products[]` 为目录基金对象 `{fund_code, product_name, short_name, share_class}`；
   `last_selected_products` 为已校验基金代码列表（保持请求顺序并去重）。
 

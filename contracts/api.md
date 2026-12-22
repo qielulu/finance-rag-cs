@@ -1,6 +1,6 @@
-# contracts/api.md — 接口契约（v2.3）
+# contracts/api.md — 接口契约（v2.4）
 
-> 冻结版本：**v2.3**（2026-12-22）。v2.3 新增 guest 能力门：匿名只开放 product_qa，天气/通用/闲聊返回固定 `login_required` 登录引导；新增内部 `is_authenticated` 与 AnswerResult/Message `login_required`。所有登录用户及 v2.2/v2.1/v2.0/v1.6 既有行为继续兼容。基线：`docs/prds/00-master-prd.md` 第 6 章 + 附录 A。
+> 冻结版本：**v2.4**（2026-12-22）。v2.4（CR-L-Q013-COMPARE-01）补充多产品客观对比与单选澄清边界：显式点名 ≥2 只目录基金且包含客观比较语义的 product_qa 走正常多产品检索与回答，不进单选澄清；不新增 API/SSE 字段。保留 v2.3 guest 能力门与 v2.2/v2.1/v2.0/v1.6 全部历史语义。基线：`docs/prds/00-master-prd.md` 第 6 章 + 附录 A。
 > 共享层实际签名以 `config/settings.py`、`utils/*.py`、`web/common/auth.py` 源码为准（本文件第 1 节摘要）；变更走 CR。
 
 ---
@@ -272,11 +272,21 @@ def stream_answer(question: str, history: list[dict] | None = None,
   `conversations.dialogue_state` 传入；工作流不得直读 Mongo。`selected_products` 是基金代码
   列表，仅作为“我的基金/我持有/它”等指代的上下文，显式问题中出现另一只基金时以显式基金为准。
   `dialogue_state` 的标准字段见 `data-model.md` §1.6；返回更新后的完整值，由 query_server 写回。
-- **槽位与澄清（v2.0）**：至少支持 `product_name` / `fund_code` / `share_class` /
+- **槽位与澄清（v2.0；v2.4 补充多产品对比边界）**：至少支持 `product_name` / `fund_code` / `share_class` /
   `fee_type` / `product_type` / `risk_level` / `date_range` / `city` / `district`。
   同一产品追问“那托管费呢/它的风险等级”继承产品并更新相应槽；天气城市/日期、
-  缺产品、多产品、份额歧义、重名区县均可反问并保存 `pending_clarification`，下一轮回答
-  补槽后继续原任务。一次只问当前最关键缺失/歧义项，不重复已经明确的槽。
+  缺产品、多产品（未指定单产品且无比较语义）、份额歧义、重名区县均可反问并保存
+  `pending_clarification`，下一轮回答补槽后继续原任务。一次只问当前最关键缺失/歧义项，
+  不重复已经明确的槽。**v2.4 多产品客观对比**：用户问题显式点名 ≥2 只目录基金且包含客观
+  比较语义（如「区别/不同/差异/对比/比较/相比/分别/各自/哪个更/高低/一样吗/vs」等，限定
+  `product_qa` 范围内的费率、风险等级、投资范围、代码、规则等客观属性）时，走正常多产品
+  意图规范化/重写/检索/精排/生成路径，返回并列客观信息与可追溯引用；不得进单选澄清
+  (`ambiguous_product`) 早退、不得删除任一产品、不得硬编码答案。缺产品、持仓多选且无比较
+  语义、份额歧义、重名区县、天气澄清及其恢复语义保持原行为；不新增 API/SSE 字段或
+  `pending_clarification.kind` 枚举。多产品对比轮 `pending_clarification=null`，
+  `intent=product_qa`，`answer_source=kb`（有引用时），`refused=false`，`queried_funds`
+  可按首次出现列出两款目录基金；显式对比轮不得错误覆盖单产品 `slots.fund_code` 或裁剪
+  问题中已显式出现的另一产品。
 - `queried_funds`（v2.0）：本轮解析并实际指向的具体目录基金（包括由 `last_products`/
   槽位继承而解析的“它”），元素
   `{fund_code, product_name, short_name}`；按首次出现去重。纯目录枚举/天气/闲聊为空。

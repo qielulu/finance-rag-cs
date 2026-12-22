@@ -3,6 +3,22 @@
 All contract changes go through a change request (`docs/change-requests/<agent>.md`) reviewed by the supervisor on `main`.
 Version bump: minor +0.1 per approved CR; frozen baseline entered at Phase 0.
 
+## v2.4 (2026-12-22) — 多产品客观对比与单选澄清边界（CR-L-Q013-COMPARE-01 APPROVED）
+
+- `contracts/api.md` §2.2「槽位与澄清」与 `contracts/data-model.md` §1.6 补充：
+  显式点名 ≥2 只目录基金且包含客观比较语义（区别/不同/差异/对比/比较/相比/分别/各自/
+  哪个更/高低/一样吗/是否相同/vs 等）的 `product_qa`，在 `product_qa` 范围内比较客观属性
+  （费率、风险等级、投资范围、代码、规则等）时，走正常多产品意图规范化/重写/检索/精排/
+  生成路径，返回并列客观信息与可追溯引用；不得进入单选澄清（`ambiguous_product`）早退，
+  不得删除任一产品，不得硬编码答案。
+- 缺产品、持仓多选且无比较语义、份额歧义、重名区县、天气澄清及其恢复语义保持原行为；
+  `pending_clarification.kind` 不新增枚举；多产品对比轮 `pending_clarification=null`、
+  `intent=product_qa`、`answer_source=kb`（有引用时）、`refused=false`、`queried_funds`
+  可按首次出现列出多款目录基金；显式对比轮不得错误覆盖单产品 `slots.fund_code` 或裁剪
+  问题中已显式出现的另一产品。
+- 本版不新增 API/SSE 字段、不改前端、不改共享层/配置/数据库 schema；实现由 P1 业务 worker
+  在 `processor/query_processor/**` 与对应 tests 完成，并同步更新旧多产品单选澄清断言。
+
 ## v2.3 (2026-12-22) — 未登录访问策略（guest 能力门）
 
 - 登录可选与页面匿名访问保持不变；guest 可正常使用 product_qa RAG，但 weather / general_qa /

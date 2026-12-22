@@ -4,7 +4,7 @@
 > 分支：`feat/q13-diagnosis`  
 > 影响契约：`contracts/api.md` §2.2「槽位与澄清（v2.0）」、`contracts/data-model.md` §1.6（`pending_clarification` 口径说明）  
 > 共享层/配置影响：无；不新增环境变量、不修改 HTTP/SSE 字段
-> 状态：**PROPOSED（待 Supervisor 裁决）**
+> 状态：**APPROVED（已纳入契约 v2.4，2026-12-22）**
 
 ## 1. 背景与问题
 
@@ -73,8 +73,11 @@
   RW005 Q13 已按「两产品并列回答 + 引用 + 0.30/0.65/R2/R3」断言，新边界与该既有期望一致。
 - 不涉及共享层、数据库 schema、配置或新依赖；无数据迁移。
 
-## 4. 请求裁决
+## 4. 裁决
 
-建议 **APPROVED**：将「显式多产品客观对比」纳入 `product_qa` 正常回答路径，仅对非比较的
-多产品/缺产品/份额等仍走单选澄清。Supervisor 批准后由独立 P1 业务 worker 实现并同步
-契约版本（预计 v2.4 或下一 CR 合并版本）。
+**APPROVED（2026-12-22，Supervisor）**：将「显式多产品客观对比」纳入 `product_qa` 正常
+回答路径，仅对非比较的多产品/缺产品/份额等仍走单选澄清。契约已同步：
+`contracts/api.md` §2.2、`contracts/data-model.md` §1.6、`contracts/CHANGELOG.md`（v2.4）；
+不新增 API/SSE 字段、`pending_clarification.kind` 枚举或数据库 schema。由独立 P1 业务
+worker 在 `processor/query_processor/**` 与对应 tests 实现，并更新
+`tests/processor/query_processor/test_dialogue_v2.py:182-185` 旧单选澄清断言。
