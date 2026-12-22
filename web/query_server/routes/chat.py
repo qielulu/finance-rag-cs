@@ -25,6 +25,7 @@ async def chat(
         body.question,
         body.filters,
         user,
+        web_search=body.web_search,
     )
 
 
@@ -40,6 +41,7 @@ async def chat_stream(
         body.filters,
         user,
         started_at=started_at,
+        web_search=body.web_search,
     )
     return StreamingResponse(
         chat_service.stream_events(prepared),

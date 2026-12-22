@@ -237,7 +237,7 @@ mock 8102 无头浏览器自查通过：
 - answer_source 标签分别显示「网页搜索」「天气信息」；普通用户实际拒答无徽标，admin 天气回答无徽标、真实收益承诺拒答保留「已拒答 · 收益承诺」。
 - 引用、反馈、刷新恢复、会话切换、气泡取消确认与响应式结构无回归；浏览器运行错误为 0。
 
-**v1.5 后端联调边界**：以上页面能力以契约 v1.5 Message/SSE 为依据完成，并用浏览器可控流与自动化夹具验证。当前 `origin/main` `af180e5` 中，Worker B 的 `models.py` 仍是旧 `Citation/AnswerResult`（无 source/answer_source/web_search），`events.py` 的 stage 只含 v1.4 三项；query-server 的 `schemas.py`、`services/chat.py`、`services/workflow_adapter.py` 与 `services/conversations.py` 尚未接收/传给工作流 `web_search`，也未转发 weather/web_search stage 或序列化 v1.5 新字段。因此当前实际 mock/real 响应仍走旧字段回退（KB 卡片与知识库回答标签），不会真实产生网页/天气卡片或新阶段。补齐需要后续授权修改 Worker B 与 query-server 后端编排/序列化文件；本次严格遵守“不改后端逻辑”的范围，未越权改动。
+**v1.5 后端联调边界（已由 RW-003 解决）**：上述前端能力最初通过可控流验证；同步 `origin/main` `6a59744` 后，RW-003 已补齐 query-server 的 `web_search` 请求透传、SSE stage 转发、`answer_source` 持久化/序列化以及 web/weather citation 字段兼容。真实天气、澄清、联网搜索与 SSE 复验结果见本报告末尾“RW-003 RESOLVED”。
 
 ## 5. 契约偏差与 CR
 
@@ -257,7 +257,7 @@ mock 8102 无头浏览器自查通过：
 - [x] **自动命名与计数**：同步、流式正常和流式错误路径均增加正确 `message_count`；首条折叠空白，25 字截 24 + `…`，恰好 24 字不加省略号。
 - [x] **同步问答**：成功落两条并返回完整 Message；空/超长/非法筛选 400、非本人会话 404；工作流异常 503 且不写消息。
 - [x] **SSE 代理**：头与帧格式正确；正常 `meta → delta* → done`，事务以 `done.result.answer` 落库；异常发 `error` 并落错误助手消息；`next` 在线程中执行，不阻塞事件循环。
-- [x] **v1.4 `stage` 前端协议**：分片/CRLF 解析、三阶段文案、首个 delta 清理、done/error 清理、未知值忽略及无 stage 回退已通过 Node 与浏览器验证；上游真实阶段产出/转发缺口见 §4.5。
+- [x] **v1.4/v1.5 `stage` 协议**：分片/CRLF 解析、五阶段文案、首个 delta 清理、done/error 清理、未知值忽略及无 stage 回退已通过 Node 与浏览器验证；query-server 已原样转发 B 的已知 stage，真实 SSE 复验通过。
 - [x] **v1.5 联网搜索开关与请求体**：输入区胶囊默认关闭、开启高亮、同会话保持、刷新/新建/切换复位；实际 mock 请求实测 false→true；sync/SSE 共用构造器均显式携带布尔值。
 - [x] **v1.5 stage 与来源卡片**：weather/web_search 映射、未知值忽略；KB/web/weather 三来源卡片、安全外链、provider、answer_source 标签及恶意字段字面化通过自动化与浏览器验证。
 - [x] **v1.5 拒答徽标规则**：user 恒无徽标；admin 仅三个真实 refusal_type 显示，weather/general/general_qa/web 与错误消息均无红标；真实管理员拒答回归通过。
@@ -269,7 +269,7 @@ mock 8102 无头浏览器自查通过：
 - [x] **v1.4 品牌与徽标**：页面 title、顶栏、Logo、欢迎语和示例全量切换为易方达口径；user 拒答徽标 DOM 不存在，admin 保留完整徽标，其他回答内容不变。
 - [x] **视觉与可访问性**：复用共享 tokens；桌面和 820/390 宽度无横向溢出；输入区可用；Enter/Shift+Enter 语义、禁用态、`aria-label`/`aria-pressed` 和抽屉均已落地。
 - [x] **mock/real 适配**：mock 页面和全部 API 在真实进程跑通；合并 main 后，真实 Worker B、语料、BGE/Milvus/百炼、同步/SSE/反馈与 Langfuse 管理员链路全部跑通，集成 `2 passed`。
-- [x] **测试与所有权**：v1.5 离线测试 `32 passed`，其中 Node 行为测试 `9 passed`；真实集成历史结果 `2 passed`。本次改动路径仅 `web/query_server/static/**`、`tests/web/query_server/**`、`web/query_server/main.py` 与 `docs/reports/query-server.md`。
+- [x] **测试与所有权**：RW-003 后离线测试 `36 passed, 3 deselected`，其中 Node 行为测试 `9 passed`；本次后端改动仅位于 `web/query_server/**`、`tests/web/query_server/**` 与本报告。
 - [x] **数据与安全边界**：服务层只访问 `conversations`/`messages`，鉴权由共享层读 `users`；未改 contracts/config/utils/web.common/pyproject/.env/docs.prds/data.seed；无直接 Milvus/BGE/MinerU/Langfuse SDK，前端无密钥、无 `innerHTML`、无 `EventSource`。
 - [x] **提交与推送**：实现、测试分别小步提交；文档提交后推送 `origin/feat/query-server`。
 
@@ -277,8 +277,104 @@ mock 8102 无头浏览器自查通过：
 
 - Worker B 只需按契约提供 `processor.query_processor.service.answer_question` 和 `stream_answer`；本服务按属性读取 `AnswerResult`/`Citation`，不会 `isinstance` 绑定 B 的类型。
 - 联调时请确认 `stream_answer` 的最后一个事件带 `done.result`。若正常结束却无 `done`，本服务按流式异常落错误助手消息。
-- v1.4 `stage`：前端已经可以消费契约帧；真实阶段还需要 Worker B 发出 `{"type":"stage",...}` 并让 query-server SSE 编排原样转发。当前上游未实现时页面自动回退到「正在思考…」，不会中断或污染正文。
-- v1.5 工具回答：前端已经可渲染 web/weather citations、answer_source、联网搜索 body 和新增 stage；真实可用还依赖 Worker B 与 query-server 后端按 v1.5 收发新字段。字段缺失时前端兼容回退为 KB 卡片/知识库回答标签，页面不会报错。
+- `stage`：query-server 现会转发 B 的 retrieving/reranking/generating/web_search/weather，未知 stage 与 delta 之后的迟到 stage 会被忽略；真实 SSE 已复验。
+- v1.5 工具回答：query-server 现已端到端透传 web_search、持久化 answer_source/多来源 citations 并返回 Message；旧 Mongo 消息仍按 refused 回退 refusal/kb，旧 citation 缺省 source=kb。
 - 真实集成测试在 B、Mongo chunks 或 Langfuse 缺失时会条件 skip，不产生伪绿结果；本工作树真实环境已通过。ci/新环境复跑时设置 `RUN_REAL_INTEGRATION=1` 并运行测试文件。
 - mock 仅用于开发/自测，不包含检索、合规逻辑，也不写数据库；消息落库始终由 query_server 完成。
 - 开发页面使用非 8002 端口时，在进程环境中同步设置 `RETRIEVAL_BASE_URL`；不要把本地端口覆盖写入被追踪文件。
+
+---
+
+## 8. RW-003 RESOLVED：v1.5 后端补齐
+
+### 改动文件
+
+- `web/query_server/schemas.py`：`ChatRequest.web_search` 使用 `StrictBool=False`，非布尔值返回 422。
+- `web/query_server/routes/chat.py`：sync 与 SSE 请求都将 `web_search` 传入服务层。
+- `web/query_server/services/chat.py`：sync/SSE 透传 `web_search`；SSE 转发已知 stage，忽略未知 stage 与 delta 后迟到 stage，保持 `meta → stage* → delta → done`，stage 不落库。
+- `web/query_server/services/workflow_adapter.py`：CitationView/AnswerResultView 扩展 v1.5 字段；安全处理 `None` score/ID，不产生 `float(None)` 或 `"None"`；透传 `web_search` 与 stage。
+- `web/query_server/services/conversations.py`：assistant/error 消息写入并序列化 `answer_source`，citation 保留 source/url/hostname/provider/score；旧消息与旧 KB citation 兼容回退。
+- `web/query_server/services/mock_adapter.py`：mock 正常/拒答结果对齐 `answer_source` 与 `source="kb"`，接收并忽略 `web_search`。
+- `tests/web/query_server/test_adapters.py`：覆盖 v1.5 对象转换、`score=None`、None ID、`answer_source`、stage、`web_search`。
+- `tests/web/query_server/test_chat_sync.py`：覆盖 sync `web_search` 默认/true/非法值、weather 多来源字段落库与回读。
+- `tests/web/query_server/test_chat_stream.py`：覆盖 SSE `web_search`、stage 顺序/未知过滤、不再转发迟到 stage、新 citation/answer_source 落库。
+- `tests/web/query_server/test_conversations.py`：覆盖新 citation 字段、旧 Mongo 消息回退、错误消息 `answer_source=refusal`。
+- `tests/web/query_server/test_real_integration.py`：增加真实 v1.5 天气、地区澄清与联网搜索集成断言。
+- `docs/reports/query-server.md`：本 RW-003 记录。
+
+### 离线单测
+
+```text
+$ uv run pytest tests/web/query_server -m "not integration" -q
+....................................                                     [100%]
+36 passed, 3 deselected in 0.78s
+```
+
+### 真实复验（临时端口 8022）
+
+在 `WORKFLOW_MODE=real` 下启动本工作树 `web.query_server.main:app` 于 `127.0.0.1:8022`，使用真实共享登录 Cookie、Mongo、Worker B、BGE/Milvus、Open-Meteo 与 EnhancedSearch，未修改/终止 8002 用户进程。关键输出（脱敏节选）：
+
+```json
+{
+  "weather": {
+    "status": 200,
+    "answer_source": "weather",
+    "refused": false,
+    "refusal_type": null,
+    "citation": {
+      "source": "weather",
+      "provider": "open-meteo",
+      "title": "深圳市 2026-12-23 天气预报",
+      "url": "https://open-meteo.com/",
+      "score_is_none": true
+    }
+  },
+  "clarify": {
+    "status": 200,
+    "answer_source": "weather",
+    "refused": false,
+    "refusal_type": null,
+    "citations": []
+  },
+  "web_search": {
+    "status": 200,
+    "answer_source": "general",
+    "web_citation_count": 4,
+    "citation": {
+      "source": "web",
+      "title": "易方达基金的官网网址是什么？如何辨别真假网站？",
+      "url": "https://licai.cofool.com/ask/qa_6309068.html",
+      "hostname": "叩富网"
+    }
+  },
+  "sse": {
+    "event_names": ["meta", "stage", "stage", "stage", "delta", "delta", "delta", "delta", "delta", "delta", "delta", "delta", "delta", "done"],
+    "stages": [
+      {"stage": "retrieving", "message": "正在检索知识库…"},
+      {"stage": "reranking", "message": "正在重排相关资料…"},
+      {"stage": "generating", "message": "大模型生成中…"}
+    ],
+    "answer_source": "kb"
+  }
+}
+```
+
+补充真实管理员拒答取证：
+
+```json
+{
+  "role": "admin",
+  "refused": true,
+  "refusal_type": "investment_advice",
+  "answer_source": "refusal"
+}
+```
+
+真实验证结论：
+
+- 「宝安区明天天气怎么样？」→ 200，天气 citation 的 provider/title/url 完整，`score=None` 不再触发 503。
+- 「朝阳区明天天气怎么样？」→ 200，`refused=false`、`refusal_type=null`、`citations=[]`。
+- `web_search=true` 官网问题 → 200，返回 4 条 `source="web"` 引用，含 title/url/snippet/hostname。
+- SSE 真实输出为 `meta → stage(retrieving/reranking/generating) → delta* → done`，`answer_source=kb`。
+- 管理员真实投资建议拒答 → `refusal_type=investment_advice`、`answer_source=refusal`；user 天气回答无拒答类型；前端既有 admin-only 徽标规则回归保持。
+- RW-003 所列 P0 崩溃、字段丢失、web_search 未传递和 stage 未转发均已解决。无新增未解决阻塞；S 侧 8+8/25+25 全量评测由 Supervisor 继续复跑。

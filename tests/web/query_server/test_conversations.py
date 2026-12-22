@@ -4,7 +4,11 @@ from datetime import datetime, timedelta, timezone
 
 from config.settings import settings
 from web.common.auth import CurrentUser
-from web.query_server.services.conversations import serialize_message
+from web.query_server.services.conversations import (
+    make_assistant_message,
+    make_error_assistant_message,
+    serialize_message,
+)
 
 def _insert_conversation(database, conversation_id: str, username: str, updated: datetime, count: int = 0):
     document = {
@@ -132,7 +136,14 @@ def test_message_serialization_keeps_trace_id_and_role_scopes_trace_url(monkeypa
         "http://langfuse.local/project/p1/traces/trace-123"
     )
     assert admin_view["created_at"] == "2026-12-21T07:30:00.000Z"
-    assert admin_view["citations"][0] == document["citations"][0]
+    assert admin_view["citations"][0] == {
+        **document["citations"][0],
+        "source": "kb",
+        "url": None,
+        "hostname": None,
+        "provider": None,
+    }
+    assert admin_view["answer_source"] == "kb"
     assert "rewritten_query" not in admin_view
 
     monkeypatch.setattr(settings, "LANGFUSE_TRACE_URL_TEMPLATE", "")
@@ -140,6 +151,125 @@ def test_message_serialization_keeps_trace_id_and_role_scopes_trace_url(monkeypa
     document["trace_id"] = None
     monkeypatch.setattr(settings, "LANGFUSE_TRACE_URL_TEMPLATE", "http://lf/{trace_id}")
     assert serialize_message(document, "admin")["trace_url"] is None
+
+
+def test_message_serialization_preserves_v15_fields_and_old_fallbacks():
+    created_at = datetime(2026, 12, 21, 7, 30, tzinfo=timezone.utc)
+    base = {
+        "_id": "m-v15",
+        "conversation_id": "c",
+        "user_id": "alice",
+        "role": "assistant",
+        "content": "answer",
+        "citations": [
+            {
+                "index": 1,
+                "source": "web",
+                "title": "易方达官网",
+                "url": "https://www.efunds.com.cn/",
+                "hostname": "搜狐基金",
+                "snippet": "网页摘要",
+                "chunk_id": None,
+                "doc_id": None,
+                "score": None,
+            },
+            {
+                "index": 2,
+                "source": "weather",
+                "provider": "open-meteo",
+                "title": "深圳天气",
+                "url": "https://open-meteo.com/",
+                "snippet": "晴",
+                "chunk_id": None,
+                "doc_id": None,
+                "score": None,
+            },
+        ],
+        "refused": False,
+        "refusal_type": None,
+        "intent": "weather",
+        "answer_source": "weather",
+        "trace_id": None,
+        "latency_ms": 10,
+        "feedback": None,
+        "created_at": created_at,
+    }
+    serialized = serialize_message(base, "user")
+    assert serialized["answer_source"] == "weather"
+    web, weather = serialized["citations"]
+    assert web["source"] == "web"
+    assert web["url"] == "https://www.efunds.com.cn/"
+    assert web["hostname"] == "搜狐基金"
+    assert web["title"] == "易方达官网"
+    assert web["snippet"] == "网页摘要"
+    assert web["chunk_id"] is None and web["doc_id"] is None
+    assert web["score"] is None
+    assert weather["source"] == "weather"
+    assert weather["provider"] == "open-meteo"
+    assert weather["url"] == "https://open-meteo.com/"
+    assert weather["score"] is None
+
+    legacy_nonrefusal = {
+        **base,
+        "_id": "legacy-ok",
+        "answer_source": None,
+        "citations": [
+            {
+                "index": 1,
+                "chunk_id": "doc:0000",
+                "doc_id": "doc",
+                "filename": "产品概要.pdf",
+                "snippet": "旧引用",
+                "score": 0.8,
+            }
+        ],
+    }
+    legacy_ok = serialize_message(legacy_nonrefusal, "user")
+    assert legacy_ok["answer_source"] == "kb"
+    assert legacy_ok["citations"][0]["source"] == "kb"
+    assert legacy_ok["citations"][0]["score"] == 0.8
+
+    legacy_refusal = {
+        **base,
+        "_id": "legacy-refusal",
+        "refused": True,
+        "refusal_type": "no_evidence",
+        "citations": [],
+        "answer_source": None,
+    }
+    assert serialize_message(legacy_refusal, "user")["answer_source"] == "refusal"
+
+
+def test_new_messages_fall_back_answer_source_and_errors_use_refusal():
+    created_at = datetime(2026, 12, 21, 7, 30, tzinfo=timezone.utc)
+
+    class OldResult:
+        answer = "old"
+        refused = True
+        refusal_type = "no_evidence"
+        citations = []
+        rewritten_query = ""
+        intent = "product_qa"
+        trace_id = None
+        latency_ms = 10
+        model = "rule"
+
+    refused = make_assistant_message(
+        "refused", "c", "alice", OldResult(), created_at
+    )
+    assert refused["answer_source"] == "refusal"
+
+    OldResult.refused = False
+    OldResult.refusal_type = None
+    nonrefused = make_assistant_message(
+        "nonrefused", "c", "alice", OldResult(), created_at
+    )
+    assert nonrefused["answer_source"] == "kb"
+
+    error = make_error_assistant_message(
+        "error", "c", "alice", 5, created_at
+    )
+    assert error["answer_source"] == "refusal"
 
 
 def test_admin_can_only_see_own_conversation(database, make_client, admin):

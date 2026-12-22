@@ -23,6 +23,13 @@ logger = get_logger(__name__)
 PRODUCT_TYPES = {"现金管理类", "固收类", "混合类", "权益类", "其他"}
 RISK_LEVELS = {"R1", "R2", "R3", "R4", "R5", "未知"}
 SERVICE_UNAVAILABLE = "服务暂时不可用，请稍后重试。"
+ALLOWED_STAGES = {
+    "retrieving",
+    "reranking",
+    "generating",
+    "web_search",
+    "weather",
+}
 
 
 def validate_question(question: str) -> str:
@@ -70,6 +77,7 @@ async def answer_sync(
     question: str,
     filters: dict[str, Any] | None,
     user: CurrentUser,
+    web_search: bool = False,
 ) -> dict[str, Any]:
     clean_question, normalized_filters, _conversation, history = _prepare(
         conversation_id, question, filters, user
@@ -82,6 +90,7 @@ async def answer_sync(
             filters=normalized_filters,
             user_id=user.username,
             conversation_id=conversation_id,
+            web_search=bool(web_search),
         )
     except Exception:
         logger.exception("同步问答工作流调用失败: conversation_id=%s", conversation_id)
@@ -131,6 +140,7 @@ class PreparedStream:
     assistant_message_id: str
     started_at: float
     current_conversation: dict[str, Any]
+    web_search: bool = False
 
 
 def prepare_stream(
@@ -139,6 +149,7 @@ def prepare_stream(
     filters: dict[str, Any] | None,
     user: CurrentUser,
     started_at: float | None = None,
+    web_search: bool = False,
 ) -> PreparedStream:
     request_started = started_at if started_at is not None else time.monotonic()
     clean_question, normalized_filters, _conversation, history = _prepare(
@@ -172,6 +183,7 @@ def prepare_stream(
         assistant_message_id=assistant_message_id,
         started_at=request_started,
         current_conversation=updated,
+        web_search=bool(web_search),
     )
 
 
@@ -200,6 +212,7 @@ async def stream_events(prepared: PreparedStream) -> AsyncIterator[str]:
 
     iterator: Any = None
     sentinel = object()
+    body_started = False
     try:
         iterator = workflow_adapter.stream_answer(
             prepared.question,
@@ -207,6 +220,7 @@ async def stream_events(prepared: PreparedStream) -> AsyncIterator[str]:
             filters=prepared.filters,
             user_id=user.username,
             conversation_id=conversation_id,
+            web_search=prepared.web_search,
         )
         while True:
             event = await asyncio.to_thread(next, iterator, sentinel)
@@ -215,7 +229,21 @@ async def stream_events(prepared: PreparedStream) -> AsyncIterator[str]:
             event_type = event.get("type") if isinstance(event, dict) else None
             if event_type == "meta":
                 continue
+            if event_type == "stage":
+                stage = event.get("stage")
+                message = event.get("message")
+                if (
+                    not body_started
+                    and stage in ALLOWED_STAGES
+                    and isinstance(message, str)
+                    and message
+                ):
+                    yield sse_frame(
+                        "stage", {"stage": stage, "message": message}
+                    )
+                continue
             if event_type == "delta":
+                body_started = True
                 yield sse_frame("delta", {"text": str(event.get("text", ""))})
                 continue
             if event_type != "done":

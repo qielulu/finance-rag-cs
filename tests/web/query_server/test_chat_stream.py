@@ -28,7 +28,12 @@ def parse_sse(body: str):
     return events
 
 
-def _result(content: str, *, trace_id: str | None = "trace-stream") -> AnswerResultView:
+def _result(
+    content: str,
+    *,
+    trace_id: str | None = "trace-stream",
+    answer_source: str = "kb",
+) -> AnswerResultView:
     return AnswerResultView(
         answer=content,
         refused=False,
@@ -36,6 +41,7 @@ def _result(content: str, *, trace_id: str | None = "trace-stream") -> AnswerRes
         citations=[
             CitationView(
                 index=1,
+                source="kb",
                 chunk_id="doc:0000",
                 doc_id="doc",
                 filename="产品概要.pdf",
@@ -53,6 +59,7 @@ def _result(content: str, *, trace_id: str | None = "trace-stream") -> AnswerRes
         trace_id=trace_id,
         latency_ms=456,
         model="fake",
+        answer_source=answer_source,
     )
 
 
@@ -97,6 +104,7 @@ def test_sse_order_headers_and_final_answer_persistence(
     assert events[-1][1]["conversation"]["message_count"] == 2
     assert captured["question"] == "问题"
     assert captured["history"] == []
+    assert captured["web_search"] is False
 
     messages = collection_documents(database, "messages")
     assert [item["role"] for item in messages] == ["user", "assistant"]
@@ -104,6 +112,8 @@ def test_sse_order_headers_and_final_answer_persistence(
     assert messages[1]["content"] == "最终完整回答"
     assert messages[1]["_id"] == events[0][1]["assistant_message_id"]
     assert messages[1]["citations"][0]["chunk_id"] == "doc:0000"
+    assert messages[1]["citations"][0]["source"] == "kb"
+    assert messages[1]["answer_source"] == "kb"
     assert messages[1]["latency_ms"] == 456
     conversation = database.get_collection("conversations").find_one({"_id": cid})
     assert conversation["message_count"] == 2
@@ -173,6 +183,7 @@ def test_stream_error_persists_error_message_and_emits_error(
     assert stored_error["refused"] is True
     assert stored_error["refusal_type"] is None
     assert stored_error["intent"] is None
+    assert stored_error["answer_source"] == "refusal"
     assert stored_error["trace_id"] is None
     assert stored_error["trace_url"] is None
     assert stored_error["feedback"] is None
@@ -182,6 +193,7 @@ def test_stream_error_persists_error_message_and_emits_error(
     assert [item["role"] for item in messages] == ["user", "assistant"]
     assert messages[1]["content"] == stored_error["content"]
     assert messages[1]["refused"] is True
+    assert messages[1]["answer_source"] == "refusal"
     assert messages[1]["created_at"] > messages[0]["created_at"]
     conversation = database.get_collection("conversations").find_one({"_id": cid})
     assert conversation["message_count"] == 2
@@ -223,7 +235,114 @@ def test_sse_validation_errors_are_json_before_stream(
         assert response.status_code == status
         assert response.headers["content-type"].startswith("application/json")
         assert response.json() == {"detail": detail}
+    invalid_web_search = client.post(
+        "/api/chat/stream",
+        json={"conversation_id": cid, "question": "问题", "web_search": "true"},
+    )
+    assert invalid_web_search.status_code == 422
+    assert invalid_web_search.headers["content-type"].startswith("application/json")
     assert collection_documents(database, "messages") == []
+
+
+def test_stream_forwards_known_stages_in_order_and_ignores_unknown(
+    database, make_client, alice, monkeypatch
+):
+    captured = {}
+    web_result = AnswerResultView(
+        answer="最终正文",
+        refused=False,
+        refusal_type=None,
+        citations=[
+            CitationView(
+                index=1,
+                source="web",
+                title="易方达官网",
+                url="https://www.efunds.com.cn/",
+                hostname="搜狐基金",
+                snippet="网页摘要",
+                score=None,
+            )
+        ],
+        rewritten_query="易方达官网",
+        intent="general_qa",
+        trace_id=None,
+        latency_ms=50,
+        model="fake",
+        answer_source="web",
+    )
+
+    def staged_stream(question, **kwargs):
+        captured.update(question=question, **kwargs)
+        return iter(
+            [
+                {"type": "meta", "intent": "product_qa", "rewritten_query": "x", "refused": False},
+                {
+                    "type": "stage",
+                    "stage": "retrieving",
+                    "message": "正在检索知识库…",
+                },
+                {
+                    "type": "stage",
+                    "stage": "web_search",
+                    "message": "正在联网搜索…",
+                },
+                {
+                    "type": "stage",
+                    "stage": "unknown",
+                    "message": "必须忽略",
+                },
+                {"type": "delta", "text": "正文"},
+                {
+                    "type": "stage",
+                    "stage": "generating",
+                    "message": "大模型生成中…",
+                },
+                {"type": "done", "result": web_result},
+            ]
+        )
+
+    monkeypatch.setattr(workflow_adapter, "stream_answer", staged_stream)
+    client = make_client(alice)
+    cid = client.post("/api/conversations").json()["id"]
+    response = client.post(
+        "/api/chat/stream",
+        json={
+            "conversation_id": cid,
+            "question": "官网是什么",
+            "web_search": True,
+        },
+    )
+    assert response.status_code == 200
+    events = parse_sse(response.text)
+    assert [name for name, _data in events] == [
+        "meta",
+        "stage",
+        "stage",
+        "delta",
+        "done",
+    ]
+    assert events[1][1] == {
+        "stage": "retrieving",
+        "message": "正在检索知识库…",
+    }
+    assert events[2][1] == {
+        "stage": "web_search",
+        "message": "正在联网搜索…",
+    }
+    assert captured["web_search"] is True
+    assert events[-1][1]["assistant_message"]["content"] == "最终正文"
+    assert events[-1][1]["assistant_message"]["answer_source"] == "web"
+    sse_citation = events[-1][1]["assistant_message"]["citations"][0]
+    assert sse_citation["source"] == "web"
+    assert sse_citation["url"] == "https://www.efunds.com.cn/"
+    assert sse_citation["hostname"] == "搜狐基金"
+    assert sse_citation["score"] is None
+    stored = collection_documents(database, "messages")[-1]
+    assert stored["content"] == "最终正文"
+    assert stored["answer_source"] == "web"
+    assert stored["citations"][0]["url"] == "https://www.efunds.com.cn/"
+    assert stored["citations"][0]["score"] is None
+    assert "stage" not in stored
 
 
 def test_stream_trace_url_is_added_only_for_admin(
