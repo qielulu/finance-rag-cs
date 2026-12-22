@@ -108,7 +108,9 @@ def test_mock_mode_full_flow_against_real_infra(monkeypatch):
                     pass
         logout = client.post("/api/auth/logout")
         assert logout.status_code == 200
-        assert client.get("/api/auth/me").status_code == 401
+        me = client.get("/api/auth/me")
+        assert me.status_code == 200
+        assert me.json() == {"authenticated": False, "user": None}
 
 
 @pytest.mark.integration

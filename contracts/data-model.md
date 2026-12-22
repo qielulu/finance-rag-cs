@@ -1,6 +1,6 @@
-# contracts/data-model.md — 数据模型契约（v1.5.1）
+# contracts/data-model.md — 数据模型契约（v2.0）
 
-> 冻结版本：**v1.5.1**（2026-12-22，v1.5 口径澄清：web 引用 `hostname`=来源站点展示名；见 `CHANGELOG.md` v1.5.1）。v1.5（2026-12-21）新增「外部工具与通用问答」：意图/拒答枚举、`answer_source`、多来源 citations。基线：`docs/prds/00-master-prd.md` 第 5 章、第 6 章、附录 A。
+> 冻结版本：**v2.0**（2026-12-22）。新增匿名 guest、内部账户映射、持仓、对话状态、模拟人工工单、基金链接、情绪/转人工信号和 Langfuse 反馈字段；保留 v1.6 全部历史语义。基线：`docs/prds/00-master-prd.md` 第 5 章、第 6 章、附录 A。
 > 变更必须走 CR（`docs/change-requests/<agent>.md`）→ supervisor 更新本文件 + `CHANGELOG.md`（版本 +0.1）。
 > 所有服务与工作流只通过 `config.settings.settings` 读取地址/库名/集合名/桶名，不硬编码。
 
@@ -21,11 +21,14 @@
 | 实体 | `_id` 形态 | 生成方 |
 |---|---|---|
 | `users` | `username` 字符串 | seed |
+| `users.account_id` | `ACCT-2026-0001`…（仅内部） | seed；不得进入 HTTP/前端 |
+| `holdings` | `{username}:{fund_code}` | seed |
 | `documents` | `doc_id` = `uuid4().hex`（32 位小写十六进制） | import_server（CLI 可用 `cli-<12hex>`） |
 | `import_tasks` | `task_id` = `uuid4().hex` | import_server |
 | `chunks` | `{doc_id}:{chunk_index:04d}`（如 `a1b2…:0000`，长度 ≤ 37） | import_processor |
 | `conversations` | `uuid4().hex` | query_server |
 | `messages` | `uuid4().hex` | query_server |
+| `handoff_tickets` | `ticket_id` = `uuid4().hex`；对外只返回 `ticket_no` | query_server |
 | Milvus `chunk_id` | 与 Mongo `chunks._id` 完全相同 | import_processor |
 
 ### 1.3 时间与序列化
@@ -47,11 +50,14 @@
 | `import_tasks.stage` | `queued` · `converting` · `cleaning` · `metadata` · `chunking` · `embedding` · `indexing` · `completed` |
 | `file_type` | `pdf` · `docx` · `doc` · `md` · `txt` |
 | `role`（users） | `admin` · `user` |
-| `intent` | `product_qa` · `investment_advice` · `return_guarantee` · `small_talk` · `general_qa` · `weather`（v1.5：`out_of_scope` 不再产生，历史数据兼容读取） |
+| `intent` | `product_qa` · `investment_advice` · `return_guarantee` · `small_talk` · `general_qa` · `weather` · `handoff`（v2.0 新增；`out_of_scope` 仍不产生） |
 | `refusal_type` | `investment_advice` · `return_guarantee` · `no_evidence` · `null`（v1.5：`out_of_scope` 不再返回；历史数据可能含 `out_of_scope`，读取时按旧值兼容展示，新写入禁止） |
-| `answer_source` | `kb` · `web` · `weather` · `general` · `refusal`（v1.5 新增；旧消息无此字段时读取回退：`refused=true` → `refusal`，否则 → `kb`） |
+| `answer_source` | `kb` · `web` · `weather` · `general` · `refusal` · `handoff`（v2.0 新增；旧消息无此字段时读取回退：`refused=true` → `refusal`，否则 → `kb`） |
 | `messages.role` | `user` · `assistant` |
 | `feedback` | `up` · `down` · `null` |
+| `emotion` | `neutral` · `positive` · `negative` · `angry` · `distress`（内部工作流/Langfuse 信号） |
+| `handoff.trigger` | `keyword` · `user_action` |
+| `handoff_tickets.status` | `open_simulated`（v2.0 仅演示态） |
 
 - 元数据 `product_type` 非法/无法判断 → `其他`；`risk_level` 无法判断 → `未知`；`source_type` 无法判断 → `other`。
 - 页面筛选器只允许枚举内值；`filters` 中的非法值由 `query_processor` 抛 `INVALID_FILTER`（查询参数非法时 query_server 返回 422/400，见 `api.md`）。
@@ -66,9 +72,44 @@
 | `chunks` | `(doc_id asc, chunk_index asc)` | import_processor（`ensure_collection()` / f_index 节点） |
 | `conversations` | `(user_id asc, updated_at desc)` | query_server |
 | `messages` | `(conversation_id asc, created_at asc)` | query_server |
+| `holdings` | `(username asc, fund_code asc)` 唯一（`uniq_holding_user_fund`） | `scripts/seed_users.py` / query_server 启动幂等兜底 |
+| `handoff_tickets` | `ticket_no` 唯一；`(conversation_id asc, created_at desc)`；`(account_id asc, created_at desc)` | `scripts/seed_users.py` / query_server 启动幂等兜底 |
 
 > Mongo 集合由首个写入方创建；`import_processor` 只写 `chunks`（+ 建其索引）+ MinIO `markdown/{doc_id}/**` + Milvus；**不写** `documents` / `import_tasks` / `users` / `conversations` / `messages`。
 > `query_processor` 只读 `chunks` / `documents` / Milvus；**不写**任何 Mongo 集合。
+
+### 1.6 身份、匿名 cookie 与对话状态（v2.0）
+
+- 登录主体仍使用 `username`；匿名主体为 `guest:<uuid>`。`uuid` 为浏览器 HttpOnly cookie
+  `finrag_guest` 中随机生成的 UUID v4，owner key 是 `guest:<uuid>`。
+- `finrag_guest`：`HttpOnly=true`、`SameSite=Lax`、`Path=/`、无 Domain、本地 HTTP
+  `Secure=false`，默认有效期 30 天（`GUEST_COOKIE_MAX_AGE_DAYS`）；值不合法时重新生成。
+  登录后忽略 guest cookie，使用 `username`；退出后不得把登录历史并入 guest 历史。
+- `users.account_id` 仅供后端模拟工单记录；**任何接口、日志输出、页面 DOM、前端状态均不得返回或展示**。
+- `conversations.dialogue_state` 是服务端内部多轮状态，旧文档缺失时读为空态，绝不由
+  Message/Conversation API 返回。标准结构如下（v2.0）：
+
+```json
+{
+  "version": 1,
+  "last_intent": null,
+  "slots": {},
+  "pending_clarification": null,
+  "last_products": [],
+  "last_selected_products": [],
+  "last_question": "",
+  "updated_at": "2026-12-22T00:00:00.000Z"
+}
+```
+
+- `slots` 可含：`product_name` / `fund_code` / `share_class` / `fee_type` / `product_type`
+  / `risk_level` / `date_range` / `city` / `district`。无值的槽不存 `null`，直接省略或删除。
+- `pending_clarification` 为 `null` 或
+  `{"kind": str, "prompt": str, "slots": dict, "candidates": list}`；`kind` 建议为
+  `missing_product` / `ambiguous_product` / `ambiguous_share_class` / `missing_city` /
+  `ambiguous_city` / `ambiguous_district` / `missing_detail`。下一轮补槽命中后清空。
+- `last_products[]` 为目录基金对象 `{fund_code, product_name, short_name, share_class}`；
+  `last_selected_products` 为已校验基金代码列表（保持请求顺序并去重）。
 
 ---
 
@@ -83,9 +124,12 @@
 | `username` | str | 必填 | 唯一；`admin` / `user` 可被 `SEED_*` 覆盖 |
 | `password_hash` | str | 必填 | bcrypt（`$2b$…`），由 `web.common.auth.hash_password` 生成 |
 | `role` | str | 必填 | `admin` \| `user` |
+| `account_id` | str | 必填（seed 后） | `ACCT-2026-0001`（admin）/ `0002`（user）/ `0003`（user2）；仅后端内部使用 |
 | `created_at` | datetime(UTC) | now | |
 
-- `scripts/seed_users.py` 用 `$setOnInsert` upsert：已存在用户不重置密码；输出不打印密码/哈希。
+- `scripts/seed_users.py` 用 `$setOnInsert` 保留已有密码/创建时间、用 `$set` 补齐
+  `account_id`；输出不打印密码/哈希/account_id。`users.account_id` 建 `uniq_account_id`
+  唯一稀疏索引。
 
 ### 2.2 `documents`
 
@@ -167,11 +211,12 @@
 | `user_id` | str | 必填 | username（归属校验） |
 | `title` | str | `新对话` | 首条用户消息后自动命名：连续空白折叠为单空格；长度 > 24 → 取前 24 字符 + `…`，否则原样；后续消息不再改标题（CR-QS-01 裁定） |
 | `message_count` | int | 0 | 会话内消息总数（user + assistant） |
+| `dialogue_state` | dict | 空态（见 §1.6） | 服务端持久化多轮意图/槽位/澄清/产品上下文；guest 同样落库，不向前端返回 |
 | `created_at` | datetime(UTC) | now | |
 | `updated_at` | datetime(UTC) | now | 新消息/改标题时刷新 |
 
 - 索引：`(user_id asc, updated_at desc)`。
-- 非本人会话一律视为不存在（404）。
+- 非本人（`user_id` 不等于当前 username 或 `guest:<uuid>`）会话一律视为不存在（404）。
 
 ### 2.6 `messages`
 
@@ -179,18 +224,22 @@
 |---|---|---|---|
 | `_id` | str | `uuid4().hex` | |
 | `conversation_id` | str | 必填 | |
-| `user_id` | str | 必填 | username（冗余，归属校验） |
+| `user_id` | str | 必填 | 登录 username 或 `guest:<uuid>`（冗余，归属校验） |
 | `role` | str | 必填 | `user` \| `assistant` |
 | `content` | str | 必填 | 消息正文（assistant 为最终 `AnswerResult.answer`） |
 | `citations` | list[dict] | `[]` | 见下；user 消息恒 `[]`；v1.5 支持 kb / web / weather 三种来源 |
 | `refused` | bool | `false` | |
 | `refusal_type` | str \| null | null | 枚举（v1.5：仅 `investment_advice`/`return_guarantee`/`no_evidence`/`null`；天气/通用/网页回答恒 `null`） |
-| `intent` | str \| null | null | 枚举；user 消息为 null |
+| `intent` | str \| null | null | 枚举（v2.0 可含 `handoff`）；user 消息为 null |
 | `answer_source` | str | `"kb"` | **v1.5 新增**：`kb`（知识库回答）/ `web`（仅网页证据）/ `weather`（天气工具）/ `general`（通用问答/闲聊）/ `refusal`（拒答）。旧数据缺失时读取回退规则见 §1.4 |
 | `rewritten_query` | str \| null | null | user 消息为 null（可选存储，接口 Message JSON 不返回） |
 | `trace_id` | str \| null | null | |
 | `latency_ms` | int \| null | null | assistant 消息耗时；user 消息 null |
 | `feedback` | str \| null | null | `up` \| `down` \| null（仅 assistant 消息可被评分） |
+| `handoff_suggested` | bool | false | 强烈负面/投诉/账户异常暗示时为 true；仅提示，不代表已建工单 |
+| `handoff_requested` | bool | false | 服务端/内部记录本轮是否因关键词转入模拟人工；Message JSON 可省略 |
+| `handoff` | object \| null | null | 已创建模拟工单时 `{ticket_no, agent_badge_no, agent_name, simulated}` |
+| `fund_links` | list[dict] | `[]` | 登录用户问到未持有基金时生成的模拟页链接，见 §2.9 |
 | `created_at` | datetime(UTC) | now | |
 
 `citations[]` 元素（与 `Citation` dataclass 对齐；v1.5 增加 `source` 与 web/weather 字段）：
@@ -221,6 +270,57 @@
 （`provider` 取值 `open-meteo` | `wttr.in`；url 为 provider 链接；`hostname` 可省略。**`hostname` 口径（v1.5.1 澄清）**：web 引用的 `hostname` 为 EnhancedSearch MCP 返回的**来源站点展示名**（如「叩富网」「搜狐基金」，可能中文、非域名）；契约不要求域名，如需域名另开 CR。）
 
 - 索引：`(conversation_id asc, created_at asc)`。
+
+### 2.7 `holdings`（v2.0）
+
+| 字段 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `_id` | str | `{username}:{fund_code}` | seed 生成的确定性内部 ID |
+| `username` | str | 必填 | 登录用户名 |
+| `fund_code` | str | 必填 | 6 位基金代码，必须存在于 `config.fund_catalog` |
+| `product_name` | str | 必填 | 基金全称 |
+| `short_name` | str | 必填 | 展示简称 |
+| `share_class` | str | 必填 | 份额，如 `A` / `无份额分级` |
+| `product_type` | str | 必填 | 目录枚举值 |
+| `risk_level` | str | 必填 | R1–R5 |
+| `created_at` / `updated_at` | datetime(UTC) | now | |
+
+- demo 固定数据：`user` 持有 `005827`、`110006`、`513050`；`admin` 与 `user2` 无持仓。
+  seed 仅重置三个 demo username 的持仓，不触碰其他用户。
+- API 返回仅 `{fund_code, product_name, short_name, share_class}`，不得包含 `username` /
+  `account_id`。
+
+### 2.8 `handoff_tickets`（v2.0，仅演示）
+
+| 字段 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `_id` | str | `uuid4().hex` | 内部 `ticket_id` |
+| `ticket_no` | str | 必填，唯一 | `HD-YYYYMMDD-0001`，按当日递增 |
+| `conversation_id` | str | 必填 | 工单所属会话 |
+| `user_id` | str | 必填 | username 或 `guest:<uuid>`，仅供服务端归属/追踪 |
+| `account_id` | str | 必填 | 登录用户为 `users.account_id`；guest 为 `guest:<uuid>`；永不返回值 |
+| `agent_badge_no` | str | `CS-1024` | 模拟人工客服工牌号 |
+| `agent_name` | str | `人工客服（模拟）` | 固定 |
+| `simulated` | bool | true | 必须始终为 true |
+| `trigger` | str | 必填 | `keyword` \| `user_action` |
+| `status` | str | `open_simulated` | 仅演示态 |
+| `context` | dict | 必填 | 最近 6 轮（最多 12 条历史消息）、最后意图/槽位/所选持仓/最后问题/trace_id 的脱敏摘要 |
+| `created_at` | datetime(UTC) | now | |
+
+- `context` 固定字段：`recent_turns[{role,content}]`、`last_intent`、`slots`、
+  `selected_products`、`last_question`、`trace_id`；不得包含密码、token、密钥。
+- 工单号同日并发靠唯一索引 + 冲突重试保证唯一；跨日自动从 `0001` 重新开始。
+- 外部响应只能含 `ticket_no`、`agent_badge_no`、`agent_name`、`simulated`；内部
+  `account_id` / `user_id` / `context` 不返回。
+
+### 2.9 `fund_links`（assistant Message 的派生字段）
+
+元素固定为 `{fund_code, fund_name, short_name, url, label}`：
+
+- `fund_name` = 目录 `product_name`；`short_name` = 目录 `short_name`；
+- `url` = `/mock/fund/{fund_code}`；`label` = `查看 {short_name} 模拟基金页`；
+- 仅登录用户生成；guest 不生成。用户问到目录基金且该 code 不在本人 holdings 时生成；
+  已持有时不生成；按 code 去重且保持首次出现顺序。
 
 ---
 
@@ -273,6 +373,10 @@
 | `chunks` | 读（详情/删除） | 写（删旧+写新） | — | 读 |
 | `conversations` | — | — | 读写 | — |
 | `messages` | — | — | 读写 | — |
+| `holdings` | — | — | 读（holdings API / chat 校验 / fund_links）；启动建索引 | — |
+| `handoff_tickets` | — | — | 写（仅模拟转人工）；启动建索引 | — |
 
 - `query_processor` 直接读 Mongo `chunks` / `documents`（共享 `utils.mongo_utils`），不经过 query_server。
+- `query_server` 以 `CurrentUser.account_id` 或 guest owner key 写工单内部 `account_id`；
+  该值只在服务端数据层流动，不得进入序列化对象、前端响应或日志正文。
 - `import_processor` 的 `delete_document(doc_id)` 负责清理 `chunks` + Milvus + MinIO `markdown/{doc_id}/`，并幂等兜底清理 `originals/{doc_id}/`；`originals/{doc_id}/` 的清理主责在 import_server（`DELETE /api/documents/{doc_id}` 在 `delete_document` 成功后调用 `delete_prefix(originals/{doc_id}/)`），`documents` / `import_tasks` 由 import_server 删除（CR-1 / CR-001 裁定，v1.3）。

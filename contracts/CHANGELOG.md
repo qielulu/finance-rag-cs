@@ -3,6 +3,42 @@
 All contract changes go through a change request (`docs/change-requests/<agent>.md`) reviewed by the supervisor on `main`.
 Version bump: minor +0.1 per approved CR; frozen baseline entered at Phase 0.
 
+## v2.0 (2026-12-22) — 身份/持仓、多轮槽位、模拟转人工、基金链接与评估观测
+
+- **匿名访问与身份隔离**：检索页 `/` 与问答/会话接口允许 guest；首次无登录访问生成
+  HttpOnly `finrag_guest` UUID v4 cookie，owner 为 `guest:<uuid>`。guest 可新建/切换/删除
+  自己的会话，和 username 历史永不合并、互不可见；导入页及导入 API 仍仅 admin。
+  `/api/auth/me` guest 200 `{"authenticated":false,"user":null}`，登录返回兼容旧顶层字段并
+  新增 `authenticated:true,user`。成功 guest 回答末尾由服务端固定追加
+  「温馨提示：登录后可查询您已购买的基金产品与最新信息。」一次。
+- **种子与持仓**：三账号 `admin/admin123`（无持仓）、`user/user123`（3 只）、
+  `user2/user2123`（无持仓）；users 增加内部 `account_id`，任何接口/页面均不返回。
+  新增 `holdings` 与共享 `config.fund_catalog`（8 只易方达基金）；`GET /api/holdings`
+  按当前主体返回，guest 精确 `{authenticated:false,items:[]}`。
+- **聊天与多轮状态**：`ChatRequest.selected_products:list[str]=[]` 仅登录有效并按本人 holdings
+  过滤；未知/非本人 code 忽略并 warning。工作流新增 `selected_products`/`dialogue_state`
+  输入与更新 state、`queried_funds`/`emotion`/`handoff_suggested`/`handoff_requested` 输出。
+  `conversations.dialogue_state` 每轮读写，guest 同样持久化且不暴露前端。冻结槽位
+  `product_name/fund_code/share_class/fee_type/product_type/risk_level/date_range/city/district`
+  及缺产品/多产品/份额/重名区县澄清和下一轮补槽；显式基金优先于持仓上下文。
+- **情绪与模拟人工**：`emotion` 枚举、`intent=handoff`、`answer_source=handoff`、SSE
+  `stage=handoff`。输入含 `HANDOFF_KEYWORD`（默认「转人工」）时跳过检索/LLM/事实合规，
+  query_server 建工单并用固定模拟客服消息正常 done；强烈负面/投诉等只返回
+  `handoff_suggested=true`，不自动建单，用户点击 `POST /api/handoff` 才创建。
+  `handoff_tickets` 保存最近 6 轮上下文及内部 account_id，工单号 `HD-YYYYMMDD-0001`、
+  模拟工牌 `CS-1024`；所有公共字段/页面均不含 account_id。低置信度/普通拒答不自动转人工，
+  投资建议/收益承诺拒答规则不变。
+- **模拟基金链接**：登录用户问到未持有目录基金时 assistant Message 新增
+  `fund_links[{fund_code,fund_name,short_name,url,label}]`；已持有/guest 不生成。
+  公共 `GET /mock/fund/{fund_code}` 返回站内演示 HTML，未知 code 404，无外链交易。
+- **Langfuse**：trace metadata 增加 user_id、session_id、selected_products、slots、emotion、
+  handoff_suggested、handoff_requested、queried_funds、触发时的 ticket_no；Mongo feedback
+  成功后 best-effort 写 `user_feedback` score（up=1/down=0，guest 可用），失败不影响回答。
+- **兼容性**：v1.6 事件/O3 done 终稿、原 6 类意图、8+8 输出、现有 citations/answer_source/
+  admin trace_url 均保持；所有新增请求字段可缺省、响应字段有旧数据回退。
+- **`data-model.md` / `api.md` / `ui-spec.md`**：已同步 v2.0 字段、枚举、索引、固定文案、
+  权限、SSE 和模拟页；实现任务 E/F/G、评估准备 H。共享层由 Supervisor 在 Phase 0 落地。
+
 ## v1.6 (2026-12-22) — O3 流式输出守卫早停（delta 临时预览 / done 终稿）
 
 - **方案 A（用户已确认）— 生成过程中增量输出守卫**：对生成中的增量文本执行输出守卫，命中即停止生成、跳过事后 compliance 替换，最终结果由 `done` 覆盖；**只修订 SSE 语义，不新增事件、不新增字段、不改现有 `meta`/`delta`/`done`/`error` 结构**。

@@ -39,6 +39,9 @@ def test_admin_login_sets_cookie_and_redirects_to_import(client, login):
     me = client.get("/api/auth/me")
     assert me.status_code == 200
     body = me.json()
+    assert body["authenticated"] is True
+    assert body["user"] == {"username": "admin", "role": "admin"}
+    assert "account_id" not in body and "account_id" not in body["user"]
     assert body["username"] == "admin"
     assert body["role"] == "admin"
     assert body["links"]["import"] == settings.IMPORT_BASE_URL
@@ -58,7 +61,9 @@ def test_logout_clears_session(client, login):
     logout = client.post("/api/auth/logout")
     assert logout.status_code == 200
     assert logout.json() == {"ok": True}
-    assert client.get("/api/auth/me").status_code == 401
+    me = client.get("/api/auth/me")
+    assert me.status_code == 200
+    assert me.json() == {"authenticated": False, "user": None}
 
 
 def test_user_login_home_is_retrieval(client, login):

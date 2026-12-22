@@ -1,6 +1,6 @@
-# contracts/ui-spec.md — 页面与交互规格（v1.6）
+# contracts/ui-spec.md — 页面与交互规格（v2.0）
 
-> 冻结版本：**v1.6**（2026-12-22，O3 流式输出守卫早停：`delta` 为临时预览、`done` 为终稿，收到 `done` 必须整条替换当前助手消息、早停不弹错误 toast；见 `CHANGELOG.md` v1.6 与 `api.md` §3.5）。v1.5.1（2026-12-22，v1.5 口径澄清：web 来源卡片 `hostname`=来源站点展示名；见 `CHANGELOG.md` v1.5.1）。v1.5（2026-12-21）新增「外部工具与通用问答」前端规则：联网搜索胶囊、web/weather 来源卡片、拒答徽标新条件、stage 新值。原生 HTML / CSS / JS（无前端框架、无构建步骤）。
+> 冻结版本：**v2.0**（2026-12-22）。检索页允许 guest、登录用户持仓 chips、模拟转人工服务、未持有基金模拟链接与内部状态不暴露规则；其余 v1.6 交互继续有效。原生 HTML / CSS / JS。
 > 共享样式 `web/common/static/base.css` 定义设计 tokens 与公共组件；页面自己的 `app.css` 只写页面特有布局，**必须**先引入 `/static/common/base.css`。
 > 安全底线：所有动态内容（文件名、标题、消息、引用、会话标题、报错文案）用 `textContent` / `createElement` 渲染；Markdown 渲染先整体转义再解析受限语法；**禁止**把用户输入或模型输出直接拼进 `innerHTML`。
 
@@ -108,14 +108,18 @@
 
 ---
 
-## 4. 检索页（`web/query_server/static/`，user 与 admin，`:8002`）
+## 4. 检索页（`web/query_server/static/`，guest / user / admin，`:8002`）
 
 > 文案定稿以 `docs/prds/05-retrieval-server-agent-prd.md` §9 为准（CR-QS-02 裁定，v1.3）：如下条目与任务书逐字一致。
 
 ### 4.1 顶栏
 - 浏览器标题「易方达基金智能客服」。
 - 左：Logo「易」+ 品牌「易方达基金智能客服」+ 导航「智能问答」（激活）。
-- 右：admin 额外显示 `知识库导入 ↗`（`href="{links.import}/"`，同主机名免登录）；`{username} · {角色}`（管理员|普通用户）；`退出登录`。
+- **v2.0 顶栏角色**：guest 右显示 `登录` 链接（`/login?service=query`），不显示用户名/退出；
+  登录 user 显示 `{username} · 普通用户` + `退出登录`；登录 admin 额外显示
+  `知识库导入 ↗` 并显示 `{username} · 管理员` + `退出登录`。
+- 页面不得显示 `account_id`；前端初始化读取 `/api/auth/me`，`authenticated=false,user=null`
+  是正常 guest 状态，**不得跳转登录**。只有用户主动点击「登录」才进入登录页。
 - **user 不渲染导入入口**（DOM 中不存在）。
 
 ### 4.2 布局
@@ -123,6 +127,13 @@
 - **会话删除确认（v1.4）**：使用**锚定在触发按钮上的小气泡确认**（popover：文本「确定删除该会话？」+「取消」/「删除」按钮），**不使用原生 `confirm()`/`alert()`**；点击外部或按 Esc 关闭；确认后 `DELETE /api/conversations/{id}`，若删的是当前会话切到列表第一个或空状态。
 - 右侧主区：筛选条 + 消息区 + 输入区。
 - 筛选条（输入框上方，始终可见）：`产品类型` 下拉（全部 / 现金管理类 / 固收类 / 混合类 / 权益类 / 其他）、`风险等级` 下拉（全部 / R1–R5 / 未知）、`清除筛选`；「全部」不发该字段；选择值在页面生命周期内保持（跨多轮提问），刷新重置；随每次提问作为 `filters` 发送。
+- **持仓选择器（v2.0）**：仅登录且 `role="user"` 时请求 `GET /api/holdings`。`items` 非空时在
+  筛选条区域显示多选 chips（`button` + `aria-pressed`，文字用 `short_name`，`data-code` 用
+  `fund_code`）；可多选且默认全不选。每次聊天请求显式发送
+  `selected_products: string[]`，按 chips 当前勾选顺序生成。当前会话内保持选择；新建、切换
+  会话或刷新后清空。`items=[]`（user2）不显示 chip；guest 不请求/不显示；admin 即使有
+  holdings 也不请求/不显示。选择仅作为工作流持仓上下文，问题里明确写另一只基金时仍回答
+  该明确基金。
 
 ### 4.3 空状态（无消息时）
 - 空态 Logo：简洁「易」字标记（主色柔底圆形/圆角块，不用 `FR`）。
@@ -136,6 +147,12 @@
 ### 4.4 消息区
 - 用户消息：右对齐气泡（主色浅底/主色文字）；文本按纯文本渲染（保留换行）。
 - 助手消息：左对齐白色卡片（圆角 12px、边框、阴影），结构自上而下：
+  0. **转人工建议胶囊（v2.0，位于正文上方）**：仅
+     `handoff_suggested=true` 且当前消息尚无 `handoff` 时显示，胶囊样式与天气/联网信息标签
+     一致，按钮文字「转人工」，带 `aria-label`。按钮只表示建议，页面不得因此自动请求工单。
+     点击后禁用并显示「转接中…」，调用 `POST /api/handoff {conversation_id}`；成功后追加一条
+     新的模拟人工 assistant 消息，并把原建议按钮移除/禁用。失败恢复按钮并 toast：不伪称
+     已转接。低置信度/普通拒答不出现该按钮。
   1. 正文：Markdown 安全渲染（先整体 HTML 转义；支持段落、换行、标题、列表、加粗、行内代码、引用块；`[n]` 渲染为可点击引用芯片 `<button class="cite-chip">[n]</button>`，点击定位并高亮下方对应来源卡片）。
   2. 来源卡片区（`citations` 非空时）：标题「参考来源（n）」，按 `citation.source` 渲染（v1.5）：
      - `source="kb"`（或缺省，旧数据兼容）：同 v1.4 —— `[n]`、`filename`、`product_name`（与文件名不同时）、`section_path`、风险等级、`snippet`（截断展示 + title 全量）。
@@ -144,9 +161,17 @@
      - `data-idx` 与正文引用芯片对应；点击正文芯片滚动并高亮对应卡片（约 1.5s）。
   3. 底部工具行：拒答徽标（**仅 admin 且真实 `refusal_type ∈ {investment_advice, return_guarantee, no_evidence}` 时渲染**（v1.5）：`investment_advice`→「已拒答 · 投资建议」、`return_guarantee`→「已拒答 · 收益承诺」、`no_evidence`→「无依据 · 未作答」；`out_of_scope` 不再产生（历史数据可兼容映射为「越界问题 · 已拒答」）；**天气/通用/网页/闲聊回答 `refusal_type=null` → 管理员与普通用户都不显示任何拒答徽标（含「无依据 · 未作答」红标）**；`refused=true` 且 `refusal_type=null`（服务异常错误消息）不再渲染「服务异常」徽标（错误气泡本身已表达）；**普通用户（user）不渲染任何拒答徽标，DOM 中不存在**）、耗时「`耗时 {latency_ms/1000 保留 1 位}s`」、`赞` / `踩` 按钮（active 高亮当前 `feedback`；点击 `POST /api/messages/{id}/feedback`，失败提示并回滚）、admin 且有 `trace_url` 时显示 `<a href="{trace_url}" target="_blank" rel="noopener">查看链路 ↗</a>`（**user 不渲染**）。
   4. 免责声明：正文/话术自带或在底部以引用块展示；服务端返回的 `content` 已含 `> 免责声明` 引用块时按 Markdown 渲染（不重复追加）。
-- **等待中阶段进度（v1.4，v1.5 扩展）**：流式期间、收到首个 `delta` 之前，助手占位卡片显示阶段进度文案（来自 SSE `stage` 事件的 `message`）：`retrieving` →「正在检索知识库…」、`reranking` →「正在重排相关资料…」、`generating` →「大模型生成中…」、`web_search` →「正在联网搜索…」、`weather` →「正在查询天气…」；未收到 `stage` 时默认显示「正在生成…」；首个 `delta` 到达后以正文替换进度文案；`done`/`error` 后移除进度文案。未知 `stage` 值或未知 SSE `event` 一律忽略，不报错、不影响流。
+- **模拟基金链接（v2.0）**：在来源区后、工具行前，若 assistant Message 的 `fund_links`
+  非空，以安全链接列表显示每个 `label`；`a.href=link.url`（仅接受 `/mock/fund/{6位代码}`）、
+  `target="_blank"`、`rel="noopener noreferrer"`；名称/标签只用 `textContent/createElement`。
+  guest/已持有基金无链接，因此不显示空区。
+- **模拟人工卡片（v2.0）**：assistant Message 带 `handoff` 时使用区别于普通回答的卡片，
+  明确展示「人工客服（模拟）」、工单号 `ticket_no`、工牌号 `agent_badge_no` 与
+  `simulated=true` 的「演示用途」标识；固定正文仍按安全 Markdown/纯文本渲染。不得渲染
+  account_id、user_id 或“已接入真实坐席”字样。refresh 后仍保留卡片。
+- **等待中阶段进度（v1.4，v1.5 扩展）**：流式期间、收到首个 `delta` 之前，助手占位卡片显示阶段进度文案（来自 SSE `stage` 事件的 `message`）：`retrieving` →「正在检索知识库…」、`reranking` →「正在重排相关资料…」、`generating` →「大模型生成中…」、`web_search` →「正在联网搜索…」、`weather` →「正在查询天气…」、v2.0 `handoff` →「正在转接人工客服（模拟）…」；未收到 `stage` 时默认显示「正在生成…」；首个 `delta` 到达后以正文替换进度文案；`done`/`error` 后移除进度文案。关键词转人工可无 delta，`done` 直接显示模拟卡片，不报错、不 toast。未知 `stage` 值或未知 SSE `event` 一律忽略，不报错、不影响流。
 - 流式期间：助手占位卡片逐字追加累积文本（`[n]` 暂为普通文本；**v1.6**：`delta` 仅为临时预览文本，不保证通过最终校验，不视为终稿）；发送按钮禁用并显示「生成中…」；输入区禁用；收到 `done` 后整体重渲染（整条替换）。
-- **流式解析**：`fetch('/api/chat/stream', {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin', body})`（body：`{conversation_id, question, filters, web_search}`）→ 读 `response.body.getReader()`，`TextDecoder` 累积缓冲，按 `\n\n` 切分 SSE 帧，解析 `event:` 与 `data:`（多行 data 拼接）。处理：
+- **流式解析**：`fetch('/api/chat/stream', {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin', body})`（body：`{conversation_id, question, filters, web_search, selected_products}`；guest 也发送 `selected_products:[]`）→ 读 `response.body.getReader()`，`TextDecoder` 累积缓冲，按 `\n\n` 切分 SSE 帧，解析 `event:` 与 `data:`（多行 data 拼接）。处理：
   - `meta`：记录 `assistant_message_id`（供反馈按钮使用）；
   - `stage`：更新等待中的阶段进度文案（`data.stage` / `data.message`，见上；best-effort，未知值忽略；不落库）；
   - `delta`：追加文本并触发 Markdown 增量渲染（同时移除阶段进度文案）；**v1.6**：仅临时预览，不视为终稿，不据此更新 `citations`/拒答徽标/工具行/落库态；
@@ -157,17 +182,28 @@
   - `delta` 为临时预览文本（可能被输出守卫早停或事后 compliance 替换）；收到 `done` 必须用 `data.assistant_message` **整条替换**当前助手消息（正文 + 来源区 + 底部工具行），不能把 `delta` 拼接结果当终稿，不能在 `done` 后残留旧预览或旧引用。
   - 输出守卫早停不产生 SSE `error` 事件：页面不弹错误 toast、不进入错误态，正常以 `done` 渲染最终拒答/安全回复（或正常回答）。
   - 拒答徽标规则不变：早停 `refusal_type` 为 `investment_advice` / `return_guarantee` 时按既有角色规则显示（仅 admin 且真实 `refusal_type ∈ {investment_advice, return_guarantee, no_evidence}` 时渲染；普通用户恒不渲染）；`leak` 安全回复 `refusal_type=null` → 无拒答徽标。
-- 刷新/切换会话：`GET /api/conversations/{id}/messages` 恢复消息、引用、拒答徽标、反馈状态、admin 的 `trace_url`。
+- 刷新/切换会话：`GET /api/conversations/{id}/messages` 恢复消息、引用、拒答徽标、反馈状态、
+  `fund_links`、`handoff` 模拟卡片与 admin 的 `trace_url`；不请求/显示 dialogue_state。
 
 ### 4.5 输入区
 - **联网搜索胶囊按钮（v1.5）**：位于输入框左下角，胶囊样式（`aria-pressed`，active 高亮主色），默认**关闭**；点击切换开/关；页面会话内保持、刷新重置；每次提问随请求体发送 `web_search: true|false`（`/api/chat` 与 `/api/chat/stream` 均携带）。标签文案「联网搜索」。
 - 自适应多行文本框（`textarea`，约最多 5 行）；占位「请输入您想了解的产品问题，例如：XX 基金的管理费是多少？」。
 - Enter 发送 / Shift+Enter 换行；`发送` 按钮（流式期间禁用显示「生成中…」）；输入为空（去空白）不发送/禁用；>1000 字前端提示「问题过长（最多 1000 字）」。
 - 发送时若当前无 `conversation_id`：先 `POST /api/conversations` 新建（201）再发送；会话建立后刷新侧栏；首条问题后自动命名（后端负责，前端用 `done.conversation.title` 更新）。
+- v2.0 guest 同样可新建/切换/删除自己的会话，删除仍用气泡确认；cookie 由浏览器自动随
+  `credentials:"same-origin"` 发送，前端不读取/写 `finrag_guest`。未登录回答末尾的固定提示由
+  服务端 `content` 返回，前端不得再拼一次。
 
 ### 4.6 响应式底线
 - ≥1024px：侧栏 260px + 主区；768–1023px：侧栏可折叠为抽屉；<768px：侧栏抽屉浮层、消息卡片全宽、筛选条换行、顶栏精简（不溢出）。
 - 桌面推荐主区最大宽度 `--content-max-width`（1200px）居中。
+
+### 4.7 模拟基金页 `/mock/fund/{fund_code}`（v2.0）
+
+- 简单独立 HTML，允许匿名直接打开；显示目录中的基金全称、简称/份额、基金代码，
+  并以醒目文案标注「本页面仅用于产品演示，不代表真实交易、净值或申购入口。」
+- 页面不请求交易、不跳转外网、不引用用户 cookie 内容；未知代码返回 404 页面。
+- 只由后端返回静态安全文本；检索页 `fund_links` 点击后新标签打开该站内路径。
 
 ---
 

@@ -1,6 +1,6 @@
-# contracts/api.md — 接口契约（v1.6）
+# contracts/api.md — 接口契约（v2.0）
 
-> 冻结版本：**v1.6**（2026-12-22，O3 流式输出守卫早停：`delta` 为临时预览、`done` 为终稿，早停不产生 `error` 事件、不新增事件/字段；见 `CHANGELOG.md` v1.6 与 §3.5）。v1.5.1（2026-12-22，v1.5 口径澄清：`model` 取值说明、`hostname`=来源站点展示名、CR-B-1 共享天气修复；见 `CHANGELOG.md` v1.5.1）。v1.5（2026-12-21）新增「外部工具与通用问答」：意图/行为矩阵、天气工具、联网搜索 MCP、提示词注入防护、`answer_source`、SSE stage 新值。基线：`docs/prds/00-master-prd.md` 第 6 章 + 附录 A；Worker PRD 02–05 的硬契约与本文件一致（v1.5 变更处由本文件优先）。
+> 冻结版本：**v2.0**（2026-12-22）。在 v1.6 基础上冻结匿名访问/guest、持仓与 `selected_products`、多轮 `dialogue_state`、情绪与模拟转人工、未持有基金模拟链接、Langfuse metadata/feedback score。全部 v1.6 行为继续兼容。基线：`docs/prds/00-master-prd.md` 第 6 章 + 附录 A。
 > 共享层实际签名以 `config/settings.py`、`utils/*.py`、`web/common/auth.py` 源码为准（本文件第 1 节摘要）；变更走 CR。
 
 ---
@@ -19,6 +19,10 @@
 - `OPENAI_API_KEY` 容错：若 `.env` 中写的是未展开的 `${QWEN_API_KEY}`/`${{QWEN_API_KEY}}`（dotenv 残留），settings 自动回退到进程环境变量 `QWEN_API_KEY`（不修改 `.env`）。
 - `LANGFUSE_TRACE_URL_TEMPLATE` 中的 `{{trace_id}}` 会被规范化为 `{trace_id}`。
 - 话术覆盖字段 `REFUSAL_ADVICE_TEXT` `REFUSAL_GUARANTEE_TEXT` `REFUSAL_NO_EVIDENCE_TEXT` `OUT_OF_SCOPE_TEXT` `SMALL_TALK_TEXT` 默认空串 → 使用第 4 节默认话术。
+- **v2.0**：`SEED_USER_NO_HOLD_USERNAME=user2`、`SEED_USER_NO_HOLD_PASSWORD=user2123`；
+  `GUEST_COOKIE_NAME=finrag_guest`、`GUEST_COOKIE_MAX_AGE_DAYS=30`；
+  `HANDOFF_KEYWORD=转人工`（空值/空白时实现回退默认「转人工」）。
+  `DEFAULT_GUEST_LOGIN_HINT` 是固定常量，不供前端自行拼接。
 
 ### 1.2 `utils/logger.py`
 
@@ -67,6 +71,15 @@
 class CurrentUser:
     username: str
     role: str            # "admin" | "user"
+    account_id: str | None = None  # 内部模拟工单使用；repr 可隐去，禁止序列化
+
+@dataclass(frozen=True)
+class RequestIdentity:
+    authenticated: bool
+    user_id: str         # 登录 username；guest:<uuid>
+    role: str | None
+    account_id: str | None
+    guest_id: str | None
 
 SHARED_STATIC_DIR: Path   # web/common/static
 LOGIN_HTML: Path          # web/common/static/login.html
@@ -81,6 +94,11 @@ def get_current_user(request: Request) -> CurrentUser | None  # Cookie → JWT �
 def get_optional_user(request: Request) -> CurrentUser | None
 def require_user(user=Depends(get_optional_user)) -> CurrentUser   # 无 → 401 {"detail":"未登录或登录已过期"}
 def require_admin(user=Depends(require_user)) -> CurrentUser        # 非 admin → 403 {"detail":"无权访问"}
+def get_guest_id(request: Request) -> str | None
+def get_or_create_guest_id(request: Request, response: Response) -> str
+def set_guest_cookie(response: Response, guest_id: str) -> str
+def guest_user_id(guest_id: str) -> str                              # guest:<uuid>
+def get_request_identity(request, response, user=Depends(get_optional_user)) -> RequestIdentity
 def build_links(role: str) -> dict   # admin: {"import": IMPORT_BASE_URL, "retrieval": RETRIEVAL_BASE_URL}; user: {}
 def home_url(role: str) -> str       # admin: IMPORT_BASE_URL.rstrip('/')+'/'; user: RETRIEVAL_BASE_URL.rstrip('/')+'/'
 def build_auth_router() -> APIRouter # POST /api/auth/login, POST /api/auth/logout, GET /api/auth/me
@@ -90,6 +108,11 @@ def build_auth_router() -> APIRouter # POST /api/auth/login, POST /api/auth/logo
 - 各服务 `main.py` 必须：`app.include_router(build_auth_router())`；`app.mount("/static/common", StaticFiles(directory=SHARED_STATIC_DIR), name="common-static")`。
 - 登录页 `web/common/static/login.html` 引用 `/static/common/base.css` 与 `/static/common/login.js`；`?service=import` 显示副标题「知识库导入后台」，`?service=query` 显示「智能问答登录」（无参数显示默认副标题）。
 - 各服务 `GET /login` 行为：已登录时按角色 302（见第 3 节公共接口）；未登录 `FileResponse(LOGIN_HTML)`。建议重定向目标带 `?service=import|query`。
+- `GET /api/auth/me` 未登录不抛 401：生成/复用 `finrag_guest` 并返回
+  `{"authenticated":false,"user":null}`；登录时返回
+  `{"authenticated":true,"user":{"username","role"},"username","role","links"}`，顶层旧字段兼容。
+- `account_id` 可进入 `CurrentUser`/`RequestIdentity` 供服务端写工单，但不得进入 login、me、
+  holdings、Message 或 handoff 的任何响应/DOM/日志。
 
 ---
 
@@ -103,6 +126,16 @@ def build_auth_router() -> APIRouter # POST /api/auth/login, POST /api/auth/logo
   - `parse_day_request(text) -> dict`：默认今天；今天/明天/后天/大后天；「未来三天/未来3天」= `[1,2,3]`（明天、后天、大后天）；周X/星期X → `unsupported`；超过范围（十天后/未来N天 N>3/下周/下个月）→ `too_far`。
   - `get_weather_answer(text) -> dict`：`{"status":"ok"|"clarify"|"not_found"|"too_far"|"unsupported"|"error","answer","location","days","provider","citations","answer_source":"weather","refused":False,"refusal_type":None,"error"}`；答案由代码确定性生成（地点、日期/星期、天气、气温、降水概率、来源、固定免责声明「天气信息仅供参考，请以当地气象部门最新发布为准。」）；区县级注明「区级以所在城市预报为参考」；citations 为 `source="weather"`（`provider`、`title`、`url`、`snippet`）。
 - 常量：`settings.GENERAL_REMINDER_TEXT`（默认见 §4）。
+
+### 1.11 `config.fund_catalog`（v2.0，shared truth）
+
+- `FundProduct(fund_code, product_name, short_name, share_class, product_type, risk_level)`；
+  `FUND_CATALOG` 固定 8 项，`FUND_BY_CODE` 为 code 索引，`get_fund(code)` 返回对象或
+  `None`，`fund_to_holding(product)` 返回 holdings API 的四字段。
+- 覆盖代码：`110006`、`110037`、`110017`、`110027`、`005827`、`110022`、`110020`、
+  `513050`。全部名称/简称来自 `data/seed/manifest.json`；`513050.share_class` 为
+  `无份额分级`，其余 7 只为 `A`。
+- seed、持仓校验、工作流产品解析、mock 基金页和 `fund_links` 必须复用该目录；不得另建名称映射。
 
 ---
 
@@ -184,28 +217,62 @@ class AnswerResult:
     refusal_type: Literal["investment_advice", "return_guarantee", "no_evidence", None]  # v1.5：out_of_scope 不再产生
     citations: list[Citation]
     rewritten_query: str
-    intent: str             # product_qa | investment_advice | return_guarantee | small_talk | general_qa | weather
+    intent: str             # product_qa | investment_advice | return_guarantee | small_talk | general_qa | weather | handoff
     trace_id: str | None
     latency_ms: int
     model: str              # product_qa/general_qa/small_talk 生成路径取 LLM_MODEL_ANSWER 实际模型名；规则话术/拒答/天气（rule/weather/refusal）为 "rule"
-    answer_source: str = "kb"   # v1.5：kb | web | weather | general | refusal
+    answer_source: str = "kb"   # kb | web | weather | general | refusal | handoff
+    # v2.0 稳定新增字段（均有兼容默认值）
+    dialogue_state: dict = field(default_factory=dict)
+    queried_funds: list[dict] = field(default_factory=list)
+    emotion: str = "neutral"    # neutral | positive | negative | angry | distress
+    handoff_suggested: bool = False
+    handoff_requested: bool = False
 
 def answer_question(question: str, history: list[dict] | None = None,
                     filters: dict | None = None, user_id: str | None = None,
-                    conversation_id: str | None = None,
-                    web_search: bool = False) -> AnswerResult: ...
+                    conversation_id: str | None = None, web_search: bool = False,
+                    selected_products: list[str] | None = None,
+                    dialogue_state: dict | None = None) -> AnswerResult: ...
 def stream_answer(question: str, history: list[dict] | None = None,
                   filters: dict | None = None, user_id: str | None = None,
-                  conversation_id: str | None = None,
-                  web_search: bool = False) -> Iterator[dict]: ...
+                  conversation_id: str | None = None, web_search: bool = False,
+                  selected_products: list[str] | None = None,
+                  dialogue_state: dict | None = None) -> Iterator[dict]: ...
 ```
 
 - `history`：`[{"role":"user"|"assistant","content":str}]` 时间升序；工作流按 `HISTORY_MAX_TURNS` 截取最近 N 轮（2N 条）。`filters`：`{"product_type": str|None, "risk_level": str|None}`；非法值抛 `RetrievalPipelineError("INVALID_FILTER", ...)`；未知键忽略。**补充口径（v1.3 确认）**：`filters` 中值为空字符串 `""` 视为未设置（等同 `None`，不抛错）；非字符串或枚举外值抛 `INVALID_FILTER`。
 - `question` 规范化 `" ".join(question.split())`，长度 1–1000，否则 `INVALID_QUESTION`。
 - `web_search`（**v1.5**）：请求级联网开关，默认 `False`；不持久化到会话/消息。
+- `selected_products` / `dialogue_state`（**v2.0**）：由 query_server 从已校验持仓与
+  `conversations.dialogue_state` 传入；工作流不得直读 Mongo。`selected_products` 是基金代码
+  列表，仅作为“我的基金/我持有/它”等指代的上下文，显式问题中出现另一只基金时以显式基金为准。
+  `dialogue_state` 的标准字段见 `data-model.md` §1.6；返回更新后的完整值，由 query_server 写回。
+- **槽位与澄清（v2.0）**：至少支持 `product_name` / `fund_code` / `share_class` /
+  `fee_type` / `product_type` / `risk_level` / `date_range` / `city` / `district`。
+  同一产品追问“那托管费呢/它的风险等级”继承产品并更新相应槽；天气城市/日期、
+  缺产品、多产品、份额歧义、重名区县均可反问并保存 `pending_clarification`，下一轮回答
+  补槽后继续原任务。一次只问当前最关键缺失/歧义项，不重复已经明确的槽。
+- `queried_funds`（v2.0）：本轮解析并实际指向的具体目录基金（包括由 `last_products`/
+  槽位继承而解析的“它”），元素
+  `{fund_code, product_name, short_name}`；按首次出现去重。纯目录枚举/天气/闲聊为空。
+- `emotion` / `handoff_suggested` / `handoff_requested`（v2.0）：`angry` 或 `distress`
+  等强烈负面、投诉、账户异常暗示可置 `handoff_suggested=true`，正常回答仍返回且不得自动建单；
+  仅低置信度、`no_evidence` 或普通拒答不得据此建议转人工。`investment_advice` /
+  `return_guarantee` 拒答规则不变。
+- **关键词转人工优先级（v2.0）**：用户问题包含非空 `settings.HANDOFF_KEYWORD`（默认
+  「转人工」，比较前做空白规范化）时，先于检索/生成/事实合规返回
+  `intent="handoff"`、`handoff_requested=true`、`answer_source="handoff"`、
+  `refused=false`、`refusal_type=null`、`citations=[]`、`model="rule"`；不调用 embedding、
+  Milvus、rerank、LLM 或 weather/web。处理器 `answer` 仅作占位
+  「正在为您转接人工客服（模拟）…」，不追加免责声明；query_server 必须创建工单并用
+  固定模拟客服终稿覆盖。`stream_answer` 可发 `stage: handoff`，随后直接 `done`，不要求 delta。
+- 产品澄清轮允许 `pending_clarification` 非空且 `citations=[]`，不按无依据拒答；
+  product slot 澄清 `intent=product_qa` / `answer_source=kb`，weather 澄清仍为
+  `intent=weather` / `answer_source=weather`。澄清恢复后按正常链路生成引用和免责声明。
 - `stream_answer` 事件（有序 dict）：
   - `{"type":"meta","intent":str,"rewritten_query":str,"refused":bool}`（首事件）
-  - `{"type":"stage","stage":str,"message":str}`（可选/best-effort 进度提示，位于 `meta` 后、首个 `delta` 前，0–5 次）：`retrieving`→「正在检索知识库…」、`reranking`→「正在重排相关资料…」、`generating`→「大模型生成中…」（v1.4）；**v1.5 新增** `web_search`→「正在联网搜索…」（调用联网搜索前）、`weather`→「正在查询天气…」（调用天气工具前）。发出失败/阶段被跳过/未知 stage 不影响回答。
+  - `{"type":"stage","stage":str,"message":str}`（可选/best-effort 进度提示，位于 `meta` 后、首个 `delta` 前，0–6 次）：`retrieving` / `reranking` / `generating` / `web_search` / `weather` 文案同 v1.5；**v2.0 新增** `handoff`→「正在转接人工客服（模拟）…」。发出失败/阶段被跳过/未知 stage 不影响回答。
   - `{"type":"delta","text":str}`（仅文本增量；**v1.6**：临时预览文本，不保证通过最终校验——输出守卫可能早停、compliance 可能替换；客户端须以 `done` 为终稿）
   - `{"type":"done","result":AnswerResult}`（末事件；**v1.6**：`result` 为最终稿，早停/零引用替换后的拒答或安全回复均以本事件为准）
 - 生成后若 product_qa 引用后处理判定无任何有效引用（且没有可用的联网证据）：`done.result` 整体替换为无依据拒答（`answer=REFUSAL_NO_EVIDENCE_TEXT`、`refused=true`、`refusal_type="no_evidence"`、`answer_source="refusal"`、`citations=[]`）；已发出的 delta 不撤回，服务端以 `done.result` 落库。
@@ -235,6 +302,15 @@ def stream_answer(question: str, history: list[dict] | None = None,
 - **answer_source 判定**：拒答（`investment_advice`/`return_guarantee`/`no_evidence`）→ `refusal`；weather 意图 → `weather`；`general_qa`/`small_talk` → `general`；product_qa 最终存在 KB 引用 → `kb`；product_qa 仅网页引用 → `web`。
 - **输出校验**：生成后校验不泄露系统提示词/密钥、不输出违规荐基/收益承诺表述；天气/通用/网页回答 `refusal_type=null`。**v1.6（O3）**：流式生成过程中增量执行同一输出守卫，命中即停止生成并由 `done` 返回最终拒答/安全回复（不产生 `error` 事件；事件序列与替换语义见 §3.5）。
 - **`model` 取值（v1.5.1 澄清）**：`product_qa` / `general_qa` / `small_talk` 的生成路径取 `LLM_MODEL_ANSWER` 的实际模型名；规则话术/拒答/天气（`answer_source` 为 `rule` / `weather` / `refusal`）返回 `"rule"`。
+- **Langfuse v2.0 metadata**：trace metadata 必须包含 `user_id`、`session_id`（=
+  conversation_id）、`selected_products`、`slots`、`emotion`、`handoff_suggested`、
+  `handoff_requested`、`queried_funds`；触发工单且可获得 trace 时包含 `ticket_no`。
+  既有 intent/rewrite/retrieval/rerank/judge/generation/web/weather metadata 与 span 不删。
+- `processor.query_processor.observability` v2.0 对外补充
+  `update_trace_metadata(trace_id: str, **metadata) -> bool` 与
+  `record_user_feedback(trace_id: str, value: str, *, user_id: str | None = None) -> bool`：
+  两者 best-effort、缺配置/未知 trace/SDK 异常只记无密钥日志并返回 false，不影响问答；
+  后者写 Langfuse score `name="user_feedback"`、`data_type="NUMERIC"`、`up→1`、`down→0`。
 
 #### 2.2.2 提示词注入防护规范（v1.5，强制行为要求）
 
@@ -258,7 +334,7 @@ def stream_answer(question: str, history: list[dict] | None = None,
 | GET | `/login` | 共用登录页（各服务页面路由）；已登录：admin → 本服务首页（import_server `/`；query_server `/`）；user → 检索首页（`RETRIEVAL_BASE_URL/`）；未登录 200 `login.html` |
 | POST | `/api/auth/login` | `{username,password}` → 200 `{"user":{"username","role"},"home": home_url(role)}` 并 Set-Cookie；失败 401 `{"detail":"用户名或密码错误"}` |
 | POST | `/api/auth/logout` | 清 Cookie → 200 `{"ok":true}`（恒 200） |
-| GET | `/api/auth/me` | 200 `{"username","role","links":{...}}`（admin 含 `import`+`retrieval`，user `{}`）；未登录 401 `{"detail":"未登录或登录已过期"}` |
+| GET | `/api/auth/me` | 已登录 200，兼容旧顶层并新增 `authenticated=true` / `user`：`{"authenticated":true,"user":{"username","role"},"username","role","links":{...}}`；未登录 200 **精确** `{"authenticated":false,"user":null}` 并生成/复用 `finrag_guest` HttpOnly cookie（不得 401、不得返回 account_id） |
 
 ### 3.2 导入服务 `http://localhost:8001`（除 `/login` `/api/health` `/api/auth/*` 外全部需 admin；未登录 401，user 403）
 
@@ -276,18 +352,55 @@ def stream_answer(question: str, history: list[dict] | None = None,
 
 校验规则：文件名去路径、≤120 字符；扩展名白名单 `.pdf .docx .doc .md .txt`；单文件 >0 且 ≤ `MAX_UPLOAD_MB`（20）；单次 ≤10 个；同批重名拒绝。500 通用文案不暴露堆栈。
 
-### 3.3 检索服务 `http://localhost:8002`（除 `/login` `/api/health` `/api/auth/*` 外全部需登录；未登录 401）
+### 3.3 检索服务 `http://localhost:8002`（页面与业务接口允许 guest；导入服务仍仅 admin）
+
+身份由共享 `get_request_identity` 解析：有效登录 Cookie 优先，否则复用/生成 `finrag_guest`
+并得到 owner `guest:<uuid>`。会话、消息、holdings 与 handoff 都只按这个 owner 隔离；
+guest 与 username 永不合并。`GET /` 必须允许 guest 直达，不能 302 到登录。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/` | 检索页；未登录 302 `/login?service=query` |
-| GET | `/api/conversations` | 200 `{"items":[{id, title, message_count, updated_at, created_at}]}`，仅本人，`updated_at` 降序 |
-| POST | `/api/conversations` | 201 `{id, title:"新对话", message_count:0, created_at, updated_at}` |
-| GET | `/api/conversations/{id}/messages` | 200 `{"conversation":{"id","title"}, "items":[Message...]}` 升序；不存在/非本人 404 `{"detail":"会话不存在"}` |
-| DELETE | `/api/conversations/{id}` | 200 `{"ok":true}`（删会话+消息）；非本人 404 |
-| POST | `/api/chat` | `{conversation_id, question, filters?, web_search?}`（**v1.5**：`web_search: bool = false`）→ 200 `{"conversation_id","user_message":Message,"assistant_message":Message,"updated_title"}`；问题空 400 `{"detail":"问题不能为空"}`；>1000 字 400 `{"detail":"问题过长（最多 1000 字）"}`；filters 非法 400 `{"detail":"筛选条件不合法"}`；`web_search` 非布尔 400/422；会话不存在 404；工作流/适配层异常 503 `{"detail":"服务暂时不可用，请稍后重试。"}`（不写消息） |
-| POST | `/api/chat/stream` | 请求同上（含 `web_search`）；校验失败以普通 JSON 返回（不进入 SSE）；成功返回 `text/event-stream; charset=utf-8`（`Cache-Control: no-cache`、`X-Accel-Buffering: no`）。SSE 帧 `event: <name>\ndata: <json>\n\n`：`meta {"conversation_id","user_message_id","assistant_message_id"}` → `stage {"stage":"retrieving"\|"reranking"\|"generating"\|"web_search"\|"weather","message":str}`（**v1.4/v1.5，0..5 次，best-effort**）→ `delta {"text"}`（逐增量）→ `done {"assistant_message": Message, "conversation": {"id","title","message_count","updated_at"}}`；异常 `error {"detail":"服务暂时不可用，请稍后重试。","assistant_message": Message}` 后关闭。助手落库正文必须用 `done.result.answer`（不能用 delta 拼接）；`stage` 事件必须由 query_server 原样转发（v1.5 补齐）。**v1.6（O3）**：`delta` 为临时预览文本、`done` 为唯一终稿；输出守卫早停不产生 `error` 事件（事件序列仍为 `meta → stage* → delta*（已发出的前缀）→ done`），详见 §3.5。错误助手消息：`content="抱歉，服务暂时不可用，请稍后重试。"`、`refused=true`、`refusal_type=null`、`answer_source="refusal"`、`citations=[]` |
-| POST | `/api/messages/{message_id}/feedback` | `{value:"up"\|"down"}` → 200 `{"ok":true,"feedback":value}`；其他值 400 `{"detail":"反馈值不合法"}`；仅本人 assistant 消息否则 404 `{"detail":"消息不存在"}` |
+| GET | `/` | 检索页 200；guest 与服务共用页面，不得跳到 `/login` |
+| GET | `/api/holdings` | guest 200 **精确** `{"authenticated":false,"items":[]}`；登录 200 `{"authenticated":true,"items":[{fund_code,product_name,short_name,share_class}]}`，只返回本人；任何情况不得含 account_id/username |
+| GET | `/api/conversations` | 200 `{"items":[{id, title, message_count, updated_at, created_at}]}`，仅当前主体，`updated_at` 降序；guest 可新建/读取/切换/删除自己的会话 |
+| POST | `/api/conversations` | 201 `{id, title:"新对话", message_count:0, created_at, updated_at}`；guest 同样可用 |
+| GET | `/api/conversations/{id}/messages` | 200 `{"conversation":{"id","title"}, "items":[Message...]}` 升序；不存在/非本人 404 `{"detail":"会话不存在"}`；不返回 `dialogue_state` |
+| DELETE | `/api/conversations/{id}` | 200 `{"ok":true}`（删会话+消息）；非本人 404；guest 仅能删 guest owner 会话 |
+| POST | `/api/chat` | `{conversation_id, question, filters?, web_search?, selected_products?}`，新增可选 `selected_products: list[str] = []`；其余见下。同步响应结构不变 |
+| POST | `/api/chat/stream` | 请求同上（含 `selected_products`）；校验失败以普通 JSON 返回（不进入 SSE）；成功返回 `text/event-stream; charset=utf-8`（`Cache-Control: no-cache`、`X-Accel-Buffering: no`）。SSE 帧 `event: <name>\ndata: <json>\n\n`：`meta` → `stage`（v2.0 可含 `handoff`）→ `delta*` → `done {"assistant_message": Message, "conversation": {"id","title","message_count","updated_at"}}`；基础设施异常才发 `error`。助手落库与 done 以终稿为准（v1.6 O3）；关键词转人工可无 delta，正常 done 且不报 error。 |
+| POST | `/api/messages/{message_id}/feedback` | `{value:"up"\|"down"}` → 200 `{"ok":true,"feedback":value}`；其他值 400 `{"detail":"反馈值不合法"}`；仅当前主体（含 guest）assistant 消息否则 404；Mongo 写成功后 best-effort 写 Langfuse score，失败不改变响应 |
+| POST | `/api/handoff` | `{conversation_id}`；guest/登录均可，按当前主体校验会话归属。创建一张 `handoff_tickets` 并追加模拟 assistant 消息，响应 `{"ticket_no","agent_badge_no","agent_name":"人工客服（模拟）","simulated":true,"assistant_message":Message}`；不得返回 account_id/user_id |
+| GET | `/mock/fund/{fund_code}` | 公共演示 HTML 页，仅 `config.fund_catalog` 的 8 个代码可访问；未知代码 404；不跳外网 |
+
+**v2.0 Chat 规则**：
+
+- `selected_products` 仅登录用户有效：服务端按本人 holdings 校验，去重保序；非本人/未知 code
+  忽略并记无敏感 warning，不报错。guest 一律按 `[]`。该列表透传工作流作为持仓上下文，不覆盖
+  用户问题中明确提到的其他基金；写入 `dialogue_state.last_selected_products`。
+- 每轮从 Mongo 读 `conversations.dialogue_state` 传给工作流，将 `done.result.dialogue_state`
+  原子写回；旧会话缺失 state 使用空态。guest 也落库。该字段不进入任何响应。
+- 所有成功 assistant 回答（含正常回答、拒答、澄清、模拟人工）若当前为 guest，最终 `content`
+  末尾固定追加且只追加一次：**「温馨提示：登录后可查询您已购买的基金产品与最新信息。」**
+  该提示由 query_server 在最终 `done`/落库前追加，E 工作流不追加；流式 delta 可不含该提示，
+  以 `done.assistant_message` 为准。错误消息不追加。
+- 工作流返回 `handoff_requested=true`（输入含 `HANDOFF_KEYWORD`）时，query_server 为当前会话
+  创建一张工单（`trigger="keyword"`），并用固定模拟客服终稿替换占位回答；同步与 SSE 都正常
+  返回/结束，不发 `error`。SSE 可转发 `stage=handoff`。
+- 固定模拟客服正文：
+  `您好，您已进入人工客服演示。工单号：{ticket_no}，人工客服工牌号：{agent_badge_no}。当前为模拟服务，不会接入真实坐席。请保留工单号以便后续演示。`
+  模拟工牌固定 `CS-1024`，`agent_name="人工客服（模拟）"`，`simulated=true`。不接真实坐席。
+- `handoff_suggested=true` 仅作为提示随 Message 返回，**不得自动创建工单**。用户点击后调用
+  `POST /api/handoff`，`trigger="user_action"`，才创建并追加模拟客服消息。低置信度/普通
+  `no_evidence` 拒答不产生该建议；投资建议/收益承诺的既有拒答内容与类型不变。
+- 工单 `context` 取会话最近 6 轮（最多 12 条消息）以及最后意图/槽位/所选持仓/最后问题/
+  最后 assistant 的 trace_id；当前请求为关键词时须包含本轮问题和已解析上下文。内部
+  `account_id`：登录取 `users.account_id`，guest 取 `guest:<uuid>`。
+- `fund_links` 由 query_server 根据工作流 `queried_funds` 与 holdings 计算并随 assistant
+  Message 落库/返回：登录用户、目录中存在、且不在本人持仓时，按 code 去重生成
+  `{fund_code, fund_name, short_name, url:"/mock/fund/{code}", label:"查看 {short_name} 模拟基金页"}`。
+  已持有不生成；guest 不生成；admin 登录时 holdings 为空，因此按同一规则生成。E 不查 holdings。
+- `handoff_tickets` 在 query_server 启动时幂等补 index；`scripts/seed_users.py` 也幂等创建。
+  ticket_no 每日顺序 `HD-YYYYMMDD-0001`；并发冲突以唯一索引重试，不得生成重复号。
 
 **Message JSON（所有接口统一）**：
 
@@ -298,10 +411,15 @@ def stream_answer(question: str, history: list[dict] | None = None,
                "section_path":"…","snippet":"…","score":0.93}],
  "refused":false,"refusal_type":null,"intent":"product_qa","answer_source":"kb",
  "trace_id":"abc123","trace_url":null,
- "latency_ms":2410,"feedback":null,"created_at":"2026-12-21T07:30:00Z"}
+ "latency_ms":2410,"feedback":null,"created_at":"2026-12-21T07:30:00Z",
+ "handoff_suggested":false,"handoff":null,"fund_links":[]}
 ```
 
 - `answer_source`（**v1.5 新增**，所有 Message 必返回）：`kb` | `web` | `weather` | `general` | `refusal`；历史消息（Mongo 无该字段）序列化回退：`refused=true` → `refusal`，否则 → `kb`；user 消息可返回 `kb`（或 `null`，前端不展示）。`citations[]` 增加 `source`（`kb`|`web`|`weather`，缺省 `kb`）与 web/weather 字段（见 §2.2 与 `data-model.md` §2.6）。
+- v2.0 新字段均为所有 Message 的兼容可选项，缺省回退：`handoff_suggested=false`、
+  `handoff=null`、`fund_links=[]`；真实响应建议始终显式返回三者。`handoff` 为
+  `{ticket_no,agent_badge_no,agent_name:"人工客服（模拟）",simulated:true}`；user 消息恒为
+  null/空。`intent=handoff` 时 `answer_source="handoff"`、`refused=false`、citations=[]。
 - 天气/通用/网页回答 `refused=false`、`refusal_type=null`，无「无依据 · 未作答」红标（管理员与普通用户都不显示；管理员仅在真实 `refusal_type ∈ {investment_advice, return_guarantee, no_evidence}` 时显示拒答徽标）。
 - `trace_url`：仅当查看者为 admin 且 `msg.trace_id` 非空且 `LANGFUSE_TRACE_URL_TEMPLATE` 非空时 = `template.replace("{trace_id}", trace_id)`；user 恒 `null`；模板/`trace_id` 为空为 `null`。前端不接触任何 Langfuse key。
 - 时间输出 ISO 8601 UTC `Z`。
@@ -318,8 +436,11 @@ def stream_answer(question: str, history: list[dict] | None = None,
 | `generating` | `大模型生成中…` | 流式生成调用开始前 |
 | `web_search`（v1.5） | `正在联网搜索…` | `web_search=true` 且调用联网搜索前（product_qa / general_qa） |
 | `weather`（v1.5） | `正在查询天气…` | 天气意图调用天气工具前 |
+| `handoff`（v2.0） | `正在转接人工客服（模拟）…` | 关键词转人工、创建模拟工单前；可省略，不得影响正常 done |
 
-- **语义约束**：在 `meta` 之后、首个 `delta` 之前按阶段顺序发出（0–5 次）；**best-effort**——`stage` 发出失败、阶段被跳过（如 0 召回/无依据早退/规则拒答/闲聊/规则关键词拒答/天气澄清）或客户端不识别，都不影响 `meta`/`delta`/`done`/`error` 的语义与回答结果；**不落库**（`messages` 不存 stage）；`query_server` 原样转发工作流 `{"type":"stage",...}` 事件为 `event: stage`；客户端**必须忽略未知的 stage 值或未知 event 名称**（向前兼容），不得因此中断流解析。
+- **语义约束**：在 `meta` 之后、首个 `delta` 之前按阶段顺序发出（0–6 次）；**best-effort**——`stage` 发出失败、阶段被跳过（如 0 召回/无依据早退/规则拒答/闲聊/规则关键词拒答/天气澄清）或客户端不识别，都不影响 `meta`/`delta`/`done`/`error` 的语义与回答结果；**不落库**（`messages` 不存 stage）；`query_server` 原样转发工作流 `{"type":"stage",...}` 事件为 `event: stage`；客户端**必须忽略未知的 stage 值或未知 event 名称**（向前兼容），不得因此中断流解析。
+- v2.0 上界随 `handoff` 扩展为 0–6 次；关键词转人工不产生 `error`，正常以 `done`
+  中带工单信息的模拟客服 Message 结束（可没有 delta）。
 
 ---
 
@@ -352,6 +473,8 @@ def stream_answer(question: str, history: list[dict] | None = None,
 | `REFUSAL_NO_EVIDENCE_TEXT` | `抱歉，当前知识库中未找到能够回答该问题的可靠依据，我不能凭推测作答。建议您换一种问法，或上传相关产品公告后再试。` |
 | `GENERAL_REMINDER_TEXT`（**v1.5 新增**，`settings.GENERAL_REMINDER_TEXT` 可覆盖） | `温馨提示：我是金融产品智能客服，以上为通用信息，仅供参考；如需查询易方达基金产品信息请直接提问。` |
 | `WEATHER_DISCLAIMER`（**v1.5 新增**，天气工具固定免责声明） | `天气信息仅供参考，请以当地气象部门最新发布为准。` |
+| `DEFAULT_GUEST_LOGIN_HINT`（**v2.0 新增**，query_server 固定） | `温馨提示：登录后可查询您已购买的基金产品与最新信息。` |
+| 模拟人工固定正文（**v2.0 新增**，query_server 固定） | `您好，您已进入人工客服演示。工单号：{ticket_no}，人工客服工牌号：{agent_badge_no}。当前为模拟服务，不会接入真实坐席。请保留工单号以便后续演示。` |
 | `OUT_OF_SCOPE_TEXT`（v1.5 起**废弃**：`out_of_scope` 不再产生，越界问题归入 `general_qa` 由模型自身知识回答并附通用提醒） | `抱歉，我目前只支持银行理财与公募基金产品相关问题，例如产品费率、风险等级、投资范围、申购赎回规则等。` |
 | `SMALL_TALK_TEXT`（v1.5 起闲聊可固定话术或模型简短回应，均附通用提醒） | `您好，我是金融产品智能客服，可以为您查询银行理财与公募基金产品的费率、风险等级、投资范围、申赎规则等信息。请问想了解哪只产品？` |
 
@@ -367,7 +490,7 @@ def stream_answer(question: str, history: list[dict] | None = None,
 | 本地 BGE-M3 | `BGE_M3_PATH` `BGE_DEVICE=cuda:0` `BGE_FP16=True` `BGE_BATCH_SIZE=16` `EMBEDDING_DIM=1024` | 只能通过 `utils.embedding_utils`；按 `BGE_BATCH_SIZE` 分批。 |
 | DashScope LLM | `OPENAI_API_KEY` `OPENAI_API_BASE` `LLM_MODEL_ANSWER` `LLM_MODEL_LIGHT` `LLM_TEMPERATURE=0.1` | 只能通过 `utils.llm_utils`；元数据/意图/改写/判定用 `LLM_MODEL_LIGHT`，回答生成用 `LLM_MODEL_ANSWER`（流式）。 |
 | DashScope Rerank | `TEXT_RERANK_MODEL=qwen3.7-text-rerank` `TEXT_RERANK_INSTRUCT` `RERANK_TOP_N=5` | 只能通过 `utils.rerank_utils.rerank`；输入文档 ≤2000 字符由调用方截断；失败降级 RRF 顺序。 |
-| Langfuse | `LANGFUSE_HOST` `LANGFUSE_PUBLIC_KEY` `LANGFUSE_SECRET_KEY` `LANGFUSE_TRACE_URL_TEMPLATE` | 仅后端 SDK 上报；失败不影响主流程；`trace_id` 落库；`trace_url` 仅 admin 返回。 |
+| Langfuse | `LANGFUSE_HOST` `LANGFUSE_PUBLIC_KEY` `LANGFUSE_SECRET_KEY` `LANGFUSE_TRACE_URL_TEMPLATE` | 仅后端 SDK 上报；失败不影响主流程；`trace_id` 落库；`trace_url` 仅 admin 返回。v2.0 metadata/score 口径见 §2.2/§3.3；feedback 在 Mongo 成功后写 `user_feedback`（up=1/down=0），guest 同样适用；异常只记无密钥日志。 |
 | 百炼 EnhancedSearch MCP（v1.5 联网搜索） | `MCP_DASHSCOPE_BASE_URL`（默认空；`.env.example` 给出百炼 EnhancedSearch MCP 地址）+ Bearer `QWEN_API_KEY`；`WEB_SEARCH_TIMEOUT_SECONDS=8`、`WEB_SEARCH_TOP_N=5`、`WEB_SEARCH_CATEGORY=`（空=综合；可选 `finance`） | 仅通过 `utils.web_search_utils.web_search`（JSON-RPC `tools/call` → `search_pro`）；返回 `title/url/snippet/hostname`；失败/超时抛 `RuntimeError` 由调用方降级；不打印 token。 |
 | Open-Meteo + wttr.in（v1.5 天气） | 无需 key；`WEATHER_TIMEOUT_SECONDS=6`、`WEATHER_USER_AGENT` | 仅通过 `utils.weather_utils`：Open-Meteo 地理编码 + 预报为主，wttr.in 城市级兜底；本地行政区划映射 `utils/data/admin_divisions.json`；确定性模板输出。 |
 
@@ -375,4 +498,7 @@ def stream_answer(question: str, history: list[dict] | None = None,
 
 ## 6. 环境变量契约
 
-完整键清单与默认值见仓库根 `.env.example`（v1.5 新增外部工具 6 键：`MCP_DASHSCOPE_BASE_URL` `WEB_SEARCH_TIMEOUT_SECONDS` `WEB_SEARCH_TOP_N` `WEB_SEARCH_CATEGORY` `WEATHER_TIMEOUT_SECONDS` `WEATHER_USER_AGENT`；`GENERAL_REMINDER_TEXT` 为可选覆盖键）。可选话术覆盖键：`REFUSAL_ADVICE_TEXT` `REFUSAL_GUARANTEE_TEXT` `REFUSAL_NO_EVIDENCE_TEXT` `OUT_OF_SCOPE_TEXT`（废弃） `SMALL_TALK_TEXT` `GENERAL_REMINDER_TEXT`（`.env` 中未列出时使用默认值）。`QWEN_API_KEY` 为启动环境变量（不写入 `.env`），同时作为 EnhancedSearch MCP 的 Bearer token 与 `OPENAI_API_KEY` 展开来源。
+完整键清单与默认值见仓库根 `.env.example`。v2.0 新增：`SEED_USER_NO_HOLD_USERNAME=user2`、
+`SEED_USER_NO_HOLD_PASSWORD=user2123`、`GUEST_COOKIE_NAME=finrag_guest`、
+`GUEST_COOKIE_MAX_AGE_DAYS=30`、`HANDOFF_KEYWORD=转人工`。v1.5 外部工具 6 键与既有可选话术键
+保持兼容；`.env` 不提交，真实值不打印。`QWEN_API_KEY` 仍为启动环境变量。

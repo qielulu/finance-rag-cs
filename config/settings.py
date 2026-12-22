@@ -52,6 +52,9 @@ DEFAULT_GENERAL_REMINDER_TEXT = (
     "温馨提示：我是金融产品智能客服，以上为通用信息，仅供参考；如需查询易方达基金产品信息请直接提问。"
 )
 
+# Contract v2.0: fixed hint appended once to successful guest answers.
+DEFAULT_GUEST_LOGIN_HINT = "温馨提示：登录后可查询您已购买的基金产品与最新信息。"
+
 # Keys that must be present (non-empty, non-placeholder) for the system to run.
 REQUIRED_KEYS: tuple[str, ...] = (
     "JWT_SECRET",
@@ -136,6 +139,10 @@ class Settings(BaseSettings):
     SEED_ADMIN_PASSWORD: str = "admin123"
     SEED_USER_USERNAME: str = "user"
     SEED_USER_PASSWORD: str = "user123"
+    SEED_USER_NO_HOLD_USERNAME: str = "user2"
+    SEED_USER_NO_HOLD_PASSWORD: str = "user2123"
+    GUEST_COOKIE_NAME: str = "finrag_guest"
+    GUEST_COOKIE_MAX_AGE_DAYS: int = 30
 
     # ===== MinerU =====
     MINERU_API_TOKEN: str = ""
@@ -216,6 +223,8 @@ class Settings(BaseSettings):
     WEB_SEARCH_CATEGORY: str = ""  # empty = general; optional e.g. "finance"
     WEATHER_TIMEOUT_SECONDS: int = 6
     WEATHER_USER_AGENT: str = "finance-rag-cs-weather/1.0"
+    # ===== Phase 2 identity / simulated handoff =====
+    HANDOFF_KEYWORD: str = "转人工"
     # Shell-exported QWEN_API_KEY (read from process env; used as EnhancedSearch MCP Bearer token)
     QWEN_API_KEY: str = ""
 
@@ -283,6 +292,7 @@ __all__ = [
     "REPO_ROOT",
     "DEFAULT_DISCLAIMER_TEXT",
     "DEFAULT_GENERAL_REMINDER_TEXT",
+    "DEFAULT_GUEST_LOGIN_HINT",
     "REQUIRED_KEYS",
     "MissingConfigError",
     "Settings",
