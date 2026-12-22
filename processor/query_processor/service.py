@@ -19,6 +19,7 @@ from config.settings import is_placeholder, settings
 from utils.logger import get_logger
 
 from . import compliance, observability
+from . import dialogue
 from .compliance import (
     ANSWER_SOURCES,
     REFUSAL_TYPES,
@@ -130,6 +131,8 @@ def _resolve_answer_source(state: dict[str, Any], *, refused: bool, intent: str,
 
 def _finalize_answer_text(answer: str, answer_source: str) -> str:
     """Append the right closing block exactly once for the given answer_source."""
+    if answer_source == "handoff":
+        return compliance.normalize_answer(answer)
     if answer_source == "weather":
         return compliance.normalize_answer(ensure_weather_disclaimer(answer))
     if answer_source == "general":
@@ -150,6 +153,23 @@ def _build_result(state: dict[str, Any], trace: observability.Trace, started: fl
     # weather disclaimer) exactly once.
     answer = _finalize_answer_text(answer, answer_source)
     latency_ms = int(round((time.perf_counter() - started) * 1000))
+    raw_dialogue_state = state.get("dialogue_state")
+    if isinstance(raw_dialogue_state, dict) and raw_dialogue_state:
+        dialogue_state = dialogue.normalize_dialogue_state(raw_dialogue_state)
+    else:
+        dialogue_state = dialogue.empty_dialogue_state()
+    queried_funds = [
+        {
+            "fund_code": str(item.get("fund_code") or ""),
+            "product_name": str(item.get("product_name") or ""),
+            "short_name": str(item.get("short_name") or ""),
+        }
+        for item in (state.get("queried_funds") or [])
+        if isinstance(item, dict) and item.get("fund_code")
+    ]
+    emotion = str(state.get("emotion") or "neutral")
+    if emotion not in ("neutral", "positive", "negative", "angry", "distress"):
+        emotion = "neutral"
     return AnswerResult(
         answer=answer,
         refused=refused,
@@ -161,6 +181,11 @@ def _build_result(state: dict[str, Any], trace: observability.Trace, started: fl
         latency_ms=latency_ms,
         model=str(state.get("model") or "rule"),
         answer_source=answer_source,
+        dialogue_state=dialogue_state,
+        queried_funds=queried_funds,
+        emotion=emotion,
+        handoff_suggested=bool(state.get("handoff_suggested")),
+        handoff_requested=bool(state.get("handoff_requested")),
     )
 
 
@@ -193,9 +218,20 @@ def _stream_impl(
     user_id: str | None,
     conversation_id: str | None,
     web_search: bool,
+    prepared: dialogue.PreparedTurn,
 ) -> Iterator[dict]:
     started = time.perf_counter()
     history_turns = len(history) // 2
+    initial_v2_metadata = {
+        "user_id": user_id,
+        "session_id": conversation_id,
+        "selected_products": list(prepared.selected_products),
+        "slots": dict(prepared.dialogue_state.get("slots") or {}),
+        "emotion": prepared.emotion,
+        "handoff_suggested": bool(prepared.handoff_suggested),
+        "handoff_requested": bool(prepared.handoff_requested),
+        "queried_funds": list(prepared.queried_funds),
+    }
     trace = observability.start_trace(
         question=question,
         filters=filters,
@@ -203,9 +239,78 @@ def _stream_impl(
         user_id=user_id,
         conversation_id=conversation_id,
         web_search=web_search,
+        metadata=initial_v2_metadata,
     )
+
+    if prepared.shortcut:
+        shortcut_state = dict(prepared.shortcut_state)
+        intent = str(shortcut_state.get("intent") or "product_qa")
+        merged = {
+            "question": question,
+            "history": history,
+            "filters": filters,
+            "user_id": user_id,
+            "conversation_id": conversation_id,
+            "web_search": web_search,
+            "warnings": [],
+            "trace": trace,
+            **shortcut_state,
+            "dialogue_state": prepared.dialogue_state,
+            "queried_funds": prepared.queried_funds,
+            "emotion": prepared.emotion,
+            "handoff_suggested": prepared.handoff_suggested,
+            "handoff_requested": prepared.handoff_requested,
+        }
+        result = _build_result(merged, trace, started)
+        trace.set_metadata(
+            rewritten_query=result.rewritten_query,
+            intent=result.intent,
+            refused=result.refused,
+            refusal_type=result.refusal_type,
+            answer_source=result.answer_source,
+            citations_count=0,
+            **initial_v2_metadata,
+        )
+        trace.finish(
+            output={
+                "answer": result.answer[:MAX_ANSWER_TRACE_CHARS],
+                "refused": result.refused,
+                "refusal_type": result.refusal_type,
+                "answer_source": result.answer_source,
+            },
+            metadata={
+                "slots": dict(result.dialogue_state.get("slots") or {}),
+                "queried_funds": list(result.queried_funds),
+                "emotion": result.emotion,
+                "handoff_suggested": result.handoff_suggested,
+                "handoff_requested": result.handoff_requested,
+            },
+        )
+        yield {
+            "type": "meta",
+            "intent": result.intent,
+            "rewritten_query": result.rewritten_query or question,
+            "refused": result.refused,
+        }
+        if result.intent == "handoff":
+            yield {
+                "type": "stage",
+                "stage": "handoff",
+                "message": STAGE_MESSAGES["handoff"],
+            }
+        else:
+            if result.intent == "weather":
+                yield {
+                    "type": "stage",
+                    "stage": "weather",
+                    "message": STAGE_MESSAGES["weather"],
+                }
+            yield {"type": "delta", "text": result.answer}
+        yield {"type": "done", "result": result}
+        return
+
     initial_state: QueryState = {
-        "question": question,
+        "question": prepared.graph_question,
         "history": history,
         "filters": filters,
         "user_id": user_id,
@@ -213,6 +318,12 @@ def _stream_impl(
         "web_search": web_search,
         "warnings": [],
         "trace": trace,
+        "selected_products": list(prepared.selected_products),
+        "dialogue_state": prepared.dialogue_state,
+        "queried_funds": list(prepared.queried_funds),
+        "emotion": prepared.emotion,
+        "handoff_suggested": prepared.handoff_suggested,
+        "handoff_requested": prepared.handoff_requested,
     }
     merged: dict[str, Any] = dict(initial_state)
 
@@ -234,6 +345,15 @@ def _stream_impl(
         trace.finish_error("UNEXPECTED_ERROR", f"{type(exc).__name__}: {exc}")
         raise
 
+    v2_fields = dialogue.finalize_turn(
+        prepared,
+        intent=str(merged.get("intent") or "product_qa"),
+        refused=bool(merged.get("refused")),
+        refusal_type=merged.get("refusal_type"),
+    )
+    if merged.get("handoff_requested"):
+        v2_fields["handoff_requested"] = True
+    merged.update(v2_fields)
     result = _build_result(merged, trace, started)
 
     top_chunks = [c for c in (merged.get("top_chunks") or []) if isinstance(c, dict)]
@@ -252,6 +372,14 @@ def _stream_impl(
         "web_search": bool(web_search),
         "web_results_count": len(web_results),
         "web_citations_count": sum(1 for c in result.citations if c.source == "web"),
+        "user_id": user_id,
+        "session_id": conversation_id,
+        "selected_products": list(prepared.selected_products),
+        "slots": dict(result.dialogue_state.get("slots") or {}),
+        "emotion": result.emotion,
+        "handoff_suggested": result.handoff_suggested,
+        "handoff_requested": result.handoff_requested,
+        "queried_funds": list(result.queried_funds),
     }
     if merged.get("web_search_degraded") is not None:
         trace_metadata["web_search_degraded"] = bool(merged.get("web_search_degraded"))
@@ -286,8 +414,10 @@ def stream_answer(
     user_id: str | None = None,
     conversation_id: str | None = None,
     web_search: bool = False,
+    selected_products: list[str] | None = None,
+    dialogue_state: dict | None = None,
 ) -> Iterator[dict]:
-    """Stream ``meta`` → ``stage``* → ``delta``* → ``done`` events (contract v1.5).
+    """Stream ``meta`` → ``stage``* → ``delta``* → ``done`` events (contract v2.0).
 
     Events: ``meta`` (first) → ``stage`` (0–5 best-effort progress hints:
     ``retrieving`` / ``reranking`` / ``generating`` / ``web_search`` /
@@ -298,10 +428,19 @@ def stream_answer(
     raises ``RetrievalPipelineError``.
     """
     normalized_question = normalize_question(question)
-    validated_filters = validate_filters(filters)
-    check_config()
     history_list = normalize_history(history)
     trimmed_history = trim_history(history_list)
+    prepared = dialogue.prepare_turn(
+        normalized_question,
+        history=trimmed_history,
+        selected_products=selected_products,
+        dialogue_state=dialogue_state,
+    )
+    # Keyword handoff is the absolute first branch: it even succeeds while
+    # retrieval/model configuration is unavailable.
+    validated_filters = {} if prepared.handoff_requested else validate_filters(filters)
+    if not prepared.shortcut:
+        check_config()
     return _stream_impl(
         normalized_question,
         trimmed_history,
@@ -309,6 +448,7 @@ def stream_answer(
         str(user_id) if user_id is not None else None,
         str(conversation_id) if conversation_id is not None else None,
         bool(web_search),
+        prepared,
     )
 
 
@@ -319,6 +459,8 @@ def answer_question(
     user_id: str | None = None,
     conversation_id: str | None = None,
     web_search: bool = False,
+    selected_products: list[str] | None = None,
+    dialogue_state: dict | None = None,
 ) -> AnswerResult:
     """Non-streaming convenience wrapper returning ``stream_answer``'s ``done.result``."""
     result: AnswerResult | None = None
@@ -329,6 +471,8 @@ def answer_question(
         user_id=user_id,
         conversation_id=conversation_id,
         web_search=web_search,
+        selected_products=selected_products,
+        dialogue_state=dialogue_state,
     ):
         if event.get("type") == "done":
             result = event.get("result")

@@ -483,6 +483,10 @@ def test_generation_failure_midstream_keeps_prior_deltas(env):
 def _strip_latency(result: AnswerResult) -> dict:
     data = dict(result.__dict__)
     data.pop("latency_ms", None)
+    if isinstance(data.get("dialogue_state"), dict):
+        state = dict(data["dialogue_state"])
+        state.pop("updated_at", None)
+        data["dialogue_state"] = state
     return data
 
 
@@ -495,6 +499,7 @@ def test_stage_messages_match_contract_literals():
         "generating": "大模型生成中…",
         "web_search": "正在联网搜索…",
         "weather": "正在查询天气…",
+        "handoff": "正在转接人工客服（模拟）…",
     }
     # The ellipsis must be the single-character U+2026, not three dots.
     for message in STAGE_MESSAGES.values():

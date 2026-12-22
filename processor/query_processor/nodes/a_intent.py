@@ -148,6 +148,36 @@ def run(state: QueryState) -> dict:
         # (refusal / weather): never prefetch.
         intent, source = classify_intent(question)
 
+    # v2.0 keyword handoff is normally resolved before the graph.  Keep this
+    # defensive branch so a classifier returning the now-public enum cannot
+    # fall through to product retrieval.
+    if intent == "handoff":
+        answer = "正在为您转接人工客服（模拟）…"
+        span.end(output={"intent": intent, "source": source, "route": "handoff"})
+        trace.set_metadata(
+            intent=intent,
+            rewritten_query=question,
+            refused=False,
+            refusal_type=None,
+            citations_count=0,
+            answer_source="handoff",
+            handoff_requested=True,
+        )
+        emit_meta(intent=intent, rewritten_query=question, refused=False)
+        emit_delta(answer)
+        return {
+            "intent": intent,
+            "rewritten_query": question,
+            "answer": answer,
+            "refused": False,
+            "refusal_type": None,
+            "citations": [],
+            "model": "rule",
+            "answer_source": "handoff",
+            "handoff_requested": True,
+            "warnings": warnings,
+        }
+
     if intent in REFUSAL_INTENTS:
         answer, refused, refusal_type = early_exit_answer(intent)
         span.end(

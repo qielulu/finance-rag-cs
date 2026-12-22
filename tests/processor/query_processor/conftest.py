@@ -70,6 +70,7 @@ _SETTING_DEFAULTS = {
     "WEATHER_TIMEOUT_SECONDS": 6,
     "WEATHER_USER_AGENT": "finance-rag-cs-weather/1.0",
     "QWEN_API_KEY": "",
+    "HANDOFF_KEYWORD": "转人工",
 }
 
 

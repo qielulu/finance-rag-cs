@@ -22,6 +22,7 @@ STAGE_MESSAGES: dict[str, str] = {
     "generating": "大模型生成中…",
     "web_search": "正在联网搜索…",
     "weather": "正在查询天气…",
+    "handoff": "正在转接人工客服（模拟）…",
 }
 
 

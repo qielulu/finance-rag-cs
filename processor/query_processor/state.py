@@ -31,7 +31,14 @@ class QueryState(TypedDict, total=False):
     warnings: list[str]
     latency_ms: int
     model: str
-    answer_source: str  # v1.5: kb | web | weather | general | refusal
+    answer_source: str  # v1.5: kb | web | weather | general | refusal; v2.0: handoff
+    # v2.0 public inputs / result fields copied through the graph
+    selected_products: list[str]
+    dialogue_state: dict
+    queried_funds: list[dict]
+    emotion: str
+    handoff_suggested: bool
+    handoff_requested: bool
 
     # ---- internal pipeline bookkeeping ----------------------------------
     filter_expr: str | None
