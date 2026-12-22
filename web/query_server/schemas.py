@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StrictBool
 
 
 class ChatRequest(BaseModel):
@@ -13,6 +13,7 @@ class ChatRequest(BaseModel):
     conversation_id: str
     question: str
     filters: dict[str, Any] | None = None
+    web_search: StrictBool = False
 
 
 class FeedbackRequest(BaseModel):

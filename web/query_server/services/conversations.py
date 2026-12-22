@@ -19,6 +19,7 @@ NEW_TITLE = "新对话"
 
 CITATION_FIELDS = (
     "index",
+    "source",
     "chunk_id",
     "doc_id",
     "filename",
@@ -29,7 +30,12 @@ CITATION_FIELDS = (
     "section_path",
     "snippet",
     "score",
+    "url",
+    "hostname",
+    "provider",
 )
+VALID_CITATION_SOURCES = {"kb", "web", "weather"}
+VALID_ANSWER_SOURCES = {"kb", "web", "weather", "general", "refusal"}
 
 
 def utcnow() -> datetime:
@@ -52,6 +58,35 @@ def _messages():
     return mongo_utils.get_collection(MESSAGES)
 
 
+def _text(value: Any) -> str:
+    return "" if value is None else str(value)
+
+
+def _optional_text(value: Any) -> str | None:
+    return None if value is None else str(value)
+
+
+def _optional_score(value: Any) -> float | None:
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _citation_source(value: Any) -> str:
+    source = _text(value).strip().lower()
+    return source if source in VALID_CITATION_SOURCES else "kb"
+
+
+def _answer_source(value: Any, refused: bool) -> str:
+    source = _text(value).strip().lower()
+    if source in VALID_ANSWER_SOURCES:
+        return source
+    return "refusal" if refused else "kb"
+
+
 def _citation_dict(value: Any) -> dict[str, Any]:
     if is_dataclass(value):
         raw = asdict(value)
@@ -60,22 +95,27 @@ def _citation_dict(value: Any) -> dict[str, Any]:
     else:
         raw = {name: getattr(value, name, None) for name in CITATION_FIELDS}
     return {
-        "index": int(raw.get("index", 0)),
-        "chunk_id": str(raw.get("chunk_id", "")),
-        "doc_id": str(raw.get("doc_id", "")),
-        "filename": str(raw.get("filename", "")),
-        "title": str(raw.get("title", "")),
-        "product_name": str(raw.get("product_name", "")),
-        "product_type": str(raw.get("product_type", "")),
-        "risk_level": str(raw.get("risk_level", "")),
-        "section_path": str(raw.get("section_path", "")),
-        "snippet": str(raw.get("snippet", "")),
-        "score": float(raw.get("score", 0.0)),
+        "index": int(raw.get("index", 0) or 0),
+        "source": _citation_source(raw.get("source", "kb")),
+        "chunk_id": _optional_text(raw.get("chunk_id")),
+        "doc_id": _optional_text(raw.get("doc_id")),
+        "filename": _text(raw.get("filename")),
+        "title": _text(raw.get("title")),
+        "product_name": _text(raw.get("product_name")),
+        "product_type": _text(raw.get("product_type")),
+        "risk_level": _text(raw.get("risk_level")),
+        "section_path": _text(raw.get("section_path")),
+        "snippet": _text(raw.get("snippet")),
+        "score": _optional_score(raw.get("score")),
+        "url": _optional_text(raw.get("url")),
+        "hostname": _optional_text(raw.get("hostname")),
+        "provider": _optional_text(raw.get("provider")),
     }
 
 
 def serialize_message(doc: dict[str, Any], viewer_role: str) -> dict[str, Any]:
     trace_id = doc.get("trace_id")
+    refused = bool(doc.get("refused", False))
     trace_url = None
     if viewer_role == "admin" and trace_id and settings.LANGFUSE_TRACE_URL_TEMPLATE:
         trace_url = settings.LANGFUSE_TRACE_URL_TEMPLATE.replace("{trace_id}", str(trace_id))
@@ -86,9 +126,10 @@ def serialize_message(doc: dict[str, Any], viewer_role: str) -> dict[str, Any]:
         "citations": [
             _citation_dict(item) for item in (doc.get("citations") or [])
         ],
-        "refused": bool(doc.get("refused", False)),
+        "refused": refused,
         "refusal_type": doc.get("refusal_type"),
         "intent": doc.get("intent"),
+        "answer_source": _answer_source(doc.get("answer_source"), refused),
         "trace_id": trace_id,
         "trace_url": trace_url,
         "latency_ms": doc.get("latency_ms"),
@@ -199,6 +240,7 @@ def make_user_message(
         "refused": False,
         "refusal_type": None,
         "intent": None,
+        "answer_source": "kb",
         "rewritten_query": None,
         "trace_id": None,
         "latency_ms": None,
@@ -215,6 +257,7 @@ def make_assistant_message(
     created_at: datetime,
 ) -> dict[str, Any]:
     citations = getattr(result, "citations", []) or []
+    refused = bool(getattr(result, "refused", False))
     return {
         "_id": message_id,
         "conversation_id": conversation_id,
@@ -222,9 +265,12 @@ def make_assistant_message(
         "role": "assistant",
         "content": str(getattr(result, "answer", "")),
         "citations": [_citation_dict(item) for item in citations],
-        "refused": bool(getattr(result, "refused", False)),
+        "refused": refused,
         "refusal_type": getattr(result, "refusal_type", None),
         "intent": getattr(result, "intent", None),
+        "answer_source": _answer_source(
+            getattr(result, "answer_source", None), refused
+        ),
         "rewritten_query": getattr(result, "rewritten_query", None),
         "trace_id": getattr(result, "trace_id", None),
         "latency_ms": int(getattr(result, "latency_ms", 0) or 0),
@@ -250,6 +296,7 @@ def make_error_assistant_message(
         "refused": True,
         "refusal_type": None,
         "intent": None,
+        "answer_source": "refusal",
         "rewritten_query": None,
         "trace_id": None,
         "latency_ms": max(0, int(latency_ms)),

@@ -11,16 +11,20 @@ from config.settings import settings
 @dataclass(slots=True)
 class CitationView:
     index: int
-    chunk_id: str
-    doc_id: str
-    filename: str
-    title: str
-    product_name: str
-    product_type: str
-    risk_level: str
-    section_path: str
-    snippet: str
-    score: float
+    source: str = "kb"
+    chunk_id: str | None = None
+    doc_id: str | None = None
+    filename: str = ""
+    title: str = ""
+    product_name: str = ""
+    product_type: str = ""
+    risk_level: str = ""
+    section_path: str = ""
+    snippet: str = ""
+    score: float | None = None
+    url: str | None = None
+    hostname: str | None = None
+    provider: str | None = None
 
 
 @dataclass(slots=True)
@@ -34,6 +38,7 @@ class AnswerResultView:
     trace_id: str | None
     latency_ms: int
     model: str
+    answer_source: str = "kb"
 
 
 def _read(obj: Any, name: str, default: Any = None) -> Any:
@@ -43,34 +48,69 @@ def _read(obj: Any, name: str, default: Any = None) -> Any:
     return getattr(obj, name, default)
 
 
+def _text(value: Any) -> str:
+    return "" if value is None else str(value)
+
+
+def _optional_text(value: Any) -> str | None:
+    return None if value is None else str(value)
+
+
+def _optional_float(value: Any) -> float | None:
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _citation_source(value: Any) -> str:
+    source = _text(value).strip().lower()
+    return source if source in {"kb", "web", "weather"} else "kb"
+
+
+def _answer_source(value: Any, refused: bool) -> str:
+    source = _text(value).strip().lower()
+    if source in {"kb", "web", "weather", "general", "refusal"}:
+        return source
+    return "refusal" if refused else "kb"
+
+
 def _convert_citation(citation: Any) -> CitationView:
     return CitationView(
-        index=int(_read(citation, "index", 0)),
-        chunk_id=str(_read(citation, "chunk_id", "")),
-        doc_id=str(_read(citation, "doc_id", "")),
-        filename=str(_read(citation, "filename", "")),
-        title=str(_read(citation, "title", "")),
-        product_name=str(_read(citation, "product_name", "")),
-        product_type=str(_read(citation, "product_type", "")),
-        risk_level=str(_read(citation, "risk_level", "")),
-        section_path=str(_read(citation, "section_path", "")),
-        snippet=str(_read(citation, "snippet", "")),
-        score=float(_read(citation, "score", 0.0)),
+        index=int(_read(citation, "index", 0) or 0),
+        source=_citation_source(_read(citation, "source", "kb")),
+        chunk_id=_optional_text(_read(citation, "chunk_id", None)),
+        doc_id=_optional_text(_read(citation, "doc_id", None)),
+        filename=_text(_read(citation, "filename", "")),
+        title=_text(_read(citation, "title", "")),
+        product_name=_text(_read(citation, "product_name", "")),
+        product_type=_text(_read(citation, "product_type", "")),
+        risk_level=_text(_read(citation, "risk_level", "")),
+        section_path=_text(_read(citation, "section_path", "")),
+        snippet=_text(_read(citation, "snippet", "")),
+        score=_optional_float(_read(citation, "score", None)),
+        url=_optional_text(_read(citation, "url", None)),
+        hostname=_optional_text(_read(citation, "hostname", None)),
+        provider=_optional_text(_read(citation, "provider", None)),
     )
 
 
 def _convert_result(result: Any) -> AnswerResultView:
     citations = _read(result, "citations", []) or []
+    refused = bool(_read(result, "refused", False))
     return AnswerResultView(
-        answer=str(_read(result, "answer", "")),
-        refused=bool(_read(result, "refused", False)),
+        answer=_text(_read(result, "answer", "")),
+        refused=refused,
         refusal_type=_read(result, "refusal_type", None),
         citations=[_convert_citation(item) for item in citations],
-        rewritten_query=str(_read(result, "rewritten_query", "") or ""),
-        intent=str(_read(result, "intent", "product_qa") or "product_qa"),
+        rewritten_query=_text(_read(result, "rewritten_query", "")),
+        intent=_text(_read(result, "intent", "product_qa")) or "product_qa",
         trace_id=_read(result, "trace_id", None),
         latency_ms=int(_read(result, "latency_ms", 0) or 0),
-        model=str(_read(result, "model", "") or ""),
+        model=_text(_read(result, "model", "")),
+        answer_source=_answer_source(_read(result, "answer_source", None), refused),
     )
 
 
@@ -93,6 +133,7 @@ def _real_answer_question(
     filters: dict[str, str] | None = None,
     user_id: str | None = None,
     conversation_id: str | None = None,
+    web_search: bool = False,
 ) -> AnswerResultView:
     answer_fn, _ = _load_real_service()
     result = answer_fn(
@@ -101,6 +142,7 @@ def _real_answer_question(
         filters=filters,
         user_id=user_id,
         conversation_id=conversation_id,
+        web_search=bool(web_search),
     )
     return _convert_result(result)
 
@@ -111,6 +153,7 @@ def _real_stream_answer(
     filters: dict[str, str] | None = None,
     user_id: str | None = None,
     conversation_id: str | None = None,
+    web_search: bool = False,
 ) -> Iterator[dict[str, Any]]:
     _, stream_fn = _load_real_service()
     for event in stream_fn(
@@ -119,6 +162,7 @@ def _real_stream_answer(
         filters=filters,
         user_id=user_id,
         conversation_id=conversation_id,
+        web_search=bool(web_search),
     ):
         event_type = _read(event, "type", "")
         if event_type == "done":
@@ -127,7 +171,12 @@ def _real_stream_answer(
                 "result": _convert_result(_read(event, "result")),
             }
         elif event_type == "delta":
-            yield {"type": "delta", "text": str(_read(event, "text", ""))}
+            yield {"type": "delta", "text": _text(_read(event, "text", ""))}
+        elif event_type == "stage":
+            stage = _read(event, "stage", None)
+            message = _read(event, "message", None)
+            if isinstance(stage, str) and stage and isinstance(message, str) and message:
+                yield {"type": "stage", "stage": stage, "message": message}
         elif event_type == "meta":
             yield {
                 "type": "meta",
@@ -143,6 +192,7 @@ def answer_question(
     filters: dict[str, str] | None = None,
     user_id: str | None = None,
     conversation_id: str | None = None,
+    web_search: bool = False,
 ) -> AnswerResultView:
     """Select the configured adapter at the adapter boundary only."""
     if settings.WORKFLOW_MODE == "mock":
@@ -154,6 +204,7 @@ def answer_question(
             filters=filters,
             user_id=user_id,
             conversation_id=conversation_id,
+            web_search=bool(web_search),
         )
     return _real_answer_question(
         question,
@@ -161,6 +212,7 @@ def answer_question(
         filters=filters,
         user_id=user_id,
         conversation_id=conversation_id,
+        web_search=bool(web_search),
     )
 
 
@@ -170,6 +222,7 @@ def stream_answer(
     filters: dict[str, str] | None = None,
     user_id: str | None = None,
     conversation_id: str | None = None,
+    web_search: bool = False,
 ) -> Iterator[dict[str, Any]]:
     """Select the configured streaming adapter without leaking mode into services."""
     if settings.WORKFLOW_MODE == "mock":
@@ -181,6 +234,7 @@ def stream_answer(
             filters=filters,
             user_id=user_id,
             conversation_id=conversation_id,
+            web_search=bool(web_search),
         )
     return _real_stream_answer(
         question,
@@ -188,6 +242,7 @@ def stream_answer(
         filters=filters,
         user_id=user_id,
         conversation_id=conversation_id,
+        web_search=bool(web_search),
     )
 
 
