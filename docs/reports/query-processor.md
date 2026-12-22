@@ -509,3 +509,63 @@ $ uv run pytest tests/processor/query_processor -m "not integration" -q
 | O4 并行（`_classify_intent_with_prefetch`） | 302.0 / 301.4 / 303.9 | 302.0 ms |
 
 （mock 场景约省 200ms；真实场景预期约省一个 query embedding 时间，仅记录不设阈值，未跑真实评测/25 题。）
+
+---
+
+## O3：流式增量输出守卫早停 + `done` 终稿覆盖（契约 v1.6 §3.5）
+
+> 方案 A（流式增量输出守卫 + done 覆盖终稿）。仅改 `processor/query_processor/**`、`tests/processor/query_processor/**`、本报告；未改 `contracts/`、`utils/`、`config/`、`eval/`、`web/`、`output_guard.py` 模式；未新增 SSE 事件/字段/stage；未新增模型守卫；未跑真实 LLM/全量 25 题。
+
+### 接入点与行为
+
+- **两条流式生成路径**：`f_generate.py`（product_qa）与 `i_general.py`（general_qa/small_talk 的流式 LLM 生成）统一经内部工具 `stream_guard.consume_guarded()`；`h_weather`/规则话术（确定性文本）不动；`g_compliance` 与 `i_general` 原有事后守卫原样保留作兜底。
+- **先判后发**：每个非空 piece 到达后 `candidate = "".join(parts) + piece`，调用既有 `output_guard.inspect_output(candidate)`（同一函数/正则，未改 `output_guard.py`）；整段累积文本传入，`_is_negated` 的 24 字符前缀窗口不截断。命中则本 piece 不 append、不 emit；未命中才 append + `emit_delta`。
+- **命中即停流**：显式持有 `stream_chat(...)` 生成器引用，命中时 `close()`（close 异常吞掉）并立即 break，不读取后续 chunk；不抛 `GENERATION_FAILED`。
+- **product_qa 早停绕过 compliance**：`QueryState` 新增内部字段 `guard_aborted: bool`；`f_generate` 命中时返回与 `g_compliance` 对应分支逐项一致的字段（`answer/refused/refusal_type/citations/intent/answer_source/model`），并写 `guard_aborted=True`、`llm_answer=""`（违规前缀不留在 state/trace）、`warnings += output_guard_early:{violation}`：
+  - `guarantee`：`build_rule_answer(get_refusal_guarantee_text())`，`refused=True`，`refusal_type="return_guarantee"`，`answer_source="refusal"`，`model="rule"`，`intent` 保留 state.intent；
+  - `advice`：同上，`refusal_type="investment_advice"`、`get_refusal_advice_text()`；
+  - `leak`：`normalize_answer(ensure_disclaimer(SAFE_REPLY_TEXT))`，`refused=False`，`refusal_type=None`，`answer_source="refusal"`，`model=LLM_MODEL_ANSWER`。
+  - `graph.py`：`generate → compliance` 改为条件边 `route_after_generate`（`guard_aborted=True → END`，否则 → `compliance`）；其它节点/边不变。
+- **general 路径早停**：`i_general` 无后置 compliance，命中时直接返回与其事后守卫分支一致的结果：`refused=False`、`refusal_type=None`、`answer_source="general"`、`citations=[]`、`answer=normalize_answer(ensure_reminder(对应拒答/安全文本))`（guarantee/advice/leak 分别 `get_refusal_guarantee_text()` / `get_refusal_advice_text()` / `SAFE_REPLY_TEXT`）、`model=LLM_MODEL_ANSWER`；保留已得到的 `web_results`/`web_search_degraded` 等字段；`warnings += output_guard_early:{violation}`；不改图。
+- **可观测**：product 路径 `trace.set_metadata(guard_aborted=True, refused=…, refusal_type=…, citations_count=0, answer_source="refusal")`；general 路径在现有 `set_metadata` 增加 `guard_aborted=True`（其余 refused/answer_source/citations_count/web_* 保持一致）；`generation` span 以 `level="ERROR"` 结束，output `{guard: violation, aborted: True, delta_count: n, elapsed_ms}`；日志只记 `violation` 类型、`delta_count`、`elapsed_ms`，不记录违规原文/前缀。
+- **SSE**：不新增事件、不发 `error`；早停时已发出的 delta 前缀不撤回（契约 v1.6 声明为临时预览），本 piece 及之后不再发，由 `done` 携带最终结果覆盖；事件序列仍为 `meta → stage* → delta*（已发前缀）→ done`，stage 顺序不变。
+
+### 改动文件 / 新增内部模块
+
+| 文件 | 改动 |
+|---|---|
+| `processor/query_processor/stream_guard.py`（新，内部模块，不导出对外 API） | `GuardOutcome(violation, text, delta_count)` 与 `consume_guarded(stream, emit, inspect=inspect_output)`：先判后发、累积整段文本、命中时 `close()` 吞异常并停读、异常路径同样关闭生成器；命中时 `text=""`。 |
+| `processor/query_processor/nodes/f_generate.py` | 流式循环改用 `consume_guarded`；新增 `_guard_abort_update`（三分支字段与 `g_compliance` 对齐）+ trace metadata + generation span `level="ERROR"`；早停返回 `guard_aborted=True`、`llm_answer=""`。 |
+| `processor/query_processor/nodes/i_general.py` | 流式循环改用 `consume_guarded`；早停三分支结果（对应话术 + 提醒）+ 保留 web 字段 + warnings `output_guard_early:*` + trace metadata `guard_aborted=True` + generation span `level="ERROR"`；原事后守卫保留。 |
+| `processor/query_processor/state.py` | 内部字段 `guard_aborted: bool`。 |
+| `processor/query_processor/graph.py` | 新增 `route_after_generate`，`generate → compliance` 改条件边（早停 → END）。 |
+| `tests/processor/query_processor/test_o3_stream_guard.py`（新，17 项） | 见下。 |
+| `docs/reports/query-processor.md` | 本节。 |
+
+未改动：`contracts/**`、`utils/**`、`config/**`、`eval/**`、`web/**`、`output_guard.py` 正则/模式、`h_weather`、`g_compliance`、`observability.py` 对外行为。
+
+### 测试结果（离线 mock `stream_chat`，确定性）
+
+```text
+$ uv run pytest tests/processor/query_processor -m "not integration" -q
+350 passed, 68 deselected in 1.13s
+```
+
+新增 `tests/processor/query_processor/test_o3_stream_guard.py`（17 项）：
+
+1. **跨 delta 命中**（product_qa 完整管线）：yield `["这只基金","建议","买入","长期持有"]` → delta 仅 `["这只基金","建议"]`（"买入"及之后不出现在任何 delta），无 `error` 事件；`done.result` 为 investment_advice 拒答、`refused=True`、`answer_source="refusal"`、`citations=[]`、`model="rule"`；stage 顺序 `retrieving → reranking → generating` 不变。
+2. **绕过 compliance / 图路由**：`graph.run_graph` 收集节点更新 → `generate` 执行、`compliance` 未执行；`guard_aborted=True`、`llm_answer=""`、warnings 含 `output_guard_early:advice` 且无 `output_guard:*`；`route_after_generate({"guard_aborted": True}) == "end"`，`{}` → `"compliance"`。
+3. **guarantee / advice / leak 分支字段与 `g_compliance` 对应分支逐项一致**（`answer/refused/refusal_type/citations/intent/answer_source/model`），且早停时不 emit 违规 piece、无 error 事件。
+4. **否定不误杀**（跨 delta）：`["本基金不保证","收益，也不","建议买入[1]。"]` → 全部 emit、正常进入 compliance、`answer_source="kb"`、有 1 条 kb 引用、答案保留原文；否定窗口用整段累积文本判定。
+5. **命中即停 + close()**：命中后再有 50 个 chunk → 仅读取 2 个 chunk、`close()` 被调用、后续未 emit；`close()` 抛异常被吞掉仍正常返回终稿（product 与 general 各覆盖）。
+6. **general 路径**：完整管线 `["这只基金","建议","买入","长期持有"]` → delta 仅前缀、`done` 为 advice 拒答 + 提醒（`refused=False`、`refusal_type=None`、`answer_source="general"`、`citations=[]`）；guarantee/advice/leak 三分支字段；`web_search=True` 时 stage `web_search → generating`，`web_results`/`web_search_degraded` 保留、`citations=[]`。
+7. **可观测**：product/general 早停的 trace metadata（`guard_aborted=True`、refused/refusal_type/citations_count/answer_source）与 `generation` span `level="ERROR"`、output `{guard, aborted, delta_count, elapsed_ms}`。
+
+原有用例（generate/compliance/general/SSE/graph/observability/v1.5 路由/O4/RW-005）全部保持通过。
+
+### 边界说明
+
+- **零引用/无效引用**仍只在 `g_compliance` 结束后整体替换为无依据拒答（`done` 为准），流式过程中不提前拦截，接受短暂露出。
+- **跨 delta 命中**时，触发词前半可能已作为临时预览 delta 发出（契约 v1.6：`delta` 为临时预览、`done` 为唯一终稿；已发前缀不撤回、不补发）。
+- 不新增模型守卫、不修改 `output_guard.py` 正则/模式；未新增 SSE 事件或字段。
+- 未跑真实 LLM / 全量 25 题 / 真实评测；真实 `stream_chat` 的 `close()` 对底层 HTTP 流为尽力关闭，契约不依赖服务端撤回。

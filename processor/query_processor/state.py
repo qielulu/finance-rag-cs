@@ -54,6 +54,8 @@ class QueryState(TypedDict, total=False):
     soft_filter_merged: bool
     # O4: first-turn (no history) query embedding prefetched during intent
     embed_prefetch: dict
+    # O3 (contract v1.6): streaming output-guard early stop bypasses compliance
+    guard_aborted: bool
 
 
 __all__ = ["QueryState"]

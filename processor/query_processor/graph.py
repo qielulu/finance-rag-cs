@@ -75,6 +75,11 @@ def route_after_judge(state: QueryState) -> str:
     return "generate" if state.get("sufficient") else "end"
 
 
+def route_after_generate(state: QueryState) -> str:
+    """O3 (contract v1.6): a streaming output-guard early stop skips compliance."""
+    return "end" if state.get("guard_aborted") else "compliance"
+
+
 def build_graph() -> StateGraph:
     graph = StateGraph(QueryState)
     graph.add_node("intent", a_intent.run)
@@ -109,7 +114,11 @@ def build_graph() -> StateGraph:
     )
     graph.add_conditional_edges("rerank", route_after_rerank, {"judge": "judge", "end": END})
     graph.add_conditional_edges("judge", route_after_judge, {"generate": "generate", "end": END})
-    graph.add_edge("generate", "compliance")
+    graph.add_conditional_edges(
+        "generate",
+        route_after_generate,
+        {"compliance": "compliance", "end": END},
+    )
     graph.add_edge("compliance", END)
     return graph
 
@@ -151,4 +160,5 @@ __all__ = [
     "route_after_web_search",
     "route_after_rerank",
     "route_after_judge",
+    "route_after_generate",
 ]
