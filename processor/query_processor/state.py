@@ -46,6 +46,12 @@ class QueryState(TypedDict, total=False):
     weather_status: str | None
     weather_provider: str | None
     weather_city: str | None
+    # RW-005: auto product filter / recall expansion bookkeeping
+    matched_products: list[str]
+    alias_used: bool
+    expansion_phrases: list[str]
+    aspect_keywords: list[str]
+    soft_filter_merged: bool
 
 
 __all__ = ["QueryState"]
