@@ -505,6 +505,43 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+.answer-source-row {
+  display: flex;
+  margin-bottom: 9px;
+}
+
+.answer-source-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  color: var(--color-text-secondary);
+  background: #eef2f7;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 19px;
+}
+
+.answer-source-web {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.answer-source-weather {
+  color: #0f766e;
+  background: #e6f7f5;
+}
+
+.answer-source-general {
+  color: #7c3aed;
+  background: #f1eafe;
+}
+
+.answer-source-refusal {
+  color: var(--color-queued);
+  background: var(--color-queued-soft);
+}
+
 .assistant-content > :first-child {
   margin-top: 0;
 }
@@ -686,6 +723,14 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+a.source-file {
+  color: var(--color-primary);
+}
+
+a.source-file:hover {
+  text-decoration: underline;
+}
+
 .source-meta,
 .source-section,
 .source-snippet {
@@ -698,6 +743,28 @@ textarea {
 .source-snippet {
   color: var(--color-text-secondary);
   line-height: 1.55;
+}
+
+.source-card-web,
+.source-card-weather {
+  background: #f8fbff;
+}
+
+.source-provider {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 5px;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  color: #0f766e;
+  background: #e6f7f5;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 19px;
+}
+
+a.source-provider:hover {
+  text-decoration: underline;
 }
 
 .assistant-tools {
@@ -779,13 +846,19 @@ textarea {
   padding: 12px 24px 18px;
 }
 
-.composer textarea {
-  min-height: 44px;
-  max-height: 160px;
+.composer-input-wrap {
+  position: relative;
   min-width: 0;
   flex: 1;
+}
+
+.composer-input-wrap textarea {
+  display: block;
+  width: 100%;
+  min-height: 76px;
+  max-height: 160px;
   resize: none;
-  padding: 10px 12px;
+  padding: 10px 12px 40px;
   overflow-y: hidden;
   border: 1px solid var(--color-border);
   border-radius: 11px;
@@ -795,14 +868,64 @@ textarea {
   outline: none;
 }
 
-.composer textarea:focus {
+.composer-input-wrap textarea:focus {
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
 }
 
-.composer textarea:disabled {
+.composer-input-wrap textarea:disabled {
   color: var(--color-text-secondary);
   background: #f8fafc;
+}
+
+.composer-tools {
+  position: absolute;
+  left: 9px;
+  bottom: 7px;
+  display: flex;
+  align-items: center;
+}
+
+.web-search-toggle {
+  height: 27px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  color: var(--color-text-secondary);
+  background: #f8fafc;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.web-search-toggle:hover {
+  border-color: #b8c9ed;
+  color: var(--color-primary);
+}
+
+.web-search-toggle.active {
+  border-color: #9fb9f1;
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.web-search-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.web-search-icon {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
 }
 
 .send-button {

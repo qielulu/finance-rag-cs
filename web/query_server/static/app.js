@@ -24,6 +24,7 @@
     composer: byId("composer"),
     questionInput: byId("question-input"),
     sendButton: byId("send-button"),
+    webSearchToggle: byId("web-search-toggle"),
     toast: byId("toast"),
   };
 
@@ -37,6 +38,7 @@
     loadToken: 0,
     streamController: null,
     feedbackPending: {},
+    webSearch: false,
     filters: {
       product_type: null,
       risk_level: null,
@@ -228,6 +230,18 @@
     els.sidebarToggle.setAttribute("aria-expanded", "false");
   }
 
+  function renderWebSearchToggle() {
+    var enabled = state.webSearch === true;
+    els.webSearchToggle.classList.toggle("active", enabled);
+    els.webSearchToggle.setAttribute("aria-pressed", enabled ? "true" : "false");
+    els.webSearchToggle.disabled = state.streaming;
+  }
+
+  function setWebSearch(enabled) {
+    state.webSearch = enabled === true;
+    renderWebSearchToggle();
+  }
+
   function abortActiveStream() {
     if (state.streamController) {
       state.streamController.abort();
@@ -247,6 +261,7 @@
     resetStreamingState();
     state.activeConversationId = null;
     state.messages = [];
+    setWebSearch(false);
     renderConversationList();
     renderMessages();
     closeSidebar();
@@ -259,6 +274,7 @@
     resetStreamingState();
     state.activeConversationId = conversationId;
     state.messages = [];
+    setWebSearch(false);
     renderConversationList();
     closeSidebar();
 
@@ -415,6 +431,19 @@
     } else {
       content.textContent = message.content || "";
     }
+    if (!pending) {
+      var answerSource = window.FinRagRetrieval.answerSourceTag(message);
+      if (answerSource) {
+        var sourceHeader = document.createElement("div");
+        sourceHeader.className = "answer-source-row";
+        var sourceTag = document.createElement("span");
+        sourceTag.className =
+          "answer-source-tag answer-source-" + answerSource.source;
+        sourceTag.textContent = answerSource.text;
+        sourceHeader.appendChild(sourceTag);
+        card.appendChild(sourceHeader);
+      }
+    }
     card.appendChild(content);
 
     var sourceCards = {};
@@ -429,50 +458,11 @@
       var grid = document.createElement("div");
       grid.className = "source-grid";
       citations.forEach(function (citation) {
-        var sourceCard = document.createElement("article");
-        sourceCard.className = "source-card";
-        sourceCard.dataset.idx = String(citation.index);
+        var sourceCard = window.FinRagCitationCard.createSourceCard(
+          citation,
+          document
+        );
         sourceCards[String(citation.index)] = sourceCard;
-
-        var head = document.createElement("div");
-        head.className = "source-head";
-        var number = document.createElement("span");
-        number.className = "source-index";
-        number.textContent = "[" + citation.index + "]";
-        var filename = document.createElement("span");
-        filename.className = "source-file";
-        filename.textContent = citation.filename || "未知来源";
-        head.appendChild(number);
-        head.appendChild(filename);
-        sourceCard.appendChild(head);
-
-        var metaParts = [];
-        if (citation.product_name && citation.product_name !== citation.filename) {
-          metaParts.push(citation.product_name);
-        }
-        if (citation.product_type) metaParts.push(citation.product_type);
-        if (citation.risk_level) metaParts.push("风险等级 " + citation.risk_level);
-        if (metaParts.length) {
-          var meta = document.createElement("p");
-          meta.className = "source-meta";
-          meta.textContent = metaParts.join(" · ");
-          sourceCard.appendChild(meta);
-        }
-
-        if (citation.section_path) {
-          var section = document.createElement("p");
-          section.className = "source-section";
-          section.textContent = citation.section_path;
-          sourceCard.appendChild(section);
-        }
-
-        if (citation.snippet) {
-          var snippet = document.createElement("p");
-          snippet.className = "source-snippet";
-          snippet.textContent = citation.snippet;
-          snippet.title = citation.snippet;
-          sourceCard.appendChild(snippet);
-        }
         grid.appendChild(sourceCard);
       });
       sources.appendChild(grid);
@@ -641,6 +631,7 @@
     els.sendButton.disabled = state.streaming || empty;
     els.sendButton.textContent = state.streaming ? "生成中…" : "发送";
     els.questionInput.disabled = state.streaming;
+    renderWebSearchToggle();
   }
 
   function clearInput() {
@@ -777,18 +768,17 @@
       }
 
       var conversationId = state.activeConversationId;
+      var chatRequest = window.FinRagRetrieval.chatRequest(
+        "/api/chat/stream",
+        conversationId,
+        question,
+        getFilters(),
+        state.webSearch
+      );
       state.streamController = new AbortController();
-      var response = await fetch("/api/chat/stream", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          conversation_id: conversationId,
-          question: question,
-          filters: getFilters(),
-        }),
+      var response = await fetch(chatRequest.url, Object.assign({}, chatRequest.options, {
         signal: state.streamController.signal,
-      });
+      }));
 
       if (token !== state.streamToken) return;
       if (!response.ok) {
@@ -867,6 +857,10 @@
     });
 
     els.newConversation.addEventListener("click", startNewConversation);
+    els.webSearchToggle.addEventListener("click", function () {
+      if (state.streaming) return;
+      setWebSearch(!state.webSearch);
+    });
 
     document.querySelectorAll(".example-question").forEach(function (button) {
       button.addEventListener("click", function () {

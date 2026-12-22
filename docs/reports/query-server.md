@@ -5,10 +5,11 @@
 > 实现提交：`96b0431`（应用与页面）、`c3a1dfa`（离线与集成测试）。本文档和 CR 单独提交。
 > 主仓同步：`origin/main` `db8bcbc` 已包含 Worker B、种子语料导入结果及 CR-QS-01/02 裁定。
 > v1.4 同步：`origin/main` `6d8e143` 已包含「易方达单公司」契约、共享登录页品牌与新语料。
+> v1.5 同步：`origin/main` `af180e5` 已包含外部工具/通用问答契约、联网搜索与天气工具共享封装。
 
 ## 1. 交付摘要
 
-已交付 `web/query_server` FastAPI 应用和原生 HTML/CSS/JS 检索页，完整复用 `web/common/auth.py` 与共享登录页。会话、消息、历史截取、自动命名、反馈、归属校验、同步问答及 SSE 代理均由本服务实现，只有 admin 会在 Message JSON 中取得 `trace_url`，user 恒为 `null`。适配层只在入口按 `WORKFLOW_MODE` 选择 mock/real；mock 全流程已通过真实 uvicorn + Mongo + 无头浏览器验证。同步 `origin/main` 后，真实 Worker B、种子语料、BGE/Milvus/百炼与 Langfuse 已全部接通，真实 integration 测试 `2 passed`，管理员真实 `trace_id`/`trace_url` 已取得。契约 v1.4 的检索页品牌、示例问题、admin-only 拒答徽标、增量 `stage` 解析和锚定确认气泡也已完成，详见 §4.5。
+已交付 `web/query_server` FastAPI 应用和原生 HTML/CSS/JS 检索页，完整复用 `web/common/auth.py` 与共享登录页。会话、消息、历史截取、自动命名、反馈、归属校验、同步问答及 SSE 代理均由本服务实现，只有 admin 会在 Message JSON 中取得 `trace_url`，user 恒为 `null`。适配层只在入口按 `WORKFLOW_MODE` 选择 mock/real；mock 全流程已通过真实 uvicorn + Mongo + 无头浏览器验证。同步 `origin/main` 后，真实 Worker B、种子语料、BGE/Milvus/百炼与 Langfuse 已全部接通，真实 integration 测试 `2 passed`，管理员真实 `trace_id`/`trace_url` 已取得。契约 v1.4 的检索页品牌、示例问题、admin-only 拒答徽标、增量 `stage` 解析和锚定确认气泡也已完成，详见 §4.5；v1.5 的联网搜索开关、扩展 stage、web/weather 来源卡片和拒答徽标新条件详见 §4.6。
 
 ## 2. 文件清单
 
@@ -34,6 +35,7 @@ web/query_server/
     ├── app.js                        # 初始化、会话、筛选、SSE ReadableStream、反馈与安全 DOM 渲染
     ├── sse.js                        # 可跨分片/CRLF 的增量 SSE 帧解析器
     ├── retrieval-state.js            # stage 文案与 admin-only 拒答徽标纯状态
+    ├── citation-card.js              # KB/web/weather 来源卡片与安全外链渲染
     ├── confirm-popover.js            # 锚定触发按钮的非模态确认气泡
     ├── markdown.js                   # 仅用 DOM API 的受限 Markdown 渲染器
     └── favicon.svg                   # 使用「易」标记的品牌图标
@@ -202,6 +204,41 @@ mock 8102 无头浏览器自查通过：新品牌和示例正确；发送瞬间�
 
 **v1.4 `stage` 端到端边界**：前端接收、解析、显示和兼容回退均已实现并验证，但当前 `origin/main` `6d8e143` 的真实链路尚未产出 `stage`：Worker B 的 `processor/query_processor/events.py`/`service.py` 仍只定义 `meta/delta/done`，同时 query-server 既有的 `services/workflow_adapter.py` 与 `services/chat.py` 也只转换/代理 `meta/delta/done`。因此实际 mock/real 请求目前会按兼容路径持续显示「正在思考…」直到首个 delta，不会显示三阶段。打通真实阶段需要后续修改上述 Worker B 文件以及 query-server 两个 SSE 编排文件；这些路径不在本次“仅 static/tests/main title/report”授权范围内，本次未越权修改，列为待授权联调项。
 
+### 4.6 契约 v1.5 检索页外部工具与通用问答改造
+
+同步 `origin/main` `af180e5` 后，在允许的静态页面范围内完成：
+
+- 输入区左下新增地球图标「联网搜索」胶囊；默认关闭，`aria-pressed=false`；同一会话内跨消息保持，刷新、新建、切换会话均恢复关闭；流式期间禁用，样式与共享 tokens 一致。
+- 页面统一由 `FinRagRetrieval.chatRequest` 构造 `/api/chat` 与 `/api/chat/stream` 共用请求体，始终显式携带 `web_search: true|false`；实际流式请求使用该构造器，Node 测试同时覆盖 sync 与 SSE 路径。
+- `stage` 映射扩展为 `weather → 正在查询天气…`、`web_search → 正在联网搜索…`，并保留 retrieving/reranking/generating；未知 stage/event 忽略，首个 delta 与 done/error 清理逻辑保持。
+- 新增 `citation-card.js`：旧数据或 `source="kb"` 保持原卡片；`source="web"` 渲染标题、hostname、snippet，安全 URL 生成 `_blank` + `noopener noreferrer` 外链；`source="weather"` 渲染 provider（Open-Meteo/wttr.in）与天气摘要；全部动态字段只用 `textContent`。
+- 外部 URL 只接受绝对 `http(s)`；`javascript:`、`data:`、相对地址等不会生成链接，标题/hostname/snippet 仍作为字面文本显示，不产生 HTML 节点。
+- `answer_source` 轻量标签：`kb → 知识库回答`、`web → 网页搜索`、`weather → 天气信息`、`general → 通用回答`、`refusal → 模型拒答`；服务异常（refused=true 且 refusal_type=null）不显示拒答标签。
+- v1.5 徽标条件：普通用户任意回答均无徽标 DOM；admin 仅在 `refused=true` 且 `refusal_type` 为 investment_advice/return_guarantee/no_evidence 时显示对应徽标。weather/web/general/kb、general_qa、历史 out_of_scope 和 service error 均不显示红标。
+
+自动化结果：
+
+```text
+$ uv run pytest tests/web/query_server -m "not integration" -q
+................................                                 [100%]
+32 passed, 2 deselected
+
+$ node --test tests/web/query_server/frontend_behavior.test.js
+9 passed
+```
+
+Node 套件新增覆盖：`weather`/`web_search` stage、sync/SSE 请求体的显式布尔值、answer_source 标签、admin 真实拒答与非拒答矩阵、web/weather/KB 三种来源卡片、安全 URL 降级、恶意 title/hostname/snippet 字面化及锚点 `rel`。pytest 还锁定静态脚本加载和联网搜索胶囊默认关闭。
+
+mock 8102 无头浏览器自查通过：
+
+- 默认关闭；同一会话连续请求实测 `web_search:false → true`，开启状态跨后续消息保持；刷新、新建、切换会话后均复位关闭。
+- 可控 SSE 帧验证 `web_search` 与 `weather` 文案；未知 stage/event 未进入正文；首个 delta 后进度消失。
+- 实际渲染 web 安全外链、恶意 URL 无锚点、恶意 title/snippet 无 `img/script` 注入；open-meteo 来源卡片显示 provider 与安全外链。
+- answer_source 标签分别显示「网页搜索」「天气信息」；普通用户实际拒答无徽标，admin 天气回答无徽标、真实收益承诺拒答保留「已拒答 · 收益承诺」。
+- 引用、反馈、刷新恢复、会话切换、气泡取消确认与响应式结构无回归；浏览器运行错误为 0。
+
+**v1.5 后端联调边界**：以上页面能力以契约 v1.5 Message/SSE 为依据完成，并用浏览器可控流与自动化夹具验证。当前 `origin/main` `af180e5` 中，Worker B 的 `models.py` 仍是旧 `Citation/AnswerResult`（无 source/answer_source/web_search），`events.py` 的 stage 只含 v1.4 三项；query-server 的 `schemas.py`、`services/chat.py`、`services/workflow_adapter.py` 与 `services/conversations.py` 尚未接收/传给工作流 `web_search`，也未转发 weather/web_search stage 或序列化 v1.5 新字段。因此当前实际 mock/real 响应仍走旧字段回退（KB 卡片与知识库回答标签），不会真实产生网页/天气卡片或新阶段。补齐需要后续授权修改 Worker B 与 query-server 后端编排/序列化文件；本次严格遵守“不改后端逻辑”的范围，未越权改动。
+
 ## 5. 契约偏差与 CR
 
 未修改任何契约或共享层。Worker D 提交的两项 CR 已由 Supervisor 在主仓 `db8bcbc` 裁定为 APPROVED，契约已更新，本实现原本即符合裁定，无需返工：
@@ -221,6 +258,9 @@ mock 8102 无头浏览器自查通过：新品牌和示例正确；发送瞬间�
 - [x] **同步问答**：成功落两条并返回完整 Message；空/超长/非法筛选 400、非本人会话 404；工作流异常 503 且不写消息。
 - [x] **SSE 代理**：头与帧格式正确；正常 `meta → delta* → done`，事务以 `done.result.answer` 落库；异常发 `error` 并落错误助手消息；`next` 在线程中执行，不阻塞事件循环。
 - [x] **v1.4 `stage` 前端协议**：分片/CRLF 解析、三阶段文案、首个 delta 清理、done/error 清理、未知值忽略及无 stage 回退已通过 Node 与浏览器验证；上游真实阶段产出/转发缺口见 §4.5。
+- [x] **v1.5 联网搜索开关与请求体**：输入区胶囊默认关闭、开启高亮、同会话保持、刷新/新建/切换复位；实际 mock 请求实测 false→true；sync/SSE 共用构造器均显式携带布尔值。
+- [x] **v1.5 stage 与来源卡片**：weather/web_search 映射、未知值忽略；KB/web/weather 三来源卡片、安全外链、provider、answer_source 标签及恶意字段字面化通过自动化与浏览器验证。
+- [x] **v1.5 拒答徽标规则**：user 恒无徽标；admin 仅三个真实 refusal_type 显示，weather/general/general_qa/web 与错误消息均无红标；真实管理员拒答回归通过。
 - [x] **历史截取**：按时间升序取最近 `HISTORY_MAX_TURNS*2` 条，只映射 role/content；单测确认不含当前问题，流式在保存新用户消息前完成截取。
 - [x] **拒答、错误与引用字段**：拒答/错误标记、空引用、错误正文、intent/rewrite/trace/latency/feedback 默认值与完整 Citation 字段均有测试；真实 `return_guarantee` 拒答与 mock 拒答均通过。
 - [x] **trace_url 门控**：统一 `serialize_message`；admin 有 trace_id 且模板非空才拼接，user 恒 null，trace_id 原样保留；模板/ID 空时为 null。真实管理员 URL 证据见 §4.4。
@@ -229,7 +269,7 @@ mock 8102 无头浏览器自查通过：新品牌和示例正确；发送瞬间�
 - [x] **v1.4 品牌与徽标**：页面 title、顶栏、Logo、欢迎语和示例全量切换为易方达口径；user 拒答徽标 DOM 不存在，admin 保留完整徽标，其他回答内容不变。
 - [x] **视觉与可访问性**：复用共享 tokens；桌面和 820/390 宽度无横向溢出；输入区可用；Enter/Shift+Enter 语义、禁用态、`aria-label`/`aria-pressed` 和抽屉均已落地。
 - [x] **mock/real 适配**：mock 页面和全部 API 在真实进程跑通；合并 main 后，真实 Worker B、语料、BGE/Milvus/百炼、同步/SSE/反馈与 Langfuse 管理员链路全部跑通，集成 `2 passed`。
-- [x] **测试与所有权**：本次 v1.4 离线测试 `32 passed`，其中 Node 行为测试 `6 passed`；真实集成历史结果 `2 passed`。本次改动路径仅 `web/query_server/static/**`、`tests/web/query_server/**`、`web/query_server/main.py` 与 `docs/reports/query-server.md`。
+- [x] **测试与所有权**：v1.5 离线测试 `32 passed`，其中 Node 行为测试 `9 passed`；真实集成历史结果 `2 passed`。本次改动路径仅 `web/query_server/static/**`、`tests/web/query_server/**`、`web/query_server/main.py` 与 `docs/reports/query-server.md`。
 - [x] **数据与安全边界**：服务层只访问 `conversations`/`messages`，鉴权由共享层读 `users`；未改 contracts/config/utils/web.common/pyproject/.env/docs.prds/data.seed；无直接 Milvus/BGE/MinerU/Langfuse SDK，前端无密钥、无 `innerHTML`、无 `EventSource`。
 - [x] **提交与推送**：实现、测试分别小步提交；文档提交后推送 `origin/feat/query-server`。
 
@@ -238,6 +278,7 @@ mock 8102 无头浏览器自查通过：新品牌和示例正确；发送瞬间�
 - Worker B 只需按契约提供 `processor.query_processor.service.answer_question` 和 `stream_answer`；本服务按属性读取 `AnswerResult`/`Citation`，不会 `isinstance` 绑定 B 的类型。
 - 联调时请确认 `stream_answer` 的最后一个事件带 `done.result`。若正常结束却无 `done`，本服务按流式异常落错误助手消息。
 - v1.4 `stage`：前端已经可以消费契约帧；真实阶段还需要 Worker B 发出 `{"type":"stage",...}` 并让 query-server SSE 编排原样转发。当前上游未实现时页面自动回退到「正在思考…」，不会中断或污染正文。
+- v1.5 工具回答：前端已经可渲染 web/weather citations、answer_source、联网搜索 body 和新增 stage；真实可用还依赖 Worker B 与 query-server 后端按 v1.5 收发新字段。字段缺失时前端兼容回退为 KB 卡片/知识库回答标签，页面不会报错。
 - 真实集成测试在 B、Mongo chunks 或 Langfuse 缺失时会条件 skip，不产生伪绿结果；本工作树真实环境已通过。ci/新环境复跑时设置 `RUN_REAL_INTEGRATION=1` 并运行测试文件。
 - mock 仅用于开发/自测，不包含检索、合规逻辑，也不写数据库；消息落库始终由 query_server 完成。
 - 开发页面使用非 8002 端口时，在进程环境中同步设置 `RETRIEVAL_BASE_URL`；不要把本地端口覆盖写入被追踪文件。
