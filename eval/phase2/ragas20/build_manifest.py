@@ -28,14 +28,23 @@ EXCLUDED_NOT_INGESTED = [
 HOLDOUT_IDS = [f"P2-Q{i:03d}" for i in range(26, 41)]
 
 
+TEXT_SUFFIXES = {".md", ".txt", ".json", ".jsonl", ".csv"}
+
+
 def sha256_file(path: Path) -> str:
+    """Canonical LF SHA-256 for tracked text; raw bytes for binary PDFs."""
     import hashlib
 
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    data = path.read_bytes()
+    if path.suffix.lower() in TEXT_SUFFIXES:
+        data = data.replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()
+
+
+def checkout_sha256_file(path: Path) -> str:
+    import hashlib
+
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def main() -> int:
@@ -55,17 +64,19 @@ def main() -> int:
         path = SEED_DIR / filename
         if not path.is_file():
             raise SystemExit(f"seed file missing: {filename}")
-        allowlist.append(
-            {
-                "file": filename,
-                "title": item.get("title", ""),
-                "product_name": item.get("product_name", ""),
-                "product_type": item.get("product_type", ""),
-                "risk_level": item.get("risk_level", ""),
-                "source_type": item.get("source_type", ""),
-                "sha256": sha256_file(path),
-            }
-        )
+        entry = {
+            "file": filename,
+            "title": item.get("title", ""),
+            "product_name": item.get("product_name", ""),
+            "product_type": item.get("product_type", ""),
+            "risk_level": item.get("risk_level", ""),
+            "source_type": item.get("source_type", ""),
+            "sha256": sha256_file(path),
+        }
+        checkout_sha = checkout_sha256_file(path)
+        if checkout_sha != entry["sha256"]:
+            entry["checkout_sha256"] = checkout_sha
+        allowlist.append(entry)
 
     if sorted(excluded_found) != sorted(EXCLUDED_NOT_INGESTED):
         raise SystemExit("excluded document not found in seed manifest")
@@ -79,7 +90,9 @@ def main() -> int:
         "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "purpose": "pure RAG 20-question exam evidence allowlist / hashes (independent of source_locks.json)",
         "source_corpus_manifest": "data/seed/manifest.json",
-        "source_corpus_manifest_sha256": hashlib.sha256(raw).hexdigest(),
+        "source_corpus_manifest_sha256": hashlib.sha256(
+            raw.replace(b"\r\n", b"\n")
+        ).hexdigest(),
         "ingested_document_count": len(allowlist),
         "excluded_not_ingested": list(EXCLUDED_NOT_INGESTED),
         "documents": allowlist,

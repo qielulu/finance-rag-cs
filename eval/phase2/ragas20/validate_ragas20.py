@@ -83,7 +83,13 @@ def load_allowlist() -> tuple[set[str], list[str]]:
         if not path.is_file():
             errors.append(f"manifest document missing from seed dir: {d.get('file')}")
             continue
-        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        # Hash tracked text in canonical LF form so the check is stable across
+        # Git worktrees/checkouts with different CRLF checkout bytes; binary
+        # PDFs are hashed as raw bytes.
+        data = path.read_bytes()
+        if path.suffix.lower() in {".md", ".txt", ".json", ".jsonl", ".csv"}:
+            data = data.replace(b"\r\n", b"\n")
+        actual = hashlib.sha256(data).hexdigest()
         if actual != d.get("sha256"):
             errors.append(f"manifest sha256 mismatch for {d.get('file')}")
     return allow, errors
