@@ -476,7 +476,7 @@ uv run pytest tests/web/query_server/test_real_integration.py -m integration -v
 - 官方 upload API：**19/19 completed，0 失败**；Mongo chunks 总数 **1561**，与 A 报告预估 1561 **完全一致**（19/19 份逐份与 A 表一致，无差异）。脚本/日志：`temp-files/upload_o5_all19.py`、`upload_o5_result.json`、`upload_o5.log`。
 - 逐份 chunks（与 A 预估一致）：货币A概要 11 / 货币季报 43 / 货币招募 265；纯债A概要 13 / 纯债季报 36 / 纯债招募 308；增强回报A概要 14 / 增强回报季报 46；安心回报A概要 13 / 安心回报季报 50；蓝筹A概要 12 / 蓝筹季报 38 / 蓝筹招募 275；消费行业季报 32；沪深300ETF联接季报 43；中国互联网50ETF概要 10 / 季报 35 / 招募 311；产品目录 md 6。
 - 耗时：两个批次均为顺序执行；单份约 40–60s（概要/md）、50–80s（季报）、100–200s（招募说明书，含 MinerU 解析 + LLM 元数据 + BGE 嵌入 + 入库）。
-- **元数据漂移处理**：首轮核验发现 1 处 title 漂移——安心回报季报 title 为「易方达安心回报债券型证券投资基金-2026年第3季度报告」（带连字符，manifest 无连字符）。原因：元数据 LLM 返回带连字符 title，规则层正确 title（无连字符）因 `_prefer_rule_title` 仅在规则串更长时采纳而被 LLM 覆盖（LLM 输出非确定性）。用正式 `POST /api/documents/{doc_id}/reimport` 对该文档重试 1 次（11:22:23–11:23:41，78.6s）→ title 变为与 manifest 一致的「易方达安心回报债券型证券投资基金2026年第3季度报告」，chunks 仍 50。**建议**：后续由 A 加固 title 标点归一/规则优先（下次改动 `c_metadata` 时一并加单测）。
+- **元数据漂移处理**：首轮核验发现 1 处 title 漂移——安心回报季报 title 为「易方达安心回报债券型证券投资基金-2026年第3季度报告」（带连字符，manifest 无连字符）。原因：元数据 LLM 返回带连字符 title，规则层正确 title（无连字符）因 `_prefer_rule_title` 仅在规则串更长时采纳而被 LLM 覆盖（LLM 输出非确定性）。用正式 `POST /api/documents/{doc_id}/reimport` 对该文档重试 1 次（11:22:23–11:23:41，78.6s）→ title 变为与 manifest 一致的「易方达安心回报债券型证券投资基金2026年第3季度报告」，chunks 仍 50。**建议**：后续由 A 加固 title 标点归一/规则优先（下次改动 `c_metadata` 时一并加单测）——✅ **已完成**（2026-12-22 14:10，fix `d2e3c81` 合并；见本报告「2026-12-22 14:10：title 标点归一加固」）。
 - 最终 `import_tasks`：20 条（19 次首次导入 + 1 次重试）全部 `completed`。
 
 ## 3. 库内核对（只读；`temp-files/verify_o5.py` → `verify_o5_result.json`，**17/17 PASS**）
@@ -502,7 +502,7 @@ uv run pytest tests/web/query_server/test_real_integration.py -m integration -v
 
 - O5：代码/测试/报告已合并 `47019cd`；**库内已全量重导并核对通过（19 文档 / 1561 chunks / Milvus live 1561）**；8+8 复跑全绿。
 - RW-003 / RW-004：✅ VERIFIED / CLOSED；RW-005：冒烟口径 VERIFIED（Q01/Q07/Q14 通过），全量口径（Q05/Q06/Q13、`false_refusal_rate ≤ 0.1`）留待后续全量阶段。
-- 剩余待办：**O3（待选方案）**、**O4（待做）**、**O6（backlog）**、**25+25 全量评测与 RAGAS 优化**、**Neo4j GraphRAG**（后续优化阶段）；title 标点归一加固建议交 A。
+- 剩余待办：**O3（待选方案）**、**O4（待做）**、**O6（backlog）**、**25+25 全量评测与 RAGAS 优化**、**Neo4j GraphRAG**（后续优化阶段）；title 标点归一加固建议交 A——✅ 已完成（`d2e3c81`）。
 - 运行中服务：8001/8002 由 main shell 后台启动（2h 超时，约 12:59 前有效）；如被带停，用独立 PowerShell `scripts\start_all.ps1` 重启。
 
 # 2026-12-22 11:40–11:55：合并 O4/O3（B）+ D O3 前端验证；离线 728 passed；8+8 与真实 SSE 复验全绿
@@ -553,3 +553,33 @@ uv run pytest tests/web/query_server/test_real_integration.py -m integration -v
 | 剩余 | **O6 backlog**；**25+25 全量评测 + RAGAS 评估优化**；**Neo4j GraphRAG**（后续阶段）；**2 份留测资料概要**仍供导入页手工上传演示（`data/seed/易方达消费行业股票A-…资料概要…pdf`、`data/seed/易方达沪深300ETF联接A-…资料概要…pdf`） |
 
 演示步骤（摘要）：`scripts\start_all.ps1`（或两服务已在 8001/8002 运行）→ `check_health.py` → admin `http://localhost:8001/` 上传/重导/查看元数据与 chunk → user `http://localhost:8002/` 提问（流式回答、引用芯片、来源卡片、阶段进度、联网胶囊、天气/通用/拒答与徽标）→ admin 检索页查看链路 Langfuse → `eval/run_eval.py` 与 `--tool-cases eval/smoke/tools.jsonl` 跑 8+8 功能冒烟。
+
+
+# 2026-12-22 14:10：title 标点归一加固（A）合并与验证 — 已完成
+
+## 1. 取提交与范围核对
+
+- 从本地工作树 fetch A（`feat/import-processor` @ `30fe18d`；A 分支未推远端）：`git log --oneline main..FETCH_HEAD` 仅 3 笔，顺序为 fix → test → docs：
+  - `813bb1f fix(import_processor): prefer rule title on punctuation-only differences`
+  - `ee32ac5 test(import_processor): title punctuation canonicalization regressions`
+  - `30fe18d docs(import_processor): title punctuation normalization hardening report`
+- `git diff --name-only main...FETCH_HEAD`：`processor/import_processor/nodes/c_metadata.py`、`tests/processor/import_processor/test_metadata_node.py`、`docs/reports/import-processor.md`（+203/-9）；**在允许范围内，无越界**；未改 `contracts/` `utils/` `config/` `eval/` `web/` `data/seed/`；未新增字段/契约变更（无需 CR）。
+
+## 2. 合并
+
+- 在 main 上按顺序 cherry-pick（无冲突）：`d2e3c81`（fix）→ `404b567`（test）→ `9b35e7a`（docs）。
+- 实现要点：新增 `_TITLE_SEPARATOR_RE` 与 `_canonical_title()`（去空白与常见分隔标点，保留括号及其内容）；`_prefer_rule_title()` 判定顺序：空 → False；canonical 相同（仅空格/分隔标点差异，含两串相同）→ True（采用规则标题）；规则标题以 LLM 标题为前缀（原串或 canonical）→ True；保留原「简称 + 同文档后缀且规则更长」→ True；其余无关 LLM 标题 → False。未改 `extract_title` / `product_name` / `product_type` / `risk_level` / `effective_date` / `source_type` 规则。
+
+## 3. 测试与只读核验
+
+- `uv run pytest tests/processor/import_processor -m "not integration"` → **281 passed, 5 deselected**（加固前 258，新增 23 项参数化/用例全过）。
+- 全量 `uv run pytest -m "not integration" -q` → **751 passed, 78 deselected, 0 failed**（16.60s；原 728 + 新增 23）。
+- 只读核验（不写库、不重导）：
+  - `_prefer_rule_title("易方达安心回报债券型证券投资基金-2026年第3季度报告", "易方达安心回报债券型证券投资基金2026年第3季度报告")` → **True**；
+  - 无关 LLM 标题：`_prefer_rule_title("LLM 标题", …)` → **False**；`_prefer_rule_title("产品说明书", …)` → **False**；完全相同标题 → True；
+  - 库内只读：`documents=19` 全 `completed`；title 与 `data/seed/manifest.json` 漂移 **0**（安心回报季报 title「易方达安心回报债券型证券投资基金2026年第3季度报告」，chunks 50）；Mongo `chunks=1561`；Milvus `fin_chunks_v1` live **1561** / stats 1561；2 份留测资料概要不在库 → **现有 19 份数据无需重导**。
+
+## 4. 状态
+
+- 「建议 A 加固 title 标点归一」→ ✅ **已完成**（fix `d2e3c81` 合并 `9b35e7a`）。
+- 剩余：**O6 双进程 BGE-M3（backlog）**、**25+25 全量评测 + RAGAS 评估优化（下一阶段，见 `docs/evaluation/roadmap.md`）**、**Neo4j GraphRAG（后续扩展）**、**2 份留测资料概要**（导入页手工上传演示）。
