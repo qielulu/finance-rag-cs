@@ -378,3 +378,61 @@ $ uv run pytest tests/web/query_server -m "not integration" -q
 - SSE 真实输出为 `meta → stage(retrieving/reranking/generating) → delta* → done`，`answer_source=kb`。
 - 管理员真实投资建议拒答 → `refusal_type=investment_advice`、`answer_source=refusal`；user 天气回答无拒答类型；前端既有 admin-only 徽标规则回归保持。
 - RW-003 所列 P0 崩溃、字段丢失、web_search 未传递和 stage 未转发均已解决。无新增未解决阻塞；S 侧 8+8/25+25 全量评测由 Supervisor 继续复跑。
+
+---
+
+## 9. O3 前端验证：符合契约 v1.6，无需改动
+
+已同步 `main` 到 `782c833`（契约 v1.6），对 `web/query_server/static/app.js` 的 `handleFrame`、`consumeStream`、`replacePending`、`renderMessages` 与 `refusalBadge` 做逐段核查。结论：现有实现已满足 O3，未修改任何前端代码或测试。
+
+核查点与证据：
+
+1. **`done` 整条覆盖助手消息**：`handleFrame` 的 `done` 分支调用 `replacePending(pending, data.assistant_message)`；`replacePending` 在 `state.messages` 中按 pending 对象身份找到原位置，并用完整终稿对象替换。随后 `renderMessages` 删除并重建整个 `.messages-inner`，所以早先 delta 累积的正文、旧引用区和旧工具行不会残留，也不会插入第二张助手卡片。`data.assistant_message` 的 `content/citations/refused/refusal_type/answer_source/latency_ms/trace_url/feedback` 会随对象整体替换。
+2. **早停不进入错误路径**：`done` 分支只设置 `terminal=true` 并正常渲染，不调用 `showToast`。`consumeStream` 仅在读完响应仍 `!terminal` 时抛“连接中断”；收到 `done` 后正常返回，外层 `finally` 清除 `streamController`、设置 `streaming=false` 并执行 `updateComposerState`，恢复输入框和发送按钮语义。
+3. **徽标规则保持**：`done` 终稿仍经统一 `renderAssistantMessage → refusalBadge`。`refusalBadge` 仅在 admin、`refused=true` 且 `refusal_type ∈ {investment_advice, return_guarantee, no_evidence}` 时返回徽标；user 始终返回 null。leak 终稿 `refused=false`、`refusal_type=null`、`answer_source=refusal` 时不显示拒答徽标。
+4. **预览文本不更新终稿字段**：`delta` 只追加 `pending.content` 并触发临时 Markdown 预览；不更新 citations、refusal 字段、工具行或落库态。终稿字段只来自 `done.assistant_message`。
+
+现有测试证据：
+
+- `tests/web/query_server/test_chat_stream.py::test_stream_forwards_known_stages_in_order_and_ignores_unknown`：验证 SSE 末事件 done 与最终 assistant_message 内容/answer_source。
+- `tests/web/query_server/test_chat_stream.py::test_sse_order_headers_and_final_answer_persistence`：验证正常流以最终结果落库，不采用 delta 拼接。
+- `tests/web/query_server/test_chat_stream.py::test_stream_error_persists_error_message_and_emits_error`、`test_stream_without_done_is_an_error_path`：验证仅真实异常/缺失 done 才进入 error。
+- `tests/web/query_server/frontend_behavior.test.js` 的 `refusal badges render for admin only`、`answer source labels distinguish tools, general answers, and refusals`：验证 admin/user 与 refusal/leak 场景的既有规则。
+- `tests/web/query_server/test_frontend_contract.py::test_frontend_behavior_node_suite`：在 pytest 中执行上述 Node 行为套件。
+
+另行使用 mock 8102 + 隔离无头浏览器复核了三个早停终稿场景（不写数据库终稿，只拦截 SSE 注入 delta 前缀 + done）：
+
+```json
+{
+  "user": {
+    "override": true,
+    "prefix_removed": true,
+    "badges": [],
+    "toast_hidden": true,
+    "composer_restored": true
+  },
+  "admin_refusal": {
+    "override": true,
+    "badge": ["已拒答 · 收益承诺"],
+    "toast_hidden": true,
+    "composer_restored": true
+  },
+  "admin_leak": {
+    "override": true,
+    "prefix_removed": true,
+    "badges": [],
+    "toast_hidden": true,
+    "composer_restored": true
+  },
+  "js_errors": 0
+}
+```
+
+三个场景都只有一条 user 与一条 assistant DOM、`TEMP_PREFIX` 最终不存在、未出现错误 toast、输入后发送按钮可再次发送。未发现 O3 语义缺口，因此按任务要求保持零代码改动。
+
+最终离线测试：
+
+```text
+$ uv run pytest tests/web/query_server -m "not integration"
+36 passed, 3 deselected in 0.83s
+```
