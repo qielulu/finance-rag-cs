@@ -620,3 +620,125 @@ def test_title_rule_full_name_preferred_over_llm_short_name_title(monkeypatch):
 def test_title_unrelated_llm_title_still_wins(monkeypatch):
     assert not cm._prefer_rule_title("LLM 标题", "易方达蓝筹精选混合型证券投资基金基金产品资料概要（更新）")
     assert cm._prefer_rule_title("易方达沪深300ETF联接基金-2026年第3季度报告", "易方达沪深300交易型开放式指数发起式证券投资基金联接基金2026年第3季度报告")
+
+
+# --------------------------------------------------------------------- title punctuation normalization
+ANXIN_RULE_TITLE = "易方达安心回报债券型证券投资基金2026年第3季度报告"
+
+
+def test_prefer_rule_title_hyphenated_llm_title_uses_rule_title():
+    assert cm._prefer_rule_title(
+        "易方达安心回报债券型证券投资基金-2026年第3季度报告", ANXIN_RULE_TITLE
+    ) is True
+
+
+@pytest.mark.parametrize(
+    "llm_title",
+    [
+        "易方达安心回报债券型证券投资基金-2026年第3季度报告",  # ASCII hyphen
+        "易方达安心回报债券型证券投资基金—2026年第3季度报告",  # em dash
+        "易方达安心回报债券型证券投资基金–2026年第3季度报告",  # en dash
+        "易方达安心回报债券型证券投资基金－2026年第3季度报告",  # full-width hyphen
+        "易方达安心回报债券型证券投资基金_2026年第3季度报告",  # underscore
+        "易方达安心回报债券型证券投资基金 2026年第3季度报告",  # space
+        "易方达安心回报债券型证券投资基金：2026年第3季度报告",  # full-width colon
+        "易方达安心回报债券型证券投资基金: 2026年第3季度报告",  # ASCII colon
+        "易方达安心回报债券型证券投资基金|2026年第3季度报告",  # ASCII pipe
+        "易方达安心回报债券型证券投资基金｜2026年第3季度报告",  # full-width pipe
+        "易方达安心回报债券型证券投资基金·2026年第3季度报告",  # middle dot
+        "易方达安心回报债券型证券投资基金•2026年第3季度报告",  # bullet
+        "易方达安心回报债券型证券投资基金，2026年第3季度报告",  # full-width comma
+        "易方达安心回报债券型证券投资基金,2026年第3季度报告",  # ASCII comma
+        "易方达安心回报债券型证券投资基金、2026年第3季度报告",  # enumeration comma
+        "易方达安心回报债券型证券投资基金/2026年第3季度报告",  # slash
+        "易方达安心回报债券型证券投资基金 - 2026年第3季度报告",  # spaced hyphen
+        ANXIN_RULE_TITLE,  # identical
+    ],
+)
+def test_prefer_rule_title_punctuation_only_variants(llm_title):
+    assert cm._canonical_title(llm_title) == cm._canonical_title(ANXIN_RULE_TITLE)
+    assert cm._prefer_rule_title(llm_title, ANXIN_RULE_TITLE) is True
+
+
+def test_prefer_rule_title_canonical_prefix_truncation():
+    # LLM only gives the fund full name (no report suffix) -> prefix of the rule title
+    assert cm._prefer_rule_title("易方达安心回报债券型证券投资基金", ANXIN_RULE_TITLE) is True
+    # LLM gives a truncated title ending with a separator
+    assert cm._prefer_rule_title("易方达安心回报债券型证券投资基金-", ANXIN_RULE_TITLE) is True
+    # LLM gives an abbreviated share short name + hyphen + document suffix (original rule kept)
+    assert cm._prefer_rule_title(
+        "易方达沪深300ETF联接基金-2026年第3季度报告",
+        "易方达沪深300交易型开放式指数发起式证券投资基金联接基金2026年第3季度报告",
+    ) is True
+
+
+def test_canonical_title_keeps_brackets_and_content():
+    assert cm._canonical_title("某基金-（更新）") == "某基金（更新）"
+    assert cm._canonical_title("易方达纯债债券型证券投资基金（易方达纯债债券A）—基金产品资料概要更新") == (
+        "易方达纯债债券型证券投资基金（易方达纯债债券A）基金产品资料概要更新"
+    )
+    # brackets are meaningful: "（更新）" must not be swallowed
+    assert cm._canonical_title("某基金（更新）") != cm._canonical_title("某基金")
+    assert cm._prefer_rule_title("某基金（更新）", "某基金") is False
+    # unrelated titles still lose
+    assert cm._prefer_rule_title("LLM 标题", ANXIN_RULE_TITLE) is False
+    assert cm._prefer_rule_title("产品说明书", ANXIN_RULE_TITLE) is False
+    # empty rule title never wins
+    assert cm._prefer_rule_title(ANXIN_RULE_TITLE, "") is False
+    assert cm._prefer_rule_title("", ANXIN_RULE_TITLE) is False
+
+
+def test_merge_metadata_hyphenated_llm_title_keeps_rule_title():
+    rule_meta = {
+        "title": ANXIN_RULE_TITLE,
+        "product_name": "易方达安心回报债券型证券投资基金",
+        "product_type": "固收类",
+        "risk_level": "R3",
+        "effective_date": "2026-10-27",
+        "source_type": "periodic_report",
+    }
+    llm_meta = {
+        "title": "易方达安心回报债券型证券投资基金-2026年第3季度报告",
+        "product_name": "易方达安心回报债券A",
+        "product_type": "固收类",
+        "risk_level": "R3",
+        "effective_date": "2026-10-27",
+        "source_type": "periodic_report",
+    }
+    merged = cm.merge_metadata(rule_meta, llm_meta, [])
+    assert merged["title"] == ANXIN_RULE_TITLE
+    assert "-" not in merged["title"]
+    # other fields unchanged by this hardening
+    assert merged["product_name"] == "易方达安心回报债券型证券投资基金"
+    assert merged["risk_level"] == "R3"
+    assert merged["effective_date"] == "2026-10-27"
+
+
+def test_metadata_node_end_to_end_hyphenated_llm_title_uses_rule_title(monkeypatch):
+    md = (
+        "# 易方达安心回报债券型证券投资基金\n\n"
+        "2026 年第 3 季度报告\n\n"
+        "报告送出日期：二〇二六年十月二十七日\n\n"
+        "基金简称 易方达安心回报债券，基金主代码 110027，本报告期末持有可转债 5,145,195 元。"
+    )
+    llm = {
+        "title": "易方达安心回报债券型证券投资基金-2026年第3季度报告",
+        "product_name": "易方达安心回报债券A",
+        "product_type": "固收类",
+        "risk_level": "R3",
+        "effective_date": "2026-10-27",
+        "source_type": "periodic_report",
+    }
+    out, _events, _minio, _calls = run_node(
+        monkeypatch,
+        md,
+        filename="易方达安心回报债券型证券投资基金-2026年第3季度报告.pdf",
+        llm=llm,
+    )
+    meta = out["metadata"]
+    assert meta["title"] == ANXIN_RULE_TITLE  # rule title without hyphen (manifest wording)
+    assert "-" not in meta["title"]
+    assert meta["product_type"] == "固收类"
+    assert meta["risk_level"] == "R3"
+    assert meta["effective_date"] == "2026-10-27"
+    assert meta["source_type"] == "periodic_report"
