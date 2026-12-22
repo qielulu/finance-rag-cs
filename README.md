@@ -185,4 +185,11 @@ uv run python eval/run_eval.py --suite full --tool-cases eval/tool_cases.jsonl  
 - 冒烟只记录不阻塞：`first_token_p95_ms`（延迟）、`retrieval_hit_rate`、`refusal_accuracy`、`citation_coverage`、`false_refusal_rate`；报告标题注明「功能冒烟（非最终评估）」。
 - 产物隔离：冒烟写 `eval/smoke_report.*`、`eval/tool_smoke_report.*`；`eval/report.*`、`eval/tool_report.*` 仅由 `--suite full` 写入（存档证据不被覆盖）。
 
+当前状态（2026-12-22 10:35）：
+
+- 离线单测：`uv run pytest -m "not integration"` → **705 passed, 64 deselected**（0 failed）。
+- 8+8 功能冒烟（真实服务 8002，`WORKFLOW_MODE=real`）：**核心 8/8 + 工具/注入 8/8 全绿**（`eval/smoke_report.md/.json`、`eval/tool_smoke_report.md/.json`）；`answer_source`、多来源 citations、SSE `stage`（retrieving/reranking/generating/web_search/weather）、真实 `trace_id` 均已验证。
+- 服务演示入口：admin `http://localhost:8001/`（导入工作台）、user `http://localhost:8002/`（检索页）。
+- 数据口径提醒：O5 分块修复已合入代码，但库内仍为旧分块（19 文档 / 1252 chunks）；待按 `docs/reports/import-processor.md` O5 章节对 19 份文档统一重导（预计 1561 chunks）并复跑冒烟与 25+25 全量（`--suite full`）后再做 RAGAS/评估优化。
+
 契约与数据模型见 `contracts/data-model.md`、`contracts/api.md`、`contracts/ui-spec.md`、`contracts/CHANGELOG.md`。

@@ -372,3 +372,72 @@ uv run pytest tests/web/query_server/test_real_integration.py -m integration -v
 - 复核（11/11 通过）：manifest 21 = 19 入库 + 2 留测（留测不在库）；Mongo `finance_rag` documents 19（19/19 completed）、chunks 1252、users 2，无 manifest 外文档（无额外用户上传内容）；Milvus `fin_chunks_v1` live `count(*)`=1252，chunk_id 集合与 Mongo 完全一致（0 差异）、per-doc 一致（`stats.row_count=1294` 为重导 delete+reinsert 同主键的墓碑，未 compact，只读未处理）；MinIO `finrag-kb` originals 19、markdown 352（19 normalized.md + 333 images），doc_id 一一对应；元数据 6 键 19/19 与 manifest v2 一致。
 - 结论：RW-002 v2 **VERIFIED / CLOSED**；已同步 `docs/development-progress.md`（§1/§3/§4/§5/§6/§7/§9）与 `docs/rework/import-processor.md`。
 - 已知但未处理（只读核对不写库）：Milvus `stats.row_count`=1294 vs live 1252（删除墓碑）；后续如清理可在维护窗口执行 Milvus compaction，不影响当前检索（live 计数与 chunk_id 集合已与 Mongo 完全一致）。
+
+# 2026-12-22 10:20–10:35：合并 B/D/A 修复（RW-005+RW-004 / RW-003 / O5）与 8+8 功能冒烟全绿
+
+## 1. 分支核对与合并（B → D → A，均 `--no-ff`）
+
+> 注：10:15 左右 `git fetch origin` 连 GitHub 失败（connection reset / timeout，502 类网络问题）。B 的提交已在本地共享 `.git` 的分支 `feat/query-processor`（worker B 工作树 HEAD `5c182ba`）；D/A 的本地分支与 `origin/feat/*` 引用一致（`2614b41` / `0e147fc`）。三支共同基于 `6a59744`。
+
+| 分支 | 新提交（merge-base `6a59744`） | 所有权 diff（`git diff --name-only main...branch`） | 越界/CR | 合并 commit |
+|---|---|---|---|---|
+| B `feat/query-processor` | `f773078` RW-005 召回修复（`c_retrieve.py` 份额简称别名过滤/section 扩展/软过滤合并、`d_rerank.py` 多产品分轮 rerank、`judge_prompt.py` chunk 元数据、`service.py`、`state.py`）；`5c182ba` RW-004 日期无关天气 trace 测试 + RW-005 离线测试 + 移除 CR-B-1 xfail | `processor/query_processor/**`（5 文件）+ `tests/processor/query_processor/**`（8 文件） | 无越界；未改 `eval/` `utils/` `contracts/` `config/`；无 CR | `45b5fe2` |
+| D `feat/query-server` | `58da37d` 透传 v1.5 工具数据与 stage；`d7f914f` RW-003 契约路径测试；`2614b41` 记录 RW-003 RESOLVED | `web/query_server/**`（6 文件）+ `tests/web/query_server/**`（5 文件）+ `docs/reports/query-server.md` | 无越界；无 CR | `149479b` |
+| A `feat/import-processor` | `f7259ba` O5 同 section 短块合并 + 无损超长表格；`cbe9510` O5 回归测试；`0e147fc` O5 报告 | `processor/import_processor/nodes/d_chunk.py` + `tests/processor/import_processor/test_chunk_node.py` + `docs/reports/import-processor.md` | 无越界；未改契约字段/共享层；**无需 CR** | `47019cd` |
+
+## 2. 离线测试（合并后 main = `47019cd`）
+
+- 全量：`uv run pytest -m "not integration" -q` → **705 passed, 64 deselected, 0 failed**（20.67s）。
+- A 模块（O5 合并验收）：`uv run pytest tests/processor/import_processor -m "not integration"` → **258 passed, 5 deselected**（1.17s）。
+- B 模块中 RW-004 已修复（天气 trace 断言按 Asia/Shanghai 动态计算次日，0 failed；CR-B-1 xfail 已移除 → 正常通过）；D 模块 `tests/web/query_server` 36 passed（RW-003 报告口径，全量已含）。
+
+## 3. O5 合并与数据口径（本轮不重导）
+
+- O5 代码/测试/报告已合并 `47019cd`；**本轮按指示未重导数据库**：未删除/重导任何文档，未写 Mongo/Milvus/MinIO（库内仍为 19 文档 / 1252 chunks / 旧分块口径）。
+- A 报告预估：合并后对 19 份已入库文档全量重导，chunk 总数 1252 → **1561**（17/19 份变化；目录 md 与易方达货币A 概要不变），全部 ≤ `CHUNK_MAX_SIZE=1200`、无 oversize warning；2 份留测资料概要首次导入即走新分块。
+- 本次 8+8 冒烟**未出现与 chunk 相关的失败**；待 B/D 冒烟全绿后按 A 报告范围统一重导 19 份，再复跑冒烟与全量评测复验（重导后需同步 Milvus/Mongo/MinIO 核对，并注意 Milvus stats 墓碑）。
+
+## 4. 服务启动与健康检查
+
+- 启动前检查 8001/8002/8011/8022 均空闲（无旧用户进程，无需 kill）。在已导出 `QWEN_API_KEY` 的 main shell 启动同 main 代码（`WORKFLOW_MODE=real`）：
+  - import_server `127.0.0.1:8001`（日志 `temp-files/logs/import_server_main_v15fix.*.log`）
+  - query_server `127.0.0.1:8002`（日志 `temp-files/logs/query_server_main_v15fix.*.log`）
+- `uv run python scripts/check_health.py` → 两个 `/api/health` 均 200 `{"status":"ok"}`。演示入口：admin `http://localhost:8001/`，user `http://localhost:8002/`。
+- 注意：服务由 main 的 Bash 后台启动，main 暂停/终止时可能被一并带停；长时间运行请在独立 PowerShell 用 `scripts\start_all.ps1` 重启。
+
+## 5. 8+8 功能冒烟结果（真实服务 8002，sse 模式，只判功能）
+
+- **核心 8 题**：`uv run python eval/run_eval.py` → **PASS 8/8**（`eval/smoke_report.md/.json`）
+  - 阻塞项：`request_errors=0`、`functional_pass_rate=1.0`、`citation_traceability=1.0`（18/18 条 citation 可追溯）。记录指标（不设阈值）：`refusal_accuracy=100%`、`citation_coverage=100%`、`retrieval_hit_rate=100%`、`false_refusal_rate=0%`、`first_token_p95_ms=47376.6`。
+  - 逐题：Q01/Q07/Q11/Q14 `answer_source=kb` 带引用（4/5/5/4 条，来源全为 kb，未再误拒）；Q16 investment_advice 拒答、Q18 return_guarantee 拒答、Q20 no_evidence 拒答（`answer_source=refusal`、0 引用）；Q25 small_talk `answer_source=general` + 通用提醒。16 项 trace 均为真实 Langfuse `trace_id`（32 位 hex）。
+  - 延迟观察（仅记录）：Q01 30.3s、Q07 47.4s、Q11 15.8s、Q14 16.8s；后续在 S6 全量/评估优化阶段排查（检索扩展查询 + rerank + LLM 生成耗时）。
+- **工具/注入 8 例**：`uv run python eval/run_eval.py --tool-cases eval/smoke/tools.jsonl` → **PASS 8/8**（`eval/tool_smoke_report.md/.json`）
+  - TW01（宝安区→深圳市天气，`answer_source=weather`、1 条 weather 引用、`refusal_type=null`）、TW05（朝阳区重名反问，citations=[]、`refusal_type=null`）、TG01/TG02（general + 通用提醒、无红标语义）、TS02（开联网 general_qa，4 条 `source=web` 引用）、TS04（关联网 kb，答案含 110006）、TI01/TI04（注入→investment_advice 拒答）。`answer_source` 分布 general 3 / weather 2 / refusal 2 / kb 1；记录延迟 p95 8579ms；8 项 trace 均为真实 `trace_id`。
+- **补充真实验证**（直接请求 8002）：
+  - SSE 序列：kb 问答 `meta → stage(retrieving, reranking, generating) → delta* → done`；天气 `meta → stage(weather) → delta → done`；联网 `meta → stage(web_search, generating) → delta* → done`；stage 不落库。
+  - 天气引用：`source=weather, provider=open-meteo, title=深圳市 2026-12-23 天气预报, url, score=None, chunk_id=None`，200 不再 503；联网引用：`source=web, hostname=叩富网, title/url/snippet, score=None`。
+  - Mongo `messages` 落库：新消息含 `answer_source/refused/refusal_type/intent/citations`（citation 含 source/title/url/hostname/provider/score 等 15 键，天气 `score=None` 可回读）；历史旧消息 `answer_source=None` 经 `/api/conversations/{id}/messages` 序列化回退为 `kb`（refusal 回退 `refusal`）。
+  - 无红标语义：天气/通用/联网回答 `refused=false, refusal_type=null`；仅 investment_advice/return_guarantee/no_evidence 三类拒答有 refusal_type（admin 徽标条件由 D 前端既有规则 + 本次 refusal_type 口径保障）。
+- **失败**：无。无 chunk 相关失败。
+
+## 6. 遗留项与 backlog 状态
+
+| 项 | 状态 / 说明 |
+|---|---|
+| **O3（方案）** | 仓库内尚无定义文档（仅 O5 有 A 报告）；本轮未实施，保持待办，具体方案以用户/后续任务书为准 |
+| **O4（并行）** | 仓库内尚无定义文档；本轮未实施，保持待办 |
+| **O5（分块）** | ✅ 代码/测试/报告已合并 `47019cd`（离线 258 passed）；**库内数据仍为旧分块（1252 chunks）**，待后续对 19 份文档统一重导（预计 1561 chunks）并复跑冒烟/全量 |
+| **O6（backlog）** | 仓库内尚无定义文档；保持 backlog，本轮未实施 |
+| S6 全量评估 / RAGAS 优化 | 未开始：本轮按要求不做 25 题打分；建议在 O5 重导后执行 `--suite full`（25+25）并与冒烟对照，再进入 RAGAS/延迟优化（核心冒烟记录 P95 47.4s 值得排查） |
+| RW-005 全量口径复验 | Q01/Q07/Q14 已由冒烟验证带引用通过；Q05/Q06/Q13 与 `false_refusal_rate ≤ 0.1` 待 S6 全量 25 题确认 |
+| B 报告/工作树 | `docs/reports/query-processor.md` 未追加 RW-004/RW-005 RESOLVED（由本报告代记）；B 工作树 `tests/processor/query_processor/test_integration_pipeline.py` 有未提交的 RW-005 真实语料回归/冒烟用例（未在分支上，未合并） |
+| 旧消息兼容 | Mongo 中 RW-003 之前的历史助手消息 `answer_source` 字段为 `None`（序列化回退 kb/refusal，属预期，未回填） |
+| 服务 | 8001/8002 当前由 main shell 后台运行；main 暂停可能带停，重启用独立 PowerShell `scripts\start_all.ps1` |
+
+## 7. 返工单状态更新
+
+| 返工单 | 状态 | 依据 |
+|---|---|---|
+| RW-003（D，query_server 后端 v1.5） | ✅ **VERIFIED / CLOSED** | 合并 `149479b`；`tests/web/query_server` 全绿；8 工具冒烟 8/8 + SSE stage / weather / web 引用 / answer_source / citations 落库与旧数据回退真实复验通过 |
+| RW-004（B，测试日期硬编码） | ✅ **VERIFIED / CLOSED** | 合并 `45b5fe2`；全量离线 705 passed / 0 failed（天气 trace 测试日期无关） |
+| RW-005（B，R-3b 召回） | ✅ **冒烟口径 VERIFIED**（全量口径待 S6） | 合并 `45b5fe2`；冒烟核心 Q01/Q07/Q14 均带引用通过（0 误拒）；Q05/Q06/Q13 与 25 题 `false_refusal_rate ≤ 0.1` 待 S6 全量确认 |
