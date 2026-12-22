@@ -446,3 +446,66 @@ uv run pytest tests/processor/query_processor/test_integration_components.py -m 
 - RW-005 为 **冒烟口径 VERIFIED**（Supervisor 记录）：冒烟核心 Q01/Q07/Q14 均带引用通过、0 误拒。
 - **待 S6 全量确认**：Q05/Q06/Q13 三题在全量 25 题中的表现，以及 `false_refusal_rate ≤ 0.1`（将在 O5 统一重导后跑 `run_eval.py --suite full`）。
 - 遗留：`8f8ca5b` 的集成用例未执行、尚未合并进 main（需 Supervisor 下次合并 `feat/query-processor` 时并入）；分支远端因 GitHub 502 暂未推送（提交 `f773078`/`5c182ba` 已在 `origin/main`）。
+
+---
+
+## O4：首轮（无历史）意图识别 LLM 与 query embedding 并行
+
+> 来源：Supervisor O4 直接执行项（低风险性能优化）。未改 `contracts/`、`utils/`、`config/`、`eval/`、`web/`；未改判题/合并/低分触发逻辑；未换模型；未新增 stage/事件/trace span。
+
+### 接入点
+
+- 接入 `nodes/a_intent.py`（先读 `precheck_intent`：关键词预检只返回 `return_guarantee / investment_advice / weather` 或 `None`，拒答与天气在 LLM 之前就定路由，因此**关键词已定性为拒答/天气时不启动 LLM、不预取**；`general_qa`/`small_talk` 只能由意图 LLM 判定）。
+- 仅当 `history` 为空、且 `precheck_intent(question) is None`（会调用意图 LLM）时，调用 `_classify_intent_with_prefetch(question)`：
+  1. 意图 LLM（`chat_json`）在后台线程 `qp-intent-llm` 中执行；
+  2. 当前（图）线程最多等待 `INTENT_EMBED_GRACE_SECONDS = 0.05` 秒；若 LLM 已返回（离线 mock、极快小模型），则不做预取，后续仍由 `c_retrieve` 正常编码（结果与旧逻辑逐字节一致）；
+  3. 若 LLM 仍在途，当前线程调用 `c_retrieve.embed_query_locked(question)`（与现网 `c_retrieve` 同一 `utils.embedding_utils.embed_query`：dense+sparse、同模型/参数），随后等待 LLM 线程结束（线程总在节点返回前 join，无遗留后台任务）；
+  4. 仅当意图最终为 `product_qa`（含 LLM 失败/非法枚举 fail-open）且无历史时，把 `{"query", "dense", "sparse"}` 写入内部 state 字段 `embed_prefetch`；其他意图结果直接丢弃。
+- `c_retrieve.run`：仅当 `embed_prefetch` 存在、`prefetch["query"] == rewritten_query`、`dense` 非空、`sparse` 为 dict 时直接复用，不再调用 embedding；否则按原逻辑 `embed_query` 并保留原 `EMBEDDING_UNAVAILABLE` 错误路径。有历史时 `a_intent` 不产生预取，`rewrite` 可能改写查询，天然不复用；即使被注入，query 不一致也不复用。
+- `embedding` span 仍在 `c_retrieve` 原位置创建，input/output 形状不变；不新增 span/metadata/warnings。
+
+### 改动文件
+
+| 文件 | 改动 |
+|---|---|
+| `processor/query_processor/nodes/a_intent.py` | 拆出 `_classify_with_llm`（语义不变）；新增 `_prefetch_query_embedding`（best-effort，异常吞掉返回 `None`）与 `_classify_intent_with_prefetch`（LLM 线程 + 0.05s 宽限 + 并行 embedding）；`run()` 仅在无历史且关键词预检为 `None` 时走并行路径，`product_qa` 时把 `embed_prefetch` 写入 state。 |
+| `processor/query_processor/nodes/c_retrieve.py` | 新增模块级 `_EMBED_LOCK` 与 `embed_query_locked()`；主查询优先复用匹配的 `embed_prefetch`，不匹配/缺失则正常编码；扩展查询（章节扩展）及主编码均经 `embed_query_locked` 串行化。 |
+| `processor/query_processor/state.py` | 内部字段 `embed_prefetch: dict`（不进入契约输出/trace）。 |
+| `tests/processor/query_processor/test_o4_parallel_embedding.py`（新） | 6 个离线用例（见下）。 |
+| `docs/reports/query-processor.md` | 本节。 |
+
+### 并发与线程安全
+
+- `utils/embedding_utils.py`：懒加载有 `_lock`（docstring 标称 thread-safe），但 `_encode()` 中的 `BGEM3EmbeddingFunction.encode_queries`（FlagEmbedding/torch 模型推理）本身没有锁，不保证多线程可重入。按约束**不改 `utils/`**，在 `query_processor` 内新增模块级 `threading.Lock`（`c_retrieve._EMBED_LOCK`），所有 embedding 调用（首轮预取、主查询编码、章节扩展编码，含跨请求并发）统一经 `embed_query_locked` 串行进出，保证同一模型不会并发推理。
+- 线程模型：每个首轮请求最多 1 个短生命周期线程（意图 LLM），在 `a_intent.run` 返回前 join；embedding 在图线程中执行，不另起线程，因此无跨线程共享 state 写入；预取结果通过 `product_qa` 节点返回的 state update 传递。
+- 预取期间仍持有 `_EMBED_LOCK` 的只有当前 embedding 调用本身；无嵌套加锁，无死锁路径。
+- 失败降级：预取 embedding 抛任何 `Exception` 均被 `_prefetch_query_embedding` 吞掉（只记 warning 日志，不写 state/warnings、不产生新错误码），随后 `c_retrieve` 正常重试编码；若重试仍失败，保持原 `EMBEDDING_UNAVAILABLE` 行为。意图线程内异常沿用原 fail-open → `product_qa`。
+
+### 测试结果（离线，确定性 mock LLM/embedding）
+
+```text
+$ uv run pytest tests/processor/query_processor -m "not integration" -q
+333 passed, 68 deselected in 1.32s
+```
+
+新增 `tests/processor/query_processor/test_o4_parallel_embedding.py`（6 项）：
+
+1. `test_o4_no_history_embedding_overlaps_intent_and_is_reused`：无历史 product_qa；伪 LLM 阻塞直到 embedding 事件，调用顺序断言 `["intent_start", "embed", "intent_end"]`（并发证据）；`embed_calls == [QUESTION]`（c_retrieve 复用，只调用一次）；答案/引用/`answer_source=kb`/stage 顺序 `retrieving → reranking → generating` 不变。
+2. `test_o4_with_history_no_prefetch_and_rewritten_query_embedded_once`：有历史；无预取，按 rewritten_query 正常 embedding 一次，原问题未被 embedding。
+3. `test_o4_retrieve_ignores_prefetch_when_rewritten_query_differs`：state 中预取 query 与 rewritten_query 不同 → 忽略预取，正常编码 rewritten_query。
+4. `test_o4_prefetch_failure_falls_back_to_normal_embedding`：首次（预取）embedding 抛 `RuntimeError` → 回退 c_retrieve 正常编码，回答成功（`answer_source=kb`、有引用，无 `EMBEDDING_UNAVAILABLE`）。
+5. `test_o4_keyword_routes_do_not_start_intent_or_embedding`：关键词拒答/天气路径 `intent_calls == []`、`embed_calls == []`。
+6. `test_o4_llm_general_route_does_not_embed_kb_query`：LLM 判 general_qa（快速 mock）→ 无预取、`embed_calls == []`，无 milvus/judge。
+
+原有用例（意图、阶段事件、答案、引用、拒答、v1.5 路由、RW-005 召回、observability）全部保持通过。
+
+### 计时记录（离线 mock，不设阈值）
+
+`temp-files/o4_timing.py`（gitignored）：mock `chat_json` 300ms、mock `embed_query` 200ms，各 3 次：
+
+| 方式 | 耗时（ms） | 中位数 |
+|---|---|---|
+| 串行（intent → embed） | 501.0 / 500.7 / 500.8 | 500.8 ms |
+| O4 并行（`_classify_intent_with_prefetch`） | 302.0 / 301.4 / 303.9 | 302.0 ms |
+
+（mock 场景约省 200ms；真实场景预期约省一个 query embedding 时间，仅记录不设阈值，未跑真实评测/25 题。）

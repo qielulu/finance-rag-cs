@@ -52,6 +52,8 @@ class QueryState(TypedDict, total=False):
     expansion_phrases: list[str]
     aspect_keywords: list[str]
     soft_filter_merged: bool
+    # O4: first-turn (no history) query embedding prefetched during intent
+    embed_prefetch: dict
 
 
 __all__ = ["QueryState"]
