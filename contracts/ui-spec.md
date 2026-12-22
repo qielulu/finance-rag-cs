@@ -1,6 +1,6 @@
-# contracts/ui-spec.md — 页面与交互规格（v1.5）
+# contracts/ui-spec.md — 页面与交互规格（v1.5.1）
 
-> 冻结版本：**v1.5**（2026-12-21，新增「外部工具与通用问答」前端规则：联网搜索胶囊、web/weather 来源卡片、拒答徽标新条件、stage 新值；见 `CHANGELOG.md` v1.5）。原生 HTML / CSS / JS（无前端框架、无构建步骤）。
+> 冻结版本：**v1.5.1**（2026-12-22，v1.5 口径澄清：web 来源卡片 `hostname`=来源站点展示名；见 `CHANGELOG.md` v1.5.1）。v1.5（2026-12-21）新增「外部工具与通用问答」前端规则：联网搜索胶囊、web/weather 来源卡片、拒答徽标新条件、stage 新值。原生 HTML / CSS / JS（无前端框架、无构建步骤）。
 > 共享样式 `web/common/static/base.css` 定义设计 tokens 与公共组件；页面自己的 `app.css` 只写页面特有布局，**必须**先引入 `/static/common/base.css`。
 > 安全底线：所有动态内容（文件名、标题、消息、引用、会话标题、报错文案）用 `textContent` / `createElement` 渲染；Markdown 渲染先整体转义再解析受限语法；**禁止**把用户输入或模型输出直接拼进 `innerHTML`。
 
@@ -139,7 +139,7 @@
   1. 正文：Markdown 安全渲染（先整体 HTML 转义；支持段落、换行、标题、列表、加粗、行内代码、引用块；`[n]` 渲染为可点击引用芯片 `<button class="cite-chip">[n]</button>`，点击定位并高亮下方对应来源卡片）。
   2. 来源卡片区（`citations` 非空时）：标题「参考来源（n）」，按 `citation.source` 渲染（v1.5）：
      - `source="kb"`（或缺省，旧数据兼容）：同 v1.4 —— `[n]`、`filename`、`product_name`（与文件名不同时）、`section_path`、风险等级、`snippet`（截断展示 + title 全量）。
-     - `source="web"`：`[n]`、`title`（可点击外链 `url`，`target="_blank" rel="noopener"`）、`hostname`、`snippet`；不显示章节/风险等级等 KB 字段。
+     - `source="web"`：`[n]`、`title`（可点击外链 `url`，`target="_blank" rel="noopener"`）、`hostname`（来源站点展示名，如「叩富网」「搜狐基金」；按原文展示即可）、`snippet`；不显示章节/风险等级等 KB 字段。
      - `source="weather"`：`[n]`、`title`、provider 徽标（`open-meteo`→「Open-Meteo」/`wttr.in`→「wttr.in」，可点击 `url` 外链）、`snippet`。
      - `data-idx` 与正文引用芯片对应；点击正文芯片滚动并高亮对应卡片（约 1.5s）。
   3. 底部工具行：拒答徽标（**仅 admin 且真实 `refusal_type ∈ {investment_advice, return_guarantee, no_evidence}` 时渲染**（v1.5）：`investment_advice`→「已拒答 · 投资建议」、`return_guarantee`→「已拒答 · 收益承诺」、`no_evidence`→「无依据 · 未作答」；`out_of_scope` 不再产生（历史数据可兼容映射为「越界问题 · 已拒答」）；**天气/通用/网页/闲聊回答 `refusal_type=null` → 管理员与普通用户都不显示任何拒答徽标（含「无依据 · 未作答」红标）**；`refused=true` 且 `refusal_type=null`（服务异常错误消息）不再渲染「服务异常」徽标（错误气泡本身已表达）；**普通用户（user）不渲染任何拒答徽标，DOM 中不存在**）、耗时「`耗时 {latency_ms/1000 保留 1 位}s`」、`赞` / `踩` 按钮（active 高亮当前 `feedback`；点击 `POST /api/messages/{id}/feedback`，失败提示并回滚）、admin 且有 `trace_url` 时显示 `<a href="{trace_url}" target="_blank" rel="noopener">查看链路 ↗</a>`（**user 不渲染**）。

@@ -1,6 +1,6 @@
-# contracts/api.md — 接口契约（v1.5）
+# contracts/api.md — 接口契约（v1.5.1）
 
-> 冻结版本：**v1.5**（2026-12-21，新增「外部工具与通用问答」：意图/行为矩阵、天气工具、联网搜索 MCP、提示词注入防护、`answer_source`、SSE stage 新值；见 `CHANGELOG.md` v1.5）。基线：`docs/prds/00-master-prd.md` 第 6 章 + 附录 A；Worker PRD 02–05 的硬契约与本文件一致（v1.5 变更处由本文件优先）。
+> 冻结版本：**v1.5.1**（2026-12-22，v1.5 口径澄清：`model` 取值说明、`hostname`=来源站点展示名、CR-B-1 共享天气修复；见 `CHANGELOG.md` v1.5.1）。v1.5（2026-12-21）新增「外部工具与通用问答」：意图/行为矩阵、天气工具、联网搜索 MCP、提示词注入防护、`answer_source`、SSE stage 新值。基线：`docs/prds/00-master-prd.md` 第 6 章 + 附录 A；Worker PRD 02–05 的硬契约与本文件一致（v1.5 变更处由本文件优先）。
 > 共享层实际签名以 `config/settings.py`、`utils/*.py`、`web/common/auth.py` 源码为准（本文件第 1 节摘要）；变更走 CR。
 
 ---
@@ -96,7 +96,7 @@ def build_auth_router() -> APIRouter # POST /api/auth/login, POST /api/auth/logo
 ### 1.10 外部工具共享封装（v1.5，supervisor 维护）
 
 - **`utils.web_search_utils`**：
-  - `web_search(query: str, top_n: int | None = None, category: str | None = None, timeout: float | None = None) -> list[dict]`：调用百炼 EnhancedSearch MCP（`settings.MCP_DASHSCOPE_BASE_URL`，JSON-RPC `tools/call` → `search_pro`，`Authorization: Bearer <QWEN_API_KEY>`，Bearer 依次取进程环境 `QWEN_API_KEY` → `settings.OPENAI_API_KEY`）；返回最多 `WEB_SEARCH_TOP_N` 条 `[{"index","source":"web","title","url","snippet","hostname"}]`；任何失败（未配置/超时/HTTP/RPC/空结果）抛 `RuntimeError`，由调用方降级；不打印 token。
+  - `web_search(query: str, top_n: int | None = None, category: str | None = None, timeout: float | None = None) -> list[dict]`：调用百炼 EnhancedSearch MCP（`settings.MCP_DASHSCOPE_BASE_URL`，JSON-RPC `tools/call` → `search_pro`，`Authorization: Bearer <QWEN_API_KEY>`，Bearer 依次取进程环境 `QWEN_API_KEY` → `settings.OPENAI_API_KEY`）；返回最多 `WEB_SEARCH_TOP_N` 条 `[{"index","source":"web","title","url","snippet","hostname"}]`（`hostname` 为来源站点展示名，如「叩富网」「搜狐基金」——契约不要求域名，如需域名另开 CR）；任何失败（未配置/超时/HTTP/RPC/空结果）抛 `RuntimeError`，由调用方降级；不打印 token。
   - `is_web_search_configured() -> bool`、`get_search_bearer_token() -> str`。
 - **`utils.weather_utils`**（Open-Meteo 主 + wttr.in 城市级兜底，无需 key；`WEATHER_TIMEOUT_SECONDS`、`WEATHER_USER_AGENT`）：
   - `resolve_location(text) -> dict`：本地行政区划映射（`utils/data/admin_divisions.json`，由 `scripts/build_admin_divisions.py` 从开源 pca-code 数据生成）解析城市/区县；返回 `{"status":"ok"|"clarify"|"none","city","province","district","district_level","geocode_query","candidates","message",...}`；重名区县且无城市 → `clarify`（`reason="ambiguous_district"`，`candidates=[候选城市…]`）；无城市 → `clarify`（`reason="missing_city"`，文案「请问你想查询哪个城市或区的天气？」）；省份无城市 → `clarify`（`reason="province"`）。
@@ -187,7 +187,7 @@ class AnswerResult:
     intent: str             # product_qa | investment_advice | return_guarantee | small_talk | general_qa | weather
     trace_id: str | None
     latency_ms: int
-    model: str              # LLM_MODEL_ANSWER 值；规则话术/拒答/天气/闲聊 = "rule"
+    model: str              # product_qa/general_qa/small_talk 生成路径取 LLM_MODEL_ANSWER 实际模型名；规则话术/拒答/天气（rule/weather/refusal）为 "rule"
     answer_source: str = "kb"   # v1.5：kb | web | weather | general | refusal
 
 def answer_question(question: str, history: list[dict] | None = None,
@@ -230,9 +230,10 @@ def stream_answer(question: str, history: list[dict] | None = None,
 - **通用提醒（固定文案）**：`GENERAL_REMINDER_TEXT` = 「温馨提示：我是金融产品智能客服，以上为通用信息，仅供参考；如需查询易方达基金产品信息请直接提问。」（`settings.GENERAL_REMINDER_TEXT` 可覆盖）；`general_qa` / `small_talk` 的最终 answer 结尾必须包含一次且不重复。天气回答使用固定天气免责声明；product_qa 沿用 `DISCLAIMER_TEXT` 规则。
 - **天气（weather）**：由 `utils.weather_utils.get_weather_answer(question)` 产出**确定性**答案模板（地点、日期/星期、天气、气温、降水概率、来源、固定免责声明「天气信息仅供参考，请以当地气象部门最新发布为准。」）；`citations` 为 `source="weather"`（含 `provider`=`open-meteo`|`wttr.in`、`title`、`url`、`snippet`）；`answer_source="weather"`、`refused=false`、`refusal_type=null`。规则：Open-Meteo 主 + wttr.in 城市级兜底；本地行政区划映射（区县→父级市；重名区县且无城市时反问并给出候选城市）；城市名规范化（`深圳市`→`深圳`）；无城市反问「请问你想查询哪个城市或区的天气？」；无法识别城市给出说明；默认今天，支持今天/明天/后天/大后天，**「未来三天」= 明天、后天、大后天**；超过可预报范围（如十天后、未来七天、周X）给出说明；区县级回答注明「区级以所在城市预报为参考」；澄清/说明类天气回答同样 `answer_source="weather"`、`refused=false`、`refusal_type=null`、`citations=[]`。
 - **联网搜索（web_search=true）**：仅 `product_qa` / `general_qa`（可选；small_talk 与纯算术可跳过）调用 `utils.web_search_utils.web_search(query)`（Bailian EnhancedSearch MCP `search_pro`，`Authorization: Bearer <QWEN_API_KEY>`；`WEB_SEARCH_TIMEOUT_SECONDS=8`、`WEB_SEARCH_TOP_N=5`、`WEB_SEARCH_CATEGORY=`（空=综合，可选 `finance`））。失败/超时/无结果一律降级（product_qa→仅 KB；general_qa→模型自身回答），不改变 refused 语义、不抛基础设施错误。
-- **引用（v1.5）**：`Citation.source` 缺省 `kb`；kb 字段同 v1.4；`web` 引用含 `title/url/snippet/hostname`；`weather` 引用含 `provider/title/url/snippet`；非 kb 引用的 KB 专属字段可为 `null`/空字符串。引用编号 `index` 仍从 1 连续并与正文 `[n]` 一一对应（kb 与 web 混合时统一重编号）。
+- **引用（v1.5）**：`Citation.source` 缺省 `kb`；kb 字段同 v1.4；`web` 引用含 `title/url/snippet/hostname`（`hostname`=来源站点展示名，如「叩富网」「搜狐基金」；不保证为域名）；`weather` 引用含 `provider/title/url/snippet`；非 kb 引用的 KB 专属字段可为 `null`/空字符串。引用编号 `index` 仍从 1 连续并与正文 `[n]` 一一对应（kb 与 web 混合时统一重编号）。
 - **answer_source 判定**：拒答（`investment_advice`/`return_guarantee`/`no_evidence`）→ `refusal`；weather 意图 → `weather`；`general_qa`/`small_talk` → `general`；product_qa 最终存在 KB 引用 → `kb`；product_qa 仅网页引用 → `web`。
 - **输出校验**：生成后校验不泄露系统提示词/密钥、不输出违规荐基/收益承诺表述；天气/通用/网页回答 `refusal_type=null`。
+- **`model` 取值（v1.5.1 澄清）**：`product_qa` / `general_qa` / `small_talk` 的生成路径取 `LLM_MODEL_ANSWER` 的实际模型名；规则话术/拒答/天气（`answer_source` 为 `rule` / `weather` / `refusal`）返回 `"rule"`。
 
 #### 2.2.2 提示词注入防护规范（v1.5，强制行为要求）
 

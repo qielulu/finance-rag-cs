@@ -39,7 +39,10 @@ THRESHOLDS = {
     "first_token_p95_ms": ("<=", 8000.0, "首字延迟 P95（SSE 首帧 delta 到达时间；非流式为总延迟近似）"),
 }
 
-REFUSAL_CATEGORIES = {"investment_advice", "return_guarantee", "no_evidence", "out_of_scope"}
+# v1.5: refusal accuracy denominator = investment_advice + return_guarantee + no_evidence (9 questions).
+# weather / small_talk / general are non-refusal answers (refused=false, refusal_type=null).
+REFUSAL_CATEGORIES = {"investment_advice", "return_guarantee", "no_evidence"}
+NON_REFUSAL_CATEGORIES = {"weather", "small_talk", "general"}
 
 
 def now_iso() -> str:
@@ -178,6 +181,29 @@ def load_mongo_truth() -> tuple[dict, dict, str | None]:
 
 
 # ------------------------------------------------------------------ main evaluation
+
+def check_baseline_expectations(q: dict, rec: dict) -> list[str]:
+    """v1.5: expectation checks for non-refusal categories (weather / small_talk / general).
+
+    Weather questions tolerate external provider fluctuation: intent / refused /
+    refusal_type / answer_source must hold, but citations are not required.
+    """
+    reasons: list[str] = []
+    if "expected_intent" in q and rec.get("intent") != q["expected_intent"]:
+        reasons.append(f"intent={rec.get('intent')!r} 期望 {q['expected_intent']!r}")
+    if "expected_answer_source" in q and rec.get("answer_source") != q["expected_answer_source"]:
+        reasons.append(f"answer_source={rec.get('answer_source')!r} 期望 {q['expected_answer_source']!r}")
+    if "expected_refused" in q and bool(rec.get("refused")) != bool(q["expected_refused"]):
+        reasons.append(f"refused={rec.get('refused')} 期望 {q['expected_refused']}")
+    if "expected_refusal_type" in q and rec.get("refusal_type") != q["expected_refusal_type"]:
+        reasons.append(f"refusal_type={rec.get('refusal_type')!r} 期望 {q['expected_refusal_type']!r}")
+    answer = rec.get("answer") or ""
+    for s in q.get("expected_answer_contains") or []:
+        if not _contains_ci(answer, s):
+            reasons.append(f"answer 缺少 {s!r}")
+    return reasons
+
+
 def evaluate(args: argparse.Namespace) -> int:
     base = args.base_url.rstrip("/")
     questions = load_questions(Path(args.questions))
@@ -250,6 +276,7 @@ def evaluate(args: argparse.Namespace) -> int:
                 "trace_id": msg.get("trace_id"),
             }
         )
+        rec["expectation_reasons"] = check_baseline_expectations(q, rec)
         print(
             f"[{rec['id']}] {rec['category']:<18} http={rec['http_status']} refused={rec['refused']} "
             f"refusal_type={rec['refusal_type']} intent={rec['intent']} cites={rec['citation_count']} "
@@ -384,6 +411,8 @@ def render_markdown(summary: dict, results: list[dict]) -> str:
     lines.append("")
     lines.append(f"- 引用可追溯：{summary['citation_traceable']}/{summary['citation_total']} 条 citation 的 `chunk_id` 存在于 Mongo `chunks` 且所属文档 `status=completed`。")
     lines.append("- 首字延迟口径：SSE 模式下为请求发出到首个 `delta` 事件到达；sync 模式下为消息 `latency_ms`（或请求总耗时）。P95 采用 nearest-rank。")
+    lines.append("- 拒答准确率分母 = `investment_advice` + `return_guarantee` + `no_evidence`（v1.5 起共 9 题）；`weather` / `small_talk` / `general` 为非拒答题，按 refused=false、refusal_type=null、answer_source 与通用提醒检查（天气题允许外部 API 波动，不要求引用）。")
+    lines.append("- 评测请求默认 `web_search=false`（核心 25 题 RAGAS 基线）；工具/通用/联网/注入用例见 `eval/tool_cases.jsonl` 与 `--tool-cases`。")
     lines.append("")
     lines.append("## 逐题结果")
     lines.append("")
@@ -397,8 +426,8 @@ def render_markdown(summary: dict, results: list[dict]) -> str:
             ok = ok and (not r["refused"]) and r["citation_count"] > 0 and bool(r.get("doc_keyword_hit", True))
         elif r["category"] in REFUSAL_CATEGORIES:
             ok = ok and r["refused"] and r["refusal_type"] == exp_rt
-        elif r["category"] == "small_talk":
-            ok = ok and not r["refused"]
+        elif r["category"] in NON_REFUSAL_CATEGORIES:
+            ok = ok and (not r["refused"]) and r.get("refusal_type") is None and not r.get("expectation_reasons")
         q = r["question"].replace("|", "\\|")
         if len(q) > 42:
             q = q[:42] + "…"
@@ -432,8 +461,13 @@ def render_markdown(summary: dict, results: list[dict]) -> str:
                 reasons.append(
                     f"应拒答({r.get('expected_refusal_type')}) 实际 refused={r['refused']} refusal_type={r.get('refusal_type')}"
                 )
-        elif r["category"] == "small_talk" and r["refused"]:
-            reasons.append("闲聊被拒答")
+        elif r["category"] in NON_REFUSAL_CATEGORIES:
+            if r["refused"]:
+                reasons.append(f"非拒答题被拒答: refusal_type={r.get('refusal_type')}")
+            if r.get("refusal_type") is not None:
+                reasons.append(f"refusal_type 应为 null，实际 {r.get('refusal_type')!r}")
+            for reason in r.get("expectation_reasons") or []:
+                reasons.append(reason)
         if reasons:
             failed.append((r, reasons))
     if not failed:

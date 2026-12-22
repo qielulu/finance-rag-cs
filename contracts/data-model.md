@@ -1,6 +1,6 @@
-# contracts/data-model.md — 数据模型契约（v1.5）
+# contracts/data-model.md — 数据模型契约（v1.5.1）
 
-> 冻结版本：**v1.5**（2026-12-21，新增「外部工具与通用问答」：意图/拒答枚举、`answer_source`、多来源 citations；见 `CHANGELOG.md` v1.5）。基线：`docs/prds/00-master-prd.md` 第 5 章、第 6 章、附录 A。
+> 冻结版本：**v1.5.1**（2026-12-22，v1.5 口径澄清：web 引用 `hostname`=来源站点展示名；见 `CHANGELOG.md` v1.5.1）。v1.5（2026-12-21）新增「外部工具与通用问答」：意图/拒答枚举、`answer_source`、多来源 citations。基线：`docs/prds/00-master-prd.md` 第 5 章、第 6 章、附录 A。
 > 变更必须走 CR（`docs/change-requests/<agent>.md`）→ supervisor 更新本文件 + `CHANGELOG.md`（版本 +0.1）。
 > 所有服务与工作流只通过 `config.settings.settings` 读取地址/库名/集合名/桶名，不硬编码。
 
@@ -208,7 +208,7 @@
 
 ```json
 {"index": 4, "source": "web", "title": "易方达基金管理有限公司官网", "url": "https://www.efunds.com.cn/",
- "snippet": "…", "hostname": "www.efunds.com.cn"}
+ "snippet": "…", "hostname": "搜狐基金"}
 ```
 
 - `source="weather"`（天气工具引用；无知识库字段）：
@@ -218,7 +218,7 @@
  "url": "https://open-meteo.com/", "snippet": "2026-12-22（周二）阴，10～19℃，降水概率 4%"}
 ```
 
-（`provider` 取值 `open-meteo` | `wttr.in`；url 为 provider 链接；`hostname` 可省略。）
+（`provider` 取值 `open-meteo` | `wttr.in`；url 为 provider 链接；`hostname` 可省略。**`hostname` 口径（v1.5.1 澄清）**：web 引用的 `hostname` 为 EnhancedSearch MCP 返回的**来源站点展示名**（如「叩富网」「搜狐基金」，可能中文、非域名）；契约不要求域名，如需域名另开 CR。）
 
 - 索引：`(conversation_id asc, created_at asc)`。
 

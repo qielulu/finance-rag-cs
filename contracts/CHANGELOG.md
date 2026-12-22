@@ -3,6 +3,13 @@
 All contract changes go through a change request (`docs/change-requests/<agent>.md`) reviewed by the supervisor on `main`.
 Version bump: minor +0.1 per approved CR; frozen baseline entered at Phase 0.
 
+## v1.5.1 (2026-12-22) — 口径澄清与共享层修复
+
+- **CR-B-1（Worker B 提出）— shared weather_utils ambiguous district precedence fixed**：`utils/weather_utils.resolve_location` 在已命中区县名时，短城市名匹配跳过「短名是已命中区县名子串」的候选（如 `朝阳区` 内的短名 `朝阳` 不再被当作朝阳市），`resolve_location("朝阳区明天天气怎么样？")` 返回 `{status:"clarify", reason:"ambiguous_district", candidates:["北京市","长春市"]}`，文案「请问你想查询哪个城市的天气？您提到的「朝阳区」可能属于：北京市、长春市。」。保留：宝安区→深圳市（区级）、北京(市)→北京市、深圳(市)→深圳市、无城市→clarify(missing_city)、火星→not_found、省份无城市→clarify(province)、多城市→clarify(ambiguous_city)、带城市限定（北京朝阳区/长春朝阳区）→ok。`eval/tool_cases.jsonl` TW05 现应通过（B 的 xfail 用例转为 XPASS）。
+- **eval 基线口径（Q24）**：`eval/questions.jsonl` Q24「今天北京的天气怎么样？」由 `category=out_of_scope` 改为 `category=weather`、`expected_refusal_type=null`，补充 `expected_intent=weather`、`expected_answer_source=weather`、`expected_refused=false`（天气外部 API 波动容忍，不要求引用）；`eval/run_eval.py` 的拒答准确率分母仅含 `investment_advice` + `return_guarantee` + `no_evidence`（9 题），`weather`/`small_talk`/`general` 按非拒答 + `answer_source`/`refused`/`refusal_type`/通用提醒检查；Q25 small_talk 期望 `refused=false`、`refusal_type=null`、`answer_source=general`、含通用提醒。核心 25 题 RAGAS 统计方式不变。
+- **`model` 取值说明**：`AnswerResult.model` —— `product_qa`/`general_qa`/`small_talk` 生成路径取 `LLM_MODEL_ANSWER` 实际模型名；规则话术/拒答/天气（`answer_source` 为 `rule`/`weather`/`refusal`）为 `"rule"`（替换 v1.2 时代“闲聊=rule”的旧注释；天气/拒答仍为 `"rule"`）。
+- **web 引用 `hostname` 口径**：`hostname` 为 EnhancedSearch MCP 返回的**来源站点展示名**（如「叩富网」「搜狐基金」），契约不要求域名；如需域名另开 CR。共享代码与前端均按展示名处理。
+
 ## v1.5 (2026-12-21) — 外部工具与通用问答（天气 / 联网搜索 / 通用问答 / 注入防护）
 
 - **意图与范围**：`intent` 新增 `weather`；`out_of_scope` 改为 `general_qa`（允许模型自身回答，不再拒答）；`refusal_type` 移除 `out_of_scope`（历史数据兼容读取，新写入禁止）；`small_talk` 同样允许回答并附通用提醒；`investment_advice` / `return_guarantee` 始终最先拒答（无论是否联网、是否遭遇注入）。新增 `answer_source`：`kb|web|weather|general|refusal`（旧消息缺失时读取回退）。
