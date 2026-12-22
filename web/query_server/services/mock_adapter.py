@@ -59,8 +59,18 @@ def answer_question(
     user_id: str | None = None,
     conversation_id: str | None = None,
     web_search: bool = False,
+    selected_products: list[str] | None = None,
+    dialogue_state: dict[str, Any] | None = None,
 ) -> AnswerResultView:
-    del history, filters, user_id, conversation_id, web_search
+    del (
+        history,
+        filters,
+        user_id,
+        conversation_id,
+        web_search,
+        selected_products,
+        dialogue_state,
+    )
     if any(marker in question for marker in ("推荐", "该不该", "能不能买")):
         advice = settings.REFUSAL_ADVICE_TEXT or DEFAULT_REFUSAL_ADVICE
         return _refusal(question, "investment_advice", "investment_advice", advice)
@@ -95,6 +105,8 @@ def stream_answer(
     user_id: str | None = None,
     conversation_id: str | None = None,
     web_search: bool = False,
+    selected_products: list[str] | None = None,
+    dialogue_state: dict[str, Any] | None = None,
 ) -> Iterator[dict[str, Any]]:
     result = answer_question(
         question,
@@ -103,6 +115,8 @@ def stream_answer(
         user_id=user_id,
         conversation_id=conversation_id,
         web_search=web_search,
+        selected_products=selected_products,
+        dialogue_state=dialogue_state,
     )
     yield {
         "type": "meta",

@@ -381,7 +381,7 @@ def test_stream_trace_url_is_added_only_for_admin(
     )
 
 
-def test_stream_unauthorized_is_json(database):
+def test_stream_without_conversation_is_json_404_for_guest(database):
     from fastapi.testclient import TestClient
 
     from web.query_server.main import create_app
@@ -391,6 +391,6 @@ def test_stream_unauthorized_is_json(database):
         "/api/chat/stream",
         json={"conversation_id": "x", "question": "问题"},
     )
-    assert response.status_code == 401
-    assert response.json() == {"detail": "未登录或登录已过期"}
+    assert response.status_code == 404
+    assert response.json() == {"detail": "会话不存在"}
     client.close()

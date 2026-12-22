@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import copy
+import inspect
+from dataclasses import dataclass, field
 from typing import Any, Iterator
 
 from config.settings import settings
@@ -39,6 +41,11 @@ class AnswerResultView:
     latency_ms: int
     model: str
     answer_source: str = "kb"
+    dialogue_state: dict[str, Any] = field(default_factory=dict)
+    queried_funds: list[dict[str, str]] = field(default_factory=list)
+    emotion: str = "neutral"
+    handoff_suggested: bool = False
+    handoff_requested: bool = False
 
 
 def _read(obj: Any, name: str, default: Any = None) -> Any:
@@ -72,7 +79,7 @@ def _citation_source(value: Any) -> str:
 
 def _answer_source(value: Any, refused: bool) -> str:
     source = _text(value).strip().lower()
-    if source in {"kb", "web", "weather", "general", "refusal"}:
+    if source in {"kb", "web", "weather", "general", "refusal", "handoff"}:
         return source
     return "refusal" if refused else "kb"
 
@@ -111,7 +118,83 @@ def _convert_result(result: Any) -> AnswerResultView:
         latency_ms=int(_read(result, "latency_ms", 0) or 0),
         model=_text(_read(result, "model", "")),
         answer_source=_answer_source(_read(result, "answer_source", None), refused),
+        dialogue_state=copy.deepcopy(_read(result, "dialogue_state", {}) or {}),
+        queried_funds=_convert_queried_funds(
+            _read(result, "queried_funds", []) or []
+        ),
+        emotion=_emotion(_read(result, "emotion", "neutral")),
+        handoff_suggested=bool(_read(result, "handoff_suggested", False)),
+        handoff_requested=bool(_read(result, "handoff_requested", False)),
     )
+
+
+def _emotion(value: Any) -> str:
+    emotion = _text(value).strip().lower()
+    return (
+        emotion
+        if emotion in {"neutral", "positive", "negative", "angry", "distress"}
+        else "neutral"
+    )
+
+
+def _convert_queried_funds(value: Any) -> list[dict[str, str]]:
+    if not isinstance(value, list):
+        return []
+    funds: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for raw in value:
+        if not isinstance(raw, dict):
+            continue
+        code = _text(raw.get("fund_code")).strip()
+        if not code or code in seen:
+            continue
+        seen.add(code)
+        funds.append(
+            {
+                "fund_code": code,
+                "product_name": _text(raw.get("product_name")),
+                "short_name": _text(raw.get("short_name")),
+            }
+        )
+    return funds
+
+
+def _accepts_keyword(function: Any, keyword: str) -> bool:
+    try:
+        parameters = inspect.signature(function).parameters.values()
+    except (TypeError, ValueError):
+        return True
+    return any(
+        parameter.name == keyword
+        or parameter.kind == inspect.Parameter.VAR_KEYWORD
+        for parameter in parameters
+    )
+
+
+def _call_workflow(
+    function: Any,
+    *,
+    question: str,
+    history: list[dict[str, str]] | None,
+    filters: dict[str, str] | None,
+    user_id: str | None,
+    conversation_id: str | None,
+    web_search: bool,
+    selected_products: list[str] | None,
+    dialogue_state: dict[str, Any] | None,
+) -> Any:
+    kwargs: dict[str, Any] = {
+        "history": history,
+        "filters": filters,
+        "user_id": user_id,
+        "conversation_id": conversation_id,
+        "web_search": bool(web_search),
+    }
+    if _accepts_keyword(function, "selected_products"):
+        kwargs["selected_products"] = selected_products
+    if _accepts_keyword(function, "dialogue_state"):
+        kwargs["dialogue_state"] = dialogue_state
+    return function(question, **kwargs)
 
 
 def _load_real_service() -> tuple[Any, Any]:
@@ -134,15 +217,20 @@ def _real_answer_question(
     user_id: str | None = None,
     conversation_id: str | None = None,
     web_search: bool = False,
+    selected_products: list[str] | None = None,
+    dialogue_state: dict[str, Any] | None = None,
 ) -> AnswerResultView:
     answer_fn, _ = _load_real_service()
-    result = answer_fn(
-        question,
+    result = _call_workflow(
+        answer_fn,
+        question=question,
         history=history,
         filters=filters,
         user_id=user_id,
         conversation_id=conversation_id,
-        web_search=bool(web_search),
+        web_search=web_search,
+        selected_products=selected_products,
+        dialogue_state=dialogue_state,
     )
     return _convert_result(result)
 
@@ -154,16 +242,22 @@ def _real_stream_answer(
     user_id: str | None = None,
     conversation_id: str | None = None,
     web_search: bool = False,
+    selected_products: list[str] | None = None,
+    dialogue_state: dict[str, Any] | None = None,
 ) -> Iterator[dict[str, Any]]:
     _, stream_fn = _load_real_service()
-    for event in stream_fn(
-        question,
+    stream = _call_workflow(
+        stream_fn,
+        question=question,
         history=history,
         filters=filters,
         user_id=user_id,
         conversation_id=conversation_id,
-        web_search=bool(web_search),
-    ):
+        web_search=web_search,
+        selected_products=selected_products,
+        dialogue_state=dialogue_state,
+    )
+    for event in stream:
         event_type = _read(event, "type", "")
         if event_type == "done":
             yield {
@@ -193,6 +287,8 @@ def answer_question(
     user_id: str | None = None,
     conversation_id: str | None = None,
     web_search: bool = False,
+    selected_products: list[str] | None = None,
+    dialogue_state: dict[str, Any] | None = None,
 ) -> AnswerResultView:
     """Select the configured adapter at the adapter boundary only."""
     if settings.WORKFLOW_MODE == "mock":
@@ -205,6 +301,8 @@ def answer_question(
             user_id=user_id,
             conversation_id=conversation_id,
             web_search=bool(web_search),
+            selected_products=selected_products,
+            dialogue_state=dialogue_state,
         )
     return _real_answer_question(
         question,
@@ -213,6 +311,8 @@ def answer_question(
         user_id=user_id,
         conversation_id=conversation_id,
         web_search=bool(web_search),
+        selected_products=selected_products,
+        dialogue_state=dialogue_state,
     )
 
 
@@ -223,6 +323,8 @@ def stream_answer(
     user_id: str | None = None,
     conversation_id: str | None = None,
     web_search: bool = False,
+    selected_products: list[str] | None = None,
+    dialogue_state: dict[str, Any] | None = None,
 ) -> Iterator[dict[str, Any]]:
     """Select the configured streaming adapter without leaking mode into services."""
     if settings.WORKFLOW_MODE == "mock":
@@ -235,6 +337,8 @@ def stream_answer(
             user_id=user_id,
             conversation_id=conversation_id,
             web_search=bool(web_search),
+            selected_products=selected_products,
+            dialogue_state=dialogue_state,
         )
     return _real_stream_answer(
         question,
@@ -243,6 +347,8 @@ def stream_answer(
         user_id=user_id,
         conversation_id=conversation_id,
         web_search=bool(web_search),
+        selected_products=selected_products,
+        dialogue_state=dialogue_state,
     )
 
 
