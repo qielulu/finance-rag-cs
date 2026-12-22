@@ -26,6 +26,11 @@ METRICS = (
 )
 
 
+def rstrip_lines(value: str) -> str:
+    """Keep answer newlines but remove trailing spaces that break diff checks."""
+    return "\n".join(line.rstrip(" \t") for line in value.split("\n"))
+
+
 def load_jsonl(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
@@ -104,6 +109,10 @@ def main() -> int:
                 item[m] = ""
         errors = sc.get("metric_errors") if sc else None
         item["metric_errors"] = json.dumps(errors, ensure_ascii=False) if errors else ""
+        item = {
+            key: rstrip_lines(value) if isinstance(value, str) else value
+            for key, value in item.items()
+        }
         rows_out.append(item)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)

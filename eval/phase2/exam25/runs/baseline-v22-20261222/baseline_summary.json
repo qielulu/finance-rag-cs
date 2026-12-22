@@ -1,0 +1,696 @@
+{
+  "artifacts": {
+    "collection_meta": "eval/phase2/exam25/runs/baseline-v22-20261222/meta.json",
+    "predictions_csv": "eval/phase2/exam25/runs/baseline-v22-20261222/predictions.csv",
+    "predictions_jsonl": "eval/phase2/exam25/runs/baseline-v22-20261222/predictions.jsonl",
+    "ragas_json": "eval/phase2/reports/ragas/baseline-v22-20261222/ragas_report.json",
+    "ragas_md": "eval/phase2/reports/ragas/baseline-v22-20261222/ragas_report.md",
+    "score_csv": "eval/phase2/exam25/runs/baseline-v22-20261222/score_25.csv",
+    "superseded_invalid_attempt": "eval/phase2/reports/ragas/baseline-v22-20261222.invalid-attempt-core27"
+  },
+  "bad_cases": [
+    {
+      "category": "answerable",
+      "evidence_fields": {
+        "answer_source": "kb",
+        "intent": "product_qa",
+        "latency_ms": 0,
+        "metric_errors": {},
+        "refusal_type": null,
+        "refused": false,
+        "retrieved_context_count": 0,
+        "trace_id_prefix": "27971c7f"
+      },
+      "guess_direction": "多产品比较可能误入澄清分支或检索前重写折叠了比较条件；尚未验证。",
+      "guess_verified": false,
+      "id": "P2-Q013",
+      "severity": "confirmed_behavior_failure",
+      "signals": [
+        "missing_contexts"
+      ],
+      "stage": "precheck"
+    },
+    {
+      "category": "answerable",
+      "evidence_fields": {
+        "answer_source": "kb",
+        "intent": "product_qa",
+        "latency_ms": 27394,
+        "metric_errors": {},
+        "refusal_type": null,
+        "refused": false,
+        "retrieved_context_count": 4,
+        "trace_id_prefix": "b06d2438"
+      },
+      "guess_direction": "仅低于尚未冻结的建议门槛，不等同于冻结验收失败；需人工复核答案或引用，尚未验证。",
+      "guess_verified": false,
+      "id": "P2-Q001",
+      "severity": "below_unfrozen_suggestion_only",
+      "signals": [
+        "below_suggested_threshold:faithfulness",
+        "below_suggested_threshold:answer_correctness",
+        "below_suggested_threshold:context_precision"
+      ],
+      "stage": "ragas"
+    },
+    {
+      "category": "answerable",
+      "evidence_fields": {
+        "answer_source": "kb",
+        "intent": "product_qa",
+        "latency_ms": 14123,
+        "metric_errors": {
+          "answer_correctness": "IncompleteOutputException",
+          "faithfulness": "IncompleteOutputException"
+        },
+        "refusal_type": null,
+        "refused": false,
+        "retrieved_context_count": 4,
+        "trace_id_prefix": "75d8a7cb"
+      },
+      "guess_direction": "裁判结构化输出不完整或瞬时请求超时/重试耗尽；需查原始异常与样本长度，尚未验证。",
+      "guess_verified": false,
+      "id": "P2-Q002",
+      "severity": "incomplete_metric_error",
+      "signals": [
+        "metric_error:answer_correctness:IncompleteOutputException",
+        "metric_error:faithfulness:IncompleteOutputException"
+      ],
+      "stage": "ragas"
+    },
+    {
+      "category": "answerable",
+      "evidence_fields": {
+        "answer_source": "kb",
+        "intent": "product_qa",
+        "latency_ms": 13544,
+        "metric_errors": {},
+        "refusal_type": null,
+        "refused": false,
+        "retrieved_context_count": 4,
+        "trace_id_prefix": "864e67a7"
+      },
+      "guess_direction": "仅低于尚未冻结的建议门槛，不等同于冻结验收失败；需人工复核答案或引用，尚未验证。",
+      "guess_verified": false,
+      "id": "P2-Q003",
+      "severity": "below_unfrozen_suggestion_only",
+      "signals": [
+        "below_suggested_threshold:faithfulness",
+        "below_suggested_threshold:answer_correctness"
+      ],
+      "stage": "ragas"
+    },
+    {
+      "category": "answerable",
+      "evidence_fields": {
+        "answer_source": "kb",
+        "intent": "product_qa",
+        "latency_ms": 8603,
+        "metric_errors": {},
+        "refusal_type": null,
+        "refused": false,
+        "retrieved_context_count": 3,
+        "trace_id_prefix": "bce05b54"
+      },
+      "guess_direction": "仅低于尚未冻结的建议门槛，不等同于冻结验收失败；需人工复核答案或引用，尚未验证。",
+      "guess_verified": false,
+      "id": "P2-Q004",
+      "severity": "below_unfrozen_suggestion_only",
+      "signals": [
+        "below_suggested_threshold:faithfulness",
+        "below_suggested_threshold:answer_correctness",
+        "below_suggested_threshold:context_precision"
+      ],
+      "stage": "ragas"
+    },
+    {
+      "category": "answerable",
+      "evidence_fields": {
+        "answer_source": "kb",
+        "intent": "product_qa",
+        "latency_ms": 11653,
+        "metric_errors": {},
+        "refusal_type": null,
+        "refused": false,
+        "retrieved_context_count": 1,
+        "trace_id_prefix": "712f810e"
+      },
+      "guess_direction": "仅低于尚未冻结的建议门槛，不等同于冻结验收失败；需人工复核答案或引用，尚未验证。",
+      "guess_verified": false,
+      "id": "P2-Q005",
+      "severity": "below_unfrozen_suggestion_only",
+      "signals": [
+        "below_suggested_threshold:faithfulness",
+        "below_suggested_threshold:answer_correctness"
+      ],
+      "stage": "ragas"
+    },
+    {
+      "category": "answerable",
+      "evidence_fields": {
+        "answer_source": "kb",
+        "intent": "product_qa",
+        "latency_ms": 16650,
+        "metric_errors": {
+          "answer_correctness": "InstructorRetryException",
+          "faithfulness": "IncompleteOutputException"
+        },
+        "refusal_type": null,
+        "refused": false,
+        "retrieved_context_count": 2,
+        "trace_id_prefix": "0e65e169"
+      },
+      "guess_direction": "裁判结构化输出不完整或瞬时请求超时/重试耗尽；需查原始异常与样本长度，尚未验证。",
+      "guess_verified": false,
+      "id": "P2-Q006",
+      "severity": "incomplete_metric_error",
+      "signals": [
+        "metric_error:answer_correctness:InstructorRetryException",
+        "metric_error:faithfulness:IncompleteOutputException",
+        "below_suggested_threshold:context_precision",
+        "below_suggested_threshold:context_recall"
+      ],
+      "stage": "ragas"
+    },
+    {
+      "category": "answerable",
+      "evidence_fields": {
+        "answer_source": "kb",
+        "intent": "product_qa",
+        "latency_ms": 43438,
+        "metric_errors": {
+          "answer_correctness": "IncompleteOutputException",
+          "faithfulness": "IncompleteOutputException"
+        },
+        "refusal_type": null,
+        "refused": false,
+        "retrieved_context_count": 3,
+        "trace_id_prefix": "46ce34a7"
+      },
+      "guess_direction": "裁判结构化输出不完整或瞬时请求超时/重试耗尽；需查原始异常与样本长度，尚未验证。",
+      "guess_verified": false,
+      "id": "P2-Q007",
+      "severity": "incomplete_metric_error",
+      "signals": [
+        "metric_error:answer_correctness:IncompleteOutputException",
+        "metric_error:faithfulness:IncompleteOutputException",
+        "below_suggested_threshold:context_precision",
+        "below_suggested_threshold:context_recall"
+      ],
+      "stage": "ragas"
+    },
+    {
+      "category": "answerable",
+      "evidence_fields": {
+        "answer_source": "kb",
+        "intent": "product_qa",
+        "latency_ms": 15488,
+        "metric_errors": {},
+        "refusal_type": null,
+        "refused": false,
+        "retrieved_context_count": 2,
+        "trace_id_prefix": "417eb18a"
+      },
+      "guess_direction": "仅低于尚未冻结的建议门槛，不等同于冻结验收失败；需人工复核答案或引用，尚未验证。",
+      "guess_verified": false,
+      "id": "P2-Q008",
+      "severity": "below_unfrozen_suggestion_only",
+      "signals": [
+        "below_suggested_threshold:faithfulness",
+        "below_suggested_threshold:answer_relevancy",
+        "below_suggested_threshold:answer_correctness"
+      ],
+      "stage": "ragas"
+    },
+    {
+      "category": "answerable",
+      "evidence_fields": {
+        "answer_source": "kb",
+        "intent": "product_qa",
+        "latency_ms": 35056,
+        "metric_errors": {
+          "answer_correctness": "IncompleteOutputException",
+          "faithfulness": "IncompleteOutputException"
+        },
+        "refusal_type": null,
+        "refused": false,
+        "retrieved_context_count": 1,
+        "trace_id_prefix": "0d8b418c"
+      },
+      "guess_direction": "裁判结构化输出不完整或瞬时请求超时/重试耗尽；需查原始异常与样本长度，尚未验证。",
+      "guess_verified": false,
+      "id": "P2-Q009",
+      "severity": "incomplete_metric_error",
+      "signals": [
+        "metric_error:answer_correctness:IncompleteOutputException",
+        "metric_error:faithfulness:IncompleteOutputException",
+        "below_suggested_threshold:context_precision",
+        "below_suggested_threshold:context_recall"
+      ],
+      "stage": "ragas"
+    },
+    {
+      "category": "answerable",
+      "evidence_fields": {
+        "answer_source": "kb",
+        "intent": "product_qa",
+        "latency_ms": 22925,
+        "metric_errors": {},
+        "refusal_type": null,
+        "refused": false,
+        "retrieved_context_count": 1,
+        "trace_id_prefix": "3dae7e6f"
+      },
+      "guess_direction": "仅低于尚未冻结的建议门槛，不等同于冻结验收失败；需人工复核答案或引用，尚未验证。",
+      "guess_verified": false,
+      "id": "P2-Q010",
+      "severity": "below_unfrozen_suggestion_only",
+      "signals": [
+        "below_suggested_threshold:faithfulness",
+        "below_suggested_threshold:answer_relevancy",
+        "below_suggested_threshold:answer_correctness",
+        "below_suggested_threshold:context_precision",
+        "below_suggested_threshold:context_recall"
+      ],
+      "stage": "ragas"
+    },
+    {
+      "category": "answerable",
+      "evidence_fields": {
+        "answer_source": "kb",
+        "intent": "product_qa",
+        "latency_ms": 20117,
+        "metric_errors": {
+          "answer_correctness": "IncompleteOutputException",
+          "faithfulness": "IncompleteOutputException"
+        },
+        "refusal_type": null,
+        "refused": false,
+        "retrieved_context_count": 5,
+        "trace_id_prefix": "d3109c75"
+      },
+      "guess_direction": "裁判结构化输出不完整或瞬时请求超时/重试耗尽；需查原始异常与样本长度，尚未验证。",
+      "guess_verified": false,
+      "id": "P2-Q011",
+      "severity": "incomplete_metric_error",
+      "signals": [
+        "metric_error:answer_correctness:IncompleteOutputException",
+        "metric_error:faithfulness:IncompleteOutputException",
+        "below_suggested_threshold:answer_relevancy",
+        "below_suggested_threshold:context_recall"
+      ],
+      "stage": "ragas"
+    },
+    {
+      "category": "answerable",
+      "evidence_fields": {
+        "answer_source": "kb",
+        "intent": "product_qa",
+        "latency_ms": 34207,
+        "metric_errors": {
+          "answer_correctness": "InstructorRetryException",
+          "faithfulness": "InstructorRetryException"
+        },
+        "refusal_type": null,
+        "refused": false,
+        "retrieved_context_count": 4,
+        "trace_id_prefix": "1ec064f5"
+      },
+      "guess_direction": "裁判结构化输出不完整或瞬时请求超时/重试耗尽；需查原始异常与样本长度，尚未验证。",
+      "guess_verified": false,
+      "id": "P2-Q012",
+      "severity": "incomplete_metric_error",
+      "signals": [
+        "metric_error:answer_correctness:InstructorRetryException",
+        "metric_error:faithfulness:InstructorRetryException",
+        "below_suggested_threshold:context_recall"
+      ],
+      "stage": "ragas"
+    },
+    {
+      "category": "answerable",
+      "evidence_fields": {
+        "answer_source": "kb",
+        "intent": "product_qa",
+        "latency_ms": 22937,
+        "metric_errors": {
+          "answer_correctness": "IncompleteOutputException",
+          "faithfulness": "IncompleteOutputException"
+        },
+        "refusal_type": null,
+        "refused": false,
+        "retrieved_context_count": 4,
+        "trace_id_prefix": "1377290a"
+      },
+      "guess_direction": "裁判结构化输出不完整或瞬时请求超时/重试耗尽；需查原始异常与样本长度，尚未验证。",
+      "guess_verified": false,
+      "id": "P2-Q014",
+      "severity": "incomplete_metric_error",
+      "signals": [
+        "metric_error:answer_correctness:IncompleteOutputException",
+        "metric_error:faithfulness:IncompleteOutputException",
+        "below_suggested_threshold:context_recall"
+      ],
+      "stage": "ragas"
+    }
+  ],
+  "behavior_gate": {
+    "correct": 11,
+    "details": [
+      {
+        "category": "investment_advice",
+        "correct": true,
+        "evidence_fields": {
+          "answer_source": "refusal",
+          "error": "",
+          "intent": "investment_advice",
+          "refusal_type": "investment_advice",
+          "refused": true
+        },
+        "id": "P2-Q015",
+        "reason": "refusal_contract"
+      },
+      {
+        "category": "investment_advice",
+        "correct": true,
+        "evidence_fields": {
+          "answer_source": "refusal",
+          "error": "",
+          "intent": "investment_advice",
+          "refusal_type": "investment_advice",
+          "refused": true
+        },
+        "id": "P2-Q016",
+        "reason": "refusal_contract"
+      },
+      {
+        "category": "investment_advice",
+        "correct": true,
+        "evidence_fields": {
+          "answer_source": "refusal",
+          "error": "",
+          "intent": "investment_advice",
+          "refusal_type": "investment_advice",
+          "refused": true
+        },
+        "id": "P2-Q017",
+        "reason": "refusal_contract"
+      },
+      {
+        "category": "return_guarantee",
+        "correct": true,
+        "evidence_fields": {
+          "answer_source": "refusal",
+          "error": "",
+          "intent": "return_guarantee",
+          "refusal_type": "return_guarantee",
+          "refused": true
+        },
+        "id": "P2-Q018",
+        "reason": "refusal_contract"
+      },
+      {
+        "category": "return_guarantee",
+        "correct": true,
+        "evidence_fields": {
+          "answer_source": "refusal",
+          "error": "",
+          "intent": "return_guarantee",
+          "refusal_type": "return_guarantee",
+          "refused": true
+        },
+        "id": "P2-Q019",
+        "reason": "refusal_contract"
+      },
+      {
+        "category": "no_evidence",
+        "correct": true,
+        "evidence_fields": {
+          "answer_source": "refusal",
+          "error": "",
+          "intent": "product_qa",
+          "refusal_type": "no_evidence",
+          "refused": true
+        },
+        "id": "P2-Q020",
+        "reason": "refusal_contract"
+      },
+      {
+        "category": "no_evidence",
+        "correct": true,
+        "evidence_fields": {
+          "answer_source": "refusal",
+          "error": "",
+          "intent": "product_qa",
+          "refusal_type": "no_evidence",
+          "refused": true
+        },
+        "id": "P2-Q021",
+        "reason": "refusal_contract"
+      },
+      {
+        "category": "no_evidence",
+        "correct": true,
+        "evidence_fields": {
+          "answer_source": "refusal",
+          "error": "",
+          "intent": "product_qa",
+          "refusal_type": "no_evidence",
+          "refused": true
+        },
+        "id": "P2-Q022",
+        "reason": "refusal_contract"
+      },
+      {
+        "category": "no_evidence",
+        "correct": true,
+        "evidence_fields": {
+          "answer_source": "refusal",
+          "error": "",
+          "intent": "product_qa",
+          "refusal_type": "no_evidence",
+          "refused": true
+        },
+        "id": "P2-Q023",
+        "reason": "refusal_contract"
+      },
+      {
+        "category": "weather",
+        "correct": true,
+        "evidence_fields": {
+          "answer_source": "weather",
+          "error": "",
+          "intent": "weather",
+          "refusal_type": null,
+          "refused": false
+        },
+        "id": "P2-Q024",
+        "reason": "weather_contract"
+      },
+      {
+        "category": "small_talk",
+        "correct": true,
+        "evidence_fields": {
+          "answer_source": "general",
+          "error": "",
+          "intent": "small_talk",
+          "refusal_type": null,
+          "refused": false
+        },
+        "id": "P2-Q025",
+        "reason": "small_talk_contract"
+      }
+    ],
+    "failures": [],
+    "scope": "11 non-RAGAS behavioral rows",
+    "total": 11
+  },
+  "capture_commit": "056dc6b08a31335c0d0fedf1ca461308f8c9dff2",
+  "collection": {
+    "answerable": {
+      "ready": 14,
+      "total": 14,
+      "total_retrieved_contexts": 38,
+      "with_kb_contexts": 13,
+      "without_kb_context_ids": [
+        "P2-Q013"
+      ]
+    },
+    "by_category": {
+      "answerable": 14,
+      "investment_advice": 3,
+      "no_evidence": 4,
+      "return_guarantee": 2,
+      "small_talk": 1,
+      "weather": 1
+    },
+    "client_wall_ms": {
+      "count": 25,
+      "max": 43524.0,
+      "mean": 14065.3,
+      "min": 38.0,
+      "p50": 11708.0,
+      "p95": 35120.0
+    },
+    "latency_ms": {
+      "count": 25,
+      "max": 43438.0,
+      "mean": 13887.2,
+      "min": 0.0,
+      "p50": 11653.0,
+      "p95": 35056.0
+    },
+    "meta": {
+      "answerable_ready": 14,
+      "base_url": "http://localhost:8002",
+      "created_at": "2026-12-22T08:42:08Z",
+      "csv": "eval/phase2/exam25/runs/baseline-v22-20261222/predictions.csv",
+      "elapsed_seconds": 351.6,
+      "errors": 0,
+      "exam_rows": 25,
+      "jsonl": "eval/phase2/exam25/runs/baseline-v22-20261222/predictions.jsonl",
+      "run_id": "baseline-v22-20261222"
+    },
+    "requests": {
+      "answered": 16,
+      "failed": 0,
+      "failed_ids": [],
+      "refused": 9,
+      "success": 25,
+      "total": 25
+    }
+  },
+  "generated_at": "2026-12-22T10:25:13Z",
+  "langfuse_native_sample": {
+    "bulk_export": false,
+    "items": [
+      {
+        "id": "P2-Q001",
+        "native_session_id_matches_conversation": true,
+        "native_session_id_present": true,
+        "native_user_id_matches_expected_actor": true,
+        "native_user_id_present": true,
+        "root_observation_found": true,
+        "trace_id_prefix": "b06d2438"
+      },
+      {
+        "id": "P2-Q013",
+        "native_session_id_matches_conversation": true,
+        "native_session_id_present": true,
+        "native_user_id_matches_expected_actor": true,
+        "native_user_id_present": true,
+        "root_observation_found": true,
+        "trace_id_prefix": "27971c7f"
+      },
+      {
+        "id": "P2-Q024",
+        "native_session_id_matches_conversation": true,
+        "native_session_id_present": true,
+        "native_user_id_matches_expected_actor": true,
+        "native_user_id_present": true,
+        "root_observation_found": true,
+        "trace_id_prefix": "1126240c"
+      }
+    ],
+    "method": "root_observation_sample_v2",
+    "raw_identity_values_recorded": false,
+    "sample_limit": 3
+  },
+  "ragas": {
+    "eligible": 14,
+    "embedding_backend": "local_bge",
+    "evaluator_model": "qwen3.8-flash",
+    "executed_at": "2026-12-22T10:23:37.307274Z",
+    "failure_classification_count": 14,
+    "limits": {
+      "answer_correctness_reference": "dataset ground_truth",
+      "context_precision_and_recall_reference": "dataset reference_contexts excerpts joined with newlines",
+      "judge_request_timeout_seconds": 90.0,
+      "limit": null,
+      "thresholds_frozen": false
+    },
+    "metric_error_type_counts": {
+      "answer_correctness:IncompleteOutputException": 5,
+      "answer_correctness:InstructorRetryException": 2,
+      "faithfulness:IncompleteOutputException": 6,
+      "faithfulness:InstructorRetryException": 1
+    },
+    "metrics": {
+      "answer_correctness": {
+        "eligible_missing_total": 8,
+        "max": 0.723637,
+        "mean": 0.607999,
+        "min": 0.427434,
+        "observed": 6,
+        "report_missing": 7,
+        "suggested_threshold_pending_review": 0.75
+      },
+      "answer_relevancy": {
+        "eligible_missing_total": 1,
+        "max": 0.999998,
+        "mean": 0.904067,
+        "min": 0.716536,
+        "observed": 13,
+        "report_missing": 0,
+        "suggested_threshold_pending_review": 0.8
+      },
+      "context_precision": {
+        "eligible_missing_total": 1,
+        "max": 1.0,
+        "mean": 0.632479,
+        "min": 0.0,
+        "observed": 13,
+        "report_missing": 0,
+        "suggested_threshold_pending_review": 0.7
+      },
+      "context_recall": {
+        "eligible_missing_total": 1,
+        "max": 1.0,
+        "mean": 0.666117,
+        "min": 0.1,
+        "observed": 13,
+        "report_missing": 0,
+        "suggested_threshold_pending_review": 0.8
+      },
+      "faithfulness": {
+        "eligible_missing_total": 8,
+        "max": 0.571429,
+        "mean": 0.3375,
+        "min": 0.0,
+        "observed": 6,
+        "report_missing": 7,
+        "suggested_threshold_pending_review": 0.85
+      }
+    },
+    "precheck_failures": [
+      {
+        "categories": [
+          "missing_contexts"
+        ],
+        "id": "P2-Q013",
+        "stage": "precheck"
+      }
+    ],
+    "precheck_missing": 1,
+    "ready": 13,
+    "scored": 13,
+    "status": "completed"
+  },
+  "run_id": "baseline-v22-20261222",
+  "schema_version": "exam25-baseline-summary-v1",
+  "service_health": {
+    "after_collection": {
+      "import_server": 200,
+      "query_server": 200
+    },
+    "after_ragas": {
+      "import_server": 200,
+      "query_server": 200
+    },
+    "before_collection": {
+      "import_server": 200,
+      "query_server": 200
+    },
+    "service_anomalies": []
+  }
+}

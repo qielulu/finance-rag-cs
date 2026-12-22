@@ -24,5 +24,20 @@ import run_ragas as rr  # noqa: E402
 rr.DATA_PATH = HERE / "exam_25_ragas.jsonl"
 
 
+def _arguments_with_exam_dataset(argv: list[str]) -> list[str]:
+    """Bind the wrapper's dataset explicitly.
+
+    ``run_ragas.main`` captures its ``--dataset`` default when the function is
+    defined, so changing ``rr.DATA_PATH`` after import does not change that
+    argparse default.  Passing it explicitly keeps the argument count check in
+    the reused runner and guarantees that this wrapper evaluates the committed
+    25-question exam subset.
+    """
+
+    if any(arg == "--dataset" or arg.startswith("--dataset=") for arg in argv):
+        return argv
+    return ["--dataset", str(rr.DATA_PATH), *argv]
+
+
 if __name__ == "__main__":
-    raise SystemExit(rr.main(sys.argv[1:]))
+    raise SystemExit(rr.main(_arguments_with_exam_dataset(sys.argv[1:])))

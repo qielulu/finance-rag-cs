@@ -1,0 +1,331 @@
+{
+  "dataset_sha256": "6b2c1c22d99ae09980fd262d3043d0bb4b062c523eac1f31d6e4c3679819c02a",
+  "embedding_backend": "local_bge",
+  "evaluator_model": "qwen3.8-flash",
+  "executed": true,
+  "executed_at": "2026-12-22T10:23:37.307274Z",
+  "failure_classifications": [
+    {
+      "categories": [
+        "missing_contexts"
+      ],
+      "id": "P2-Q013",
+      "stage": "precheck"
+    },
+    {
+      "categories": [
+        "below_suggested_threshold:faithfulness",
+        "below_suggested_threshold:answer_correctness",
+        "below_suggested_threshold:context_precision"
+      ],
+      "id": "P2-Q001",
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:IncompleteOutputException",
+        "metric_error:faithfulness:IncompleteOutputException"
+      ],
+      "id": "P2-Q002",
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "below_suggested_threshold:faithfulness",
+        "below_suggested_threshold:answer_correctness"
+      ],
+      "id": "P2-Q003",
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "below_suggested_threshold:faithfulness",
+        "below_suggested_threshold:answer_correctness",
+        "below_suggested_threshold:context_precision"
+      ],
+      "id": "P2-Q004",
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "below_suggested_threshold:faithfulness",
+        "below_suggested_threshold:answer_correctness"
+      ],
+      "id": "P2-Q005",
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:InstructorRetryException",
+        "metric_error:faithfulness:IncompleteOutputException",
+        "below_suggested_threshold:context_precision",
+        "below_suggested_threshold:context_recall"
+      ],
+      "id": "P2-Q006",
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:IncompleteOutputException",
+        "metric_error:faithfulness:IncompleteOutputException",
+        "below_suggested_threshold:context_precision",
+        "below_suggested_threshold:context_recall"
+      ],
+      "id": "P2-Q007",
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "below_suggested_threshold:faithfulness",
+        "below_suggested_threshold:answer_relevancy",
+        "below_suggested_threshold:answer_correctness"
+      ],
+      "id": "P2-Q008",
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:IncompleteOutputException",
+        "metric_error:faithfulness:IncompleteOutputException",
+        "below_suggested_threshold:context_precision",
+        "below_suggested_threshold:context_recall"
+      ],
+      "id": "P2-Q009",
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "below_suggested_threshold:faithfulness",
+        "below_suggested_threshold:answer_relevancy",
+        "below_suggested_threshold:answer_correctness",
+        "below_suggested_threshold:context_precision",
+        "below_suggested_threshold:context_recall"
+      ],
+      "id": "P2-Q010",
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:IncompleteOutputException",
+        "metric_error:faithfulness:IncompleteOutputException",
+        "below_suggested_threshold:answer_relevancy",
+        "below_suggested_threshold:context_recall"
+      ],
+      "id": "P2-Q011",
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:InstructorRetryException",
+        "metric_error:faithfulness:InstructorRetryException",
+        "below_suggested_threshold:context_recall"
+      ],
+      "id": "P2-Q012",
+      "stage": "ragas"
+    },
+    {
+      "categories": [
+        "metric_error:answer_correctness:IncompleteOutputException",
+        "metric_error:faithfulness:IncompleteOutputException",
+        "below_suggested_threshold:context_recall"
+      ],
+      "id": "P2-Q014",
+      "stage": "ragas"
+    }
+  ],
+  "limits": {
+    "answer_correctness_reference": "dataset ground_truth",
+    "context_precision_and_recall_reference": "dataset reference_contexts excerpts joined with newlines",
+    "judge_request_timeout_seconds": 90.0,
+    "limit": null,
+    "thresholds_frozen": false
+  },
+  "metrics": {
+    "answer_correctness": {
+      "max": 0.723637,
+      "mean": 0.607999,
+      "min": 0.427434,
+      "missing": 7,
+      "observed": 6,
+      "suggested_threshold_pending_review": 0.75
+    },
+    "answer_relevancy": {
+      "max": 0.999998,
+      "mean": 0.904067,
+      "min": 0.716536,
+      "missing": 0,
+      "observed": 13,
+      "suggested_threshold_pending_review": 0.8
+    },
+    "context_precision": {
+      "max": 1.0,
+      "mean": 0.632479,
+      "min": 0.0,
+      "missing": 0,
+      "observed": 13,
+      "suggested_threshold_pending_review": 0.7
+    },
+    "context_recall": {
+      "max": 1.0,
+      "mean": 0.666117,
+      "min": 0.1,
+      "missing": 0,
+      "observed": 13,
+      "suggested_threshold_pending_review": 0.8
+    },
+    "faithfulness": {
+      "max": 0.571429,
+      "mean": 0.3375,
+      "min": 0.0,
+      "missing": 7,
+      "observed": 6,
+      "suggested_threshold_pending_review": 0.85
+    }
+  },
+  "predictions_sha256": "f08fe8424eec6210147d3ebb28a14bb390d83b8da0def4d329bef0d300f875c4",
+  "run_id": "baseline-v22-20261222",
+  "sample_results": [
+    {
+      "answer_correctness": 0.652673,
+      "answer_relevancy": 0.969078,
+      "context_precision": 0.638889,
+      "context_recall": 1.0,
+      "faithfulness": 0.428571,
+      "id": "P2-Q001"
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": 0.917188,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "faithfulness": null,
+      "id": "P2-Q002",
+      "metric_errors": {
+        "answer_correctness": "IncompleteOutputException",
+        "faithfulness": "IncompleteOutputException"
+      }
+    },
+    {
+      "answer_correctness": 0.621641,
+      "answer_relevancy": 0.969681,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "faithfulness": 0.571429,
+      "id": "P2-Q003"
+    },
+    {
+      "answer_correctness": 0.427434,
+      "answer_relevancy": 0.999998,
+      "context_precision": 0.583333,
+      "context_recall": 1.0,
+      "faithfulness": 0.4,
+      "id": "P2-Q004"
+    },
+    {
+      "answer_correctness": 0.553996,
+      "answer_relevancy": 0.981521,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "faithfulness": 0.5,
+      "id": "P2-Q005"
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": 0.982225,
+      "context_precision": 0.0,
+      "context_recall": 0.142857,
+      "faithfulness": null,
+      "id": "P2-Q006",
+      "metric_errors": {
+        "answer_correctness": "InstructorRetryException",
+        "faithfulness": "IncompleteOutputException"
+      }
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": 0.907588,
+      "context_precision": 0.0,
+      "context_recall": 0.5,
+      "faithfulness": null,
+      "id": "P2-Q007",
+      "metric_errors": {
+        "answer_correctness": "IncompleteOutputException",
+        "faithfulness": "IncompleteOutputException"
+      }
+    },
+    {
+      "answer_correctness": 0.668613,
+      "answer_relevancy": 0.771804,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "faithfulness": 0.0,
+      "id": "P2-Q008"
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": 0.91568,
+      "context_precision": 0.0,
+      "context_recall": 0.1,
+      "faithfulness": null,
+      "id": "P2-Q009",
+      "metric_errors": {
+        "answer_correctness": "IncompleteOutputException",
+        "faithfulness": "IncompleteOutputException"
+      }
+    },
+    {
+      "answer_correctness": 0.723637,
+      "answer_relevancy": 0.749946,
+      "context_precision": 0.0,
+      "context_recall": 0.25,
+      "faithfulness": 0.125,
+      "id": "P2-Q010"
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": 0.716536,
+      "context_precision": 1.0,
+      "context_recall": 0.5,
+      "faithfulness": null,
+      "id": "P2-Q011",
+      "metric_errors": {
+        "answer_correctness": "IncompleteOutputException",
+        "faithfulness": "IncompleteOutputException"
+      }
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": 0.962298,
+      "context_precision": 1.0,
+      "context_recall": 0.5,
+      "faithfulness": null,
+      "id": "P2-Q012",
+      "metric_errors": {
+        "answer_correctness": "InstructorRetryException",
+        "faithfulness": "InstructorRetryException"
+      }
+    },
+    {
+      "answer_correctness": null,
+      "answer_relevancy": 0.90933,
+      "context_precision": 1.0,
+      "context_recall": 0.666667,
+      "faithfulness": null,
+      "id": "P2-Q014",
+      "metric_errors": {
+        "answer_correctness": "IncompleteOutputException",
+        "faithfulness": "IncompleteOutputException"
+      }
+    }
+  ],
+  "schema_version": "phase2-ragas-report-v1",
+  "status": "completed",
+  "summary": {
+    "eligible_dataset_rows": 14,
+    "ignored_prediction_ids_outside_eligible_set": 11,
+    "precheck_failures": 1,
+    "prediction_rows": 25,
+    "ready_rows": 13,
+    "unique_prediction_ids": 25
+  }
+}
