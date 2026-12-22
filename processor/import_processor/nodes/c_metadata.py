@@ -733,27 +733,58 @@ _DOC_SUFFIXES: tuple[str, ...] = (
 )
 
 
-def _prefer_rule_title(llm_title: str, rule_title: str) -> bool:
-    """True when the rule title is more complete than a shortened LLM title.
+_TITLE_SEPARATOR_RE = re.compile(r"[\s\-—–―－_·•・|｜:：,，、/]+")
 
-    Examples: LLM returns only the fund name (a prefix of the rule title), or an
-    abbreviated fund short name + same document suffix (``…ETF联接基金-2026年第3季度报告``)
-    instead of the full fund name + suffix from the rule layer.
+
+def _canonical_title(value: str) -> str:
+    """Separator-punctuation-insensitive comparison key for titles.
+
+    Applies ``normalize_name_spaces`` first, then drops whitespace and common
+    separator punctuation (``- — – _ · • | ｜ : ： , ， 、 /`` and full-width
+    variants). Chinese characters, letters/digits and brackets with their content
+    are kept intact (``（更新）`` / ``（易方达XXA）`` are meaningful and never stripped).
+    """
+    return _TITLE_SEPARATOR_RE.sub("", normalize_name_spaces(value))
+
+
+def _prefer_rule_title(llm_title: str, rule_title: str) -> bool:
+    """True when the rule title should win over the LLM title.
+
+    Order of decisions:
+      1. empty rule/LLM title -> False (kept unchanged);
+      2. canonical forms equal (only spacing/separator punctuation differs, e.g.
+         ``…基金-2026年第3季度报告`` vs ``…基金2026年第3季度报告``) -> True: keep the
+         deterministic rule title (original H1/filename wording, no hyphens);
+      3. rule title starts with the LLM title (normalized or canonical) -> True
+         (LLM only returned a shorter prefix / a truncated title with separators);
+      4. original rule: rule title is longer and the LLM returned an abbreviated fund
+         short name + the same document suffix (common prefix >= 6 + document suffix)
+         -> True;
+      5. otherwise False (unrelated LLM titles such as "LLM 标题" / "产品说明书" win).
     """
     llm_n = normalize_name_spaces(llm_title)
     rule_n = normalize_name_spaces(rule_title)
-    if not rule_n or not llm_n or rule_n == llm_n or len(rule_n) <= len(llm_n):
+    if not rule_n or not llm_n:
         return False
+    llm_c = _canonical_title(llm_n)
+    rule_c = _canonical_title(rule_n)
+    # 2) punctuation/whitespace-only difference -> deterministic rule title
+    if llm_c and rule_c and llm_c == rule_c:
+        return True
+    # 3) LLM returned a shorter prefix (with or without separator punctuation)
     if rule_n.startswith(llm_n):
         return True
+    if llm_c and rule_c and rule_c.startswith(llm_c) and len(rule_c) > len(llm_c):
+        return True
+    if len(rule_n) <= len(llm_n):
+        return False
     k = 0
     while k < len(rule_n) and k < len(llm_n) and rule_n[k] == llm_n[k]:
         k += 1
     if k < 6:
         return False
-    llm_compact = re.sub(r"[\s\-—_]+", "", llm_n)
-    rule_compact = re.sub(r"[\s\-—_]+", "", rule_n)
-    return any(rule_compact.endswith(s) and llm_compact.endswith(s) for s in _DOC_SUFFIXES)
+    # 4) LLM abbreviated fund short name + same document suffix
+    return any(rule_c.endswith(s) and llm_c.endswith(s) for s in _DOC_SUFFIXES)
 
 
 def merge_metadata(
