@@ -844,3 +844,78 @@ PASS；core=40 / tool=35 / functional=36 / corpus=19 / immutable locks=11
 ## 4. 当前状态
 
 业务代码不继续修改，等待用户基于首轮评估 bad cases 确认优化优先级。服务运行 v2.3 最终代码。
+
+# Phase 2 收口总结 / 评估下一阶段起点（2026-12-22）
+
+## 1. 冻结范围与最终提交
+
+- Phase 2 业务与契约冻结在 **v2.3**；后续优化不修改当前语义，需另开任务/worker。
+- 最终阶段基线：`3a9fee9`（`main == origin/main` 已核验）。
+- 关键合并：
+  - E 重写/槽位：`19f8097`、`2ecf6b7`；
+  - F identity/handoff：`ac39246`；G UI：`cfd2fd9`；
+  - H eval prep：`6e68eb6`；
+  - v2.2 RAGAS/Langfuse：`88706a4`、`c34ff1f`、`056dc6b`；
+  - v2.3 契约：`f370336`；J：`d38b396` → `60cc240`，合并 `7400d77`；
+  - I 基线：`97401ab` → `98b980a`，合并 `6361df9`，文档 `209c4ec`。
+- 所有 A–J 均已完成并保留为冻结历史，不复用旧工作树/分支。
+
+## 2. 已交付与验收
+
+- 匿名 guest + HttpOnly cookie、三账号/内部 account_id、holdings/selected、`dialogue_state`/
+  9 类槽位/澄清、情绪建议/点击转人工、模拟工单/客服、基金链接/mock 页。
+- always-on 规范化重写与 O4 同文复用；v2.3 guest 仅开放 product_qa，天气/通用/闲聊返回
+  `login_required` 中性登录卡，拒绝/转人工保持原语义。
+- Langfuse 原生 user/session 顶层字段与 v2/v2.1 metadata；赞踩只更新页面/Mongo，不写 score。
+- 最终离线：**847 passed, 78 deselected**；phase2 脚本 11 passed；Node 10/10。
+- 原 8+8：**16/16**；Phase2 实机：**28/28**；v2.3 三角色专项：**11/11**。
+- 评估依赖：RAGAS 0.4.4、本地 BGE-M3 embedding、judge qwen3.8-flash。
+
+## 3. 评估首轮基线
+
+- run-id `baseline-v22-20261222`，采集服务版本 `056dc6b`。
+- 25/25 请求成功、0 error；9 拒答、16 正常回答；14 answerable 非空、13 有引用；行为 11/11。
+- RAGAS：eligible 14、scored 13、Q013 `missing_contexts`；
+  Faithfulness 0.337500（observed 6/missing 7）、AnswerRelevancy 0.904067（13/0）、
+  AnswerCorrectness 0.607999（6/7）、ContextPrecision 0.632479（13/0）、
+  ContextRecall 0.666117（13/0）。
+- 7 题 Faithfulness/AnswerCorrectness 出现 `IncompleteOutputException` 或
+  `InstructorRetryException`；均保留 missing，不补 0、不删题、不改 ground truth。
+- 首轮报告：
+  - `eval/phase2/exam25/runs/baseline-v22-20261222/baseline_summary.json/.md`
+  - `eval/phase2/reports/ragas/baseline-v22-20261222/ragas_report.json/.md`
+  - `docs/reports/worker-i-eval-baseline.md`
+- Q013 是当前唯一确认业务异常；Langfuse 只做 Q001/Q013/Q024 三条 root 脱敏抽样，未批量导出。
+
+## 4. 风险与优化顺序
+
+1. **P0**：RAGAS 裁判完整性；建立不污染 holdout 的纯 RAG 20 题卷（14+6），优先取得完整可比较评分。
+2. **并行只读诊断**：Q013 澄清分支根因；高延迟 Q007/Q009/Q012/Q001；低上下文
+   Q009/Q006/Q010/Q007（partial 线索，待完整评分复核）。
+3. **P1**：修 Q013 多产品对比/澄清边界，另开业务 worker，不做答案硬编码。
+4. **P2**：完整 20 题基线后按题优化检索/分块/生成，单变量复测、不降门槛。
+5. **P3**：质量稳定后再优化延迟；首轮 P95 35.06s、max 43.44s 仅记录。
+6. **Backlog**：O6、Neo4j GraphRAG 后续独立推进。
+
+## 5. 当前数据与运行
+
+- 只读核对：Mongo documents 20（20 completed）、chunks 1575；Milvus live 1575；
+  消费行业资料概要已入库，沪深300联接概要未入库。MinIO/四件套可用，不重导。
+- 8001/8002 健康且真实模式运行；实际监听 PID 33480/38624，独立隐藏 PowerShell；不占 worker terminal。
+- Orca workers A–J 均 succeeded、无 in_progress；不清理工作树/分支/服务。
+- 已知运维点：GitHub push 偶发 502/连接重置需重试；`scripts/.pids` 可能写 venv shim，
+  停机以实际端口/命令行核验；RAGAS BGE embedding 必须串行锁。
+
+## 6. 下一阶段入口
+
+- 路线：`docs/evaluation/roadmap.md`。
+- 可执行计划：`docs/evaluation/phase2-plan.md`（20 题卷、P0–P3、所有权、命令、回滚）。
+- 复现入口：
+
+```powershell
+uv run --no-sync python scripts/check_health.py
+uv run --no-sync python eval/phase2/validate_data.py
+uv run --no-sync python eval/phase2/run_ragas.py --help
+```
+
+本轮在文档收口后待命，不启动评估、优化或新 worker。

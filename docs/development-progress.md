@@ -6,29 +6,29 @@
 
 | 项 | 值 |
 |---|---|
-| 最后更新时间 | 2026-12-22 v2.3 与评估基线合并完成：I `6361df9` / 文档 `209c4ec`；J 合并 `7400d77`；离线 **847 passed, 78 deselected**；8+8 16/16、Phase2 28/28、v2.3 三角色专项 11/11 |
-| 当前阶段 | **v2.3 未登录访问策略已上线并真实验收；评估首轮 baseline 已留档（含 Q013 与裁判 incomplete bad cases）**。下一步等待用户确认 RAGAS 完整性与业务优化优先级，暂不改业务 |
-| main HEAD | `056dc6b` → v2.3契约 `f370336` → I `6361df9` → I文档 `209c4ec` → J合并 `7400d77` → 本轮文档收口 |
-| origin/main 同步状态 | 本轮文档提交后 push；以 `git rev-parse HEAD origin/main` 为准 |
-| 一句话现状 | guest 只开放 RAG，天气/通用/闲聊返回 `login_required` 中性登录卡；三角色行为不变。评估基线 25/25、行为 11/11，RAGAS partial 与 Q013 bad case 如实保留；服务运行最终 v2.3 代码。 |
+| 最后更新时间 | 2026-12-22 阶段收口；最后核验 `main == origin/main == 3a9fee9`；最终收口文档为本提交 |
+| 当前阶段 | **Phase 2 已完成，评估首轮 baseline 已完成；评估优化下一阶段待续，暂不启动新任务** |
+| main HEAD | 收口基线 `3a9fee9`（Worker I/J 均已合并），本轮文档提交随后 push |
+| origin/main 同步状态 | 收口前核验与 `3a9fee9` 一致；本轮文档 push 后将再次核对 |
+| 一句话现状 | 业务/契约冻结在 v2.3：guest 仅开放 RAG，三账号/持仓/多轮/转人工/基金链接/Langfuse 原生维度均验收；首轮 25 题基线、RAGAS partial 与 Q013/裁判缺项已留档。离线 **847 passed**，8+8 **16/16**，Phase2 **28/28**，v2.3 专项 **11/11**；服务健康持续运行。 |
 
 ## 2. 环境与配置状态（只写键名与是否就绪，不含值）
 
 | 项 | 状态 | 说明 |
 |---|---|---|
-| 本机 VM `192.168.10.50` MongoDB :27017 | ✅ 就绪 | `finance_rag`；Phase 2 seed 后 users 3（admin/user/user2），holdings 3（仅 user），handoff_tickets 按验收产生并保留内部上下文；未重导 KB |
+| 本机 VM `192.168.10.50` MongoDB :27017 | ✅ 就绪 | `finance_rag`；收口只读核对 documents=20（全 completed）/chunks=1575；users 3，holdings 3（仅 user）；含消费行业资料概要，沪深300联接资料概要未入库 |
 | 本机 VM MinIO :9000 | ✅ 就绪 | 桶 `finrag-kb`（`originals/` `markdown/`） |
-| 本机 VM Milvus :19530 | ✅ 就绪 | collection `fin_chunks_v1` live 1561 行（2026-12-22 14:10 核对 stats 亦为 1561，此前重试墓碑已 compact）；不触碰旧 `kb_chunks` |
+| 本机 VM Milvus :19530 | ✅ 就绪 | `fin_chunks_v1` 收口只读 live `count(*)`=1575，与 Mongo chunks 一致；不触碰旧 `kb_chunks` |
 | 本机 VM Langfuse :3000 | ✅ 就绪 | 用户已填真实 key；`auth_check=True`；真实 trace/外链已产出（C7 关闭） |
 | 本地 BGE-M3（RTX 5060, cuda:0, fp16） | ✅ 就绪 | torch 2.11.0+cu128；dense 1024 + sparse |
 | DashScope LLM / Rerank | ✅ 就绪 | `qwen3.8-flash`、`qwen3.7-text-rerank`；`OPENAI_API_KEY` 由 shell `QWEN_API_KEY` 回退展开 |
-| MinerU API v4 | ✅ 就绪 | `MINERU_API_TOKEN` 已填；19 份真实导入通过 |
+| MinerU API v4 | ✅ 就绪 | 真实 PDF 解析链路就绪；当前库内 20 份（原 19 + 消费行业资料概要） |
 | 百炼 EnhancedSearch MCP（v1.5） | ✅ 就绪 | 主仓库与 4 工作树 `.env` 已加 `MCP_DASHSCOPE_BASE_URL`、`WEB_SEARCH_*`、`WEATHER_*` 键；preflight `search_pro` 可用 |
 | Open-Meteo / wttr.in（v1.5） | ✅ 就绪 | 无需 key；preflight 天气工具与兜底可达；行政区划映射 宝安区→深圳市 通过 |
 | `.env.example` / 兼容性 | ✅ | v2.0 新增 `SEED_USER_NO_HOLD_*`、`GUEST_COOKIE_*`、`HANDOFF_KEYWORD`；真实 `.env` 不提交，新键均有 settings 默认值，现有环境无需改密文即可运行 |
 | 评估依赖 | ✅ | `ragas==0.4.4` 锁定在默认 `eval` 依赖组；`run_ragas.py --help`、exam25 dry-run、`import ragas` 通过；不改变 OpenAI 3.74.1 主版本 |
 | preflight | ✅ `verdict: OK` | `PASS=30 / INFO=4 / BLOCKED=0 / FAIL=0`（`docs/reports/preflight.json`） |
-| 端口 | ✅ 8001/8002 正在运行（独立隐藏 PowerShell 启动，真实模式） | `scripts/check_health.py` 两服务 OK。演示入口 admin `http://localhost:8001/`；guest/user `http://localhost:8002/`。停止用 `scripts\stop_all.ps1` |
+| 端口与运行终端 | ✅ 8001/8002 健康、真实模式 | 实际监听：8001 PID **33480**，8002 PID **38624**；由 `main` Supervisor 的独立隐藏 PowerShell 启动（非 worker 终端，不占 Orca worker terminal）。`scripts/.pids` 记录的是已退出的 venv shim，停止/重启时以实际端口监听进程为准。演示入口 admin `:8001`；guest/user `:8002` |
 
 ## 3. 分支与报告索引
 
@@ -42,13 +42,18 @@
 | F · server | `feat/identity-handoff-server` | `42fdb4d` + `ed599e1` | — | 无 | query_server **49 passed / 3 deselected**；全仓当时 770 passed | ✅ 已合并；集成修复 `7d7f4c4` | `ac39246` | `docs/reports/worker-f-server.md` |
 | G · web | `feat/identity-handoff-ui` | `a06f7c0` + `2eaffeb` | — | 无 | 自有 2 passed；旧 Node 9 passed；无头 mock 通过 | ✅ 已合并 | `cfd2fd9` | `docs/reports/worker-g-web.md` |
 | H · eval-prep | `feat/eval-prep` | `dbc635f` + `d16f886` | — | 无（仅新增 `eval/phase2/**` 与 docs） | 11 passed；40+35+36 数据；默认 dry-run 不联网 | ✅ 已合并；源锁/导出字段由 `7d7f4c4` 加固 | `6e68eb6` | `docs/reports/worker-h-eval-prep.md` |
+| I · eval-baseline | `feat/eval-baseline` | `97401ab` + `98b980a` | —（提交已入 main） | 无（仅 `eval/phase2/**` 与报告） | 25/25 采集；行为 11/11；RAGAS 13/14 scored；validate PASS | ✅ 已合并 | `6361df9`；文档 `209c4ec` | `docs/reports/worker-i-eval-baseline.md` |
+| J · guest-policy | `feat/guest-policy` | `d38b396` + `60cc240` | —（提交已入 main） | 无（仅 processor/query_server、对应 tests、报告） | processor 413、web 63、Node 10、全仓 847；v2.3 真实验收 11/11 | ✅ 已合并 | `7400d77`；文档 `3a9fee9` | `docs/reports/worker-j-guest-policy.md` |
+
+> A–J 均已完成并保留为冻结历史：**不再复用旧工作树/分支**；后续任务如需业务代码，应建立新 worker。
 
 ## 4. 契约版本与 CR 裁决台账
 
-当前契约版本：**v2.2**（观测增量记 `contracts/CHANGELOG.md`：Langfuse 原生 user/session 顶层字段；不改 HTTP API/前端/SSE；v2.1 的业务/改写/赞踩边界保持）
+当前契约版本：**v2.3**（guest 能力门、`is_authenticated`/`login_required` 与 `answer_source=login_required`；保留 v2.2 原生 Langfuse user/session、v2.1 重写/赞踩边界）
 
 | CR / 变更 | 提出人 | 内容摘要 | 裁决 | 影响文件 | 执行 commit / 返工 | 需谁返工 |
 |---|---|---|---|---|---|---|
+| **v2.3** | 用户 / Supervisor | guest 仅开放 product_qa；weather/general/small_talk 规则返回固定登录引导与 `login_required=true`；SSE/落库/前端登录卡 | 已冻结并实现/验收；Worker J 无 CR | `contracts/**`、`processor/query_processor/**`、`web/query_server/**`、对应 tests | 契约 `f370336`；J `d38b396`；合并 `7400d77` | 完成 |
 | **v2.1 / CR-E-REWRITE-01** | Worker E / Supervisor | 冻结 raw/normalized/rewritten、reason/skip/normalization/confidence/safety 8 字段；原文预检→意图规范化→可回答路径 always-on 重写；失败保槽回退、O4 仅同文复用；赞踩仅页面/Mongo | **APPROVED**，契约 `b076c26`；实现 `19f8097`/`2ecf6b7`，赞踩清理 `b2bb224` | `contracts/**`、`processor/query_processor/**`、`web/query_server/**`、对应测试 | 已完成 | 无 |
 | **v2.0** | 用户 / Supervisor | guest cookie/身份隔离、三账号和内部 account_id/holdings、selected_products、dialogue_state/槽位/澄清、情绪与模拟工单、基金链接/mock 页、Langfuse metadata/score、guest 固定文案 | 已冻结并落地；E/F/G 均无新增 CR | `contracts/**`、`config/settings.py`、`config/fund_catalog.py`、`web/common/auth.py`、`scripts/seed_users.py` | Phase 0 `0cc7f1a`；E/F/G 合并 `1aa40de`/`ac39246`/`cfd2fd9` | 完成；真实 Mongo 投影与 H 导出 metadata 读取由 `7d7f4c4` 加固 |
 | CR-1 | A | `delete_document` 是否删 `originals/{doc_id}/` | APPROVED：双保险幂等清理；主责在 import_server | `api.md` §2.1、`data-model.md` §5 | `421a094` | 无 |
@@ -205,12 +210,12 @@ uv run python scripts/build_admin_divisions.py                   # 重新生成 
 |---|---|---|
 | `data/seed/` 语料 | 21 份 + `manifest.json`（8 只易方达产品 + 产品目录） | 20 PDF + 1 md；旧 23 份已移除（`50fc2c2`） |
 | 清库结果（2026-12-21） | Mongo 删除：documents 23、import_tasks 23、chunks 1114、conversations 2、messages 10；Milvus `fin_chunks_v1` drop+重建（1329→0）；MinIO originals 23、markdown 299；**users 2 保留** | 旧 `kb001`/`kb_chunks`/`knowledge-base` 仅只读核验 |
-| 已导入文档数（Mongo `documents`） | **19**（2026-12-22 11:35 核对：19/19 `completed`；reset 后新 doc_id） | 留 2 份资料概要未入库（核对不在库）；无 manifest 外文档；users 2 保留；import_tasks 20 全 completed |
-| Mongo `chunks` 数 | **1561**（2026-12-22 11:35 核对） | 与 19 份文档 `chunk_count` 逐份一致；与 Milvus live 1561/1561 一致；此前 O5 前为 1252 |
-| Milvus `fin_chunks_v1` | **live `count(*)` = 1561**（chunk_id 集合与 Mongo 完全相同，per-doc 一致）；`stats.row_count` = 1561（2026-12-22 14:10 核对，此前重试墓碑已 compact） | 以 live 与 chunk_id 集合为准；与 Mongo chunks 1561 一致 |
-| MinIO `finrag-kb` | `originals/` 19；`markdown/` 352（19 `normalized.md` + 333 images） | 2026-12-22 11:35 核对：reset 后重建，doc_id 与 Mongo 19 份一一对应，无多余前缀 |
+| 已导入文档数（Mongo `documents`） | **20**（阶段收口只读核对：20/20 `completed`） | 原 19 份 + **易方达消费行业股票A资料概要已上传入库**；易方达沪深300ETF联接A资料概要仍未入库；users 3 |
+| Mongo `chunks` 数 | **1575**（阶段收口只读核对） | 原 19 份 1561 chunks + 消费行业资料概要 14 chunks |
+| Milvus `fin_chunks_v1` | **live `count(*)` = 1575**（阶段收口只读核对） | 与 Mongo chunks 1575 一致；本轮只读验证，未写库/重导 |
+| MinIO `finrag-kb` | 桶可用；当前文档含 20 份入库资料 | 本轮收口未修改/重导；精确 prefix 计数不是本次收口前置 |
 | chunk 数分布（O5 后） | 目录 md 6；货币概要 11 / 季报 43 / 招募 265；纯债概要 13 / 季报 36 / 招募 308；增强回报概要 14 / 季报 46；安心回报概要 13 / 季报 50；蓝筹概要 12 / 季报 38 / 招募 275；消费行业季报 32；沪深300ETF联接季报 43；中国互联网50ETF概要 10 / 季报 35 / 招募 311 | 合计 1561，与 A 报告 O5 预估逐份一致 |
-| 元数据对照 manifest | ✅ **19/19 一致（2026-12-22 09:40 核对）** | 6 键（title/product_name/product_type/risk_level/effective_date/source_type）：19/19 与 manifest v2 一致；effective_date 按返工单期望（概要 2026-11-18 / 2026-11-30；季报 2026-10-27；招募 2026-06-26 / 2026-11-30 / 2026-11-30 / 2026-12-10；目录 `""`）；RW-002 v2 已 VERIFIED/CLOSED（见 `docs/rework/import-processor.md`） |
+| 元数据对照 manifest | 原 O5 入库 19/19 已核对一致 | 当前新增消费行业资料概要已出现在 documents；本轮收口只读确认文档/分块数，未重做 20 份 6 键全量对照 |
 | 会话/消息 | 2026-12-22 11:00 reset 清空（messages 200 / conversations 98）；重导后 8+8 冒烟与验证新产生少量会话/消息保留在 `finance_rag` | 需要时可再跑 `reset_kb.py` |
 
 ## 10. 已知注意事项与踩坑记录
@@ -398,3 +403,45 @@ uv run python scripts/build_admin_divisions.py                   # 重新生成 
   fund_links/mock、feedback score absent、metadata/ticket，以及 v2.3 guest greeting 登录门。
 - 前端中性登录卡/同标签页 `/login?service=query` 由 Node fixture 锁定：无红标/引用/fund_links/
   赞踩，guest 才触发，user/user2/admin 与旧消息不误触发。
+
+## 16. Phase 2 收口与后续入口（2026-12-22）
+
+### 16.1 已完成
+
+- 契约 v2.3：匿名 guest、三账号/内部 account_id、holdings/selected、`dialogue_state`/9 类槽位/
+  澄清、情绪与模拟转人工、基金链接/mock 页、always-on 规范化重写/O4 同文复用、Langfuse 原生
+  user/session、v2.3 guest 能力门与中性登录卡。
+- 赞踩仅更新 `messages.feedback` 供页面/刷新，不写 Langfuse score、不进入评估数据。
+- 评估预备与首轮 baseline：`baseline-v22-20261222`，25/25 请求成功、行为 11/11；
+  RAGAS partial 结果与 bad cases 见 §14。
+- 最终验证：全仓离线 **847 passed, 78 deselected**；8+8 **16/16**；Phase2 **28/28**；
+  v2.3 三角色专项 **11/11**；Node 10/10；`validate_data` PASS。
+
+### 16.2 当前运行与数据状态
+
+- MongoDB：20 documents 全 completed、1575 chunks；消费行业资料概要已入库，沪深300联接概要未入库。
+- Milvus `fin_chunks_v1` live 1575，与 Mongo 一致；MinIO 与四件套可用，本轮只读核验。
+- 8001/8002 健康运行：PID 33480/38624，独立隐藏 PowerShell；不占 Orca worker terminal。
+- 评估依赖：RAGAS 0.4.4，eval 默认依赖组；本地 BGE-M3 用于 embedding，须保持串行锁。
+- 最新有效 worker：I/J 均 succeeded；无 in_progress；A–J 分支/工作树冻结保留，不复用。
+
+### 16.3 已知问题与风险
+
+- P2-Q013：多产品费用/风险对比误入“多选一只”澄清，0 引用。
+- RAGAS 7 条 `IncompleteOutputException`/`InstructorRetryException`；Q013 为 missing_contexts；
+  缺项不填 0，当前 partial 指标不能冻结为质量门槛。
+- 延迟 P95 35.06s、最大 43.44s，未见性能突破前不做新阈值。
+- GitHub push 偶发 502/连接重置，失败后重试并记录；服务依赖独立 PowerShell 保持，
+  `scripts/.pids` 可能记录 venv shim 而非实际 uvicorn PID，运维时须核对端口监听。
+- RAGAS 通过共享本地 BGE-M3 并发评分时缺乏保险会造成显存/重入问题，必须串行锁或单并发。
+
+### 16.4 评估优化待办（本轮不执行）
+
+1. **P0**：修 RAGAS 裁判完整性；建立纯 RAG 20 题评分卷（14 现有 + P2-Q041..P2-Q046），
+   使用 qwen3.8-flash/本地 BGE-M3、90–120s 硬超时、有限重试，失败留 missing。
+2. **P1**：修复 Q013 多产品对比/澄清边界；先做只读根因诊断，再另派 worker 改业务。
+3. **P2**：在完整 20 题评分稳定后，按题归因检索/分块/生成质量问题，单变量修改复测。
+4. **P3**：完成质量基线后优化 RAG/重写/生成延迟。
+5. Backlog：O6 双进程 BGE-M3、Neo4j GraphRAG 后续演进。
+
+可执行计划、所有权、命令与回滚原则见 `docs/evaluation/phase2-plan.md`。
