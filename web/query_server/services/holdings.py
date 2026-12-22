@@ -19,7 +19,9 @@ def _holding_docs(identity: RequestIdentity) -> list[dict[str, Any]]:
         return []
     cursor = mongo_utils.get_collection(HOLDINGS_COLLECTION).find(
         {"username": identity.user_id},
-        {"_id": 0, "username": 0, "fund_code": 1},
+        # MongoDB forbids mixing exclusion and inclusion fields in one
+        # projection. Only fund_code is needed; omit _id explicitly.
+        {"_id": 0, "fund_code": 1},
     )
     return list(cursor)
 

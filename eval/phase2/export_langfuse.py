@@ -465,11 +465,20 @@ def _page_items(response: Any) -> tuple[list[Any], str | None]:
     return [], None
 
 
-def _fetch_paginated(method: Any, trace_id: str) -> list[Any]:
+OBSERVATION_EXPORT_FIELDS = (
+    "core,basic,time,io,metadata,model,usage,prompt,metrics,trace_context"
+)
+
+
+def _fetch_paginated(
+    method: Any, trace_id: str, *, fields: str | None = None
+) -> list[Any]:
     items: list[Any] = []
     cursor: str | None = None
     for _ in range(100):
         kwargs: dict[str, Any] = {"trace_id": trace_id, "limit": 100}
+        if fields:
+            kwargs["fields"] = fields
         if cursor:
             kwargs["cursor"] = cursor
         page, cursor = _page_items(method(**kwargs))
@@ -484,7 +493,9 @@ def fetch_trace_with_client(
 ) -> dict[str, Any]:
     try:
         observations = _fetch_paginated(
-            client.api.observations.get_many, trace_id
+            client.api.observations.get_many,
+            trace_id,
+            fields=OBSERVATION_EXPORT_FIELDS,
         )
         scores = _fetch_paginated(client.api.scores.get_many, trace_id)
     except Exception as exc:  # noqa: BLE001

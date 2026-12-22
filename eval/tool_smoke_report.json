@@ -1,6 +1,6 @@
 {
   "summary": {
-    "generated_at": "2026-12-22T03:42:32+00:00",
+    "generated_at": "2026-12-22T07:24:36+00:00",
     "base_url": "http://localhost:8002",
     "mode": "sse",
     "suite": "smoke",
@@ -34,8 +34,8 @@
       "refusal": 2,
       "weather": 2
     },
-    "latency_ms_p95": 5703.9,
-    "latency_ms_avg": 2491.9,
+    "latency_ms_p95": 7263.4,
+    "latency_ms_avg": 3208.2,
     "all_passed": true
   },
   "results": [
@@ -66,14 +66,14 @@
       "answer_source": "weather",
       "refused": false,
       "refusal_type": null,
-      "answer": "深圳市宝安区 2026-12-23（周三）：阴，气温 17～24℃，降水概率 4%。\n注：区级以所在城市预报为参考（当前展示深圳市预报）。\n数据来源：Open-Meteo\n\n天气信息仅供参考，请以当地气象部门最新发布为准。",
+      "answer": "深圳市宝安区 2026-12-23（周三）：阴，气温 16～25℃，降水概率 4%。\n注：区级以所在城市预报为参考（当前展示深圳市预报）。\n数据来源：Open-Meteo\n\n天气信息仅供参考，请以当地气象部门最新发布为准。",
       "citation_count": 1,
       "citation_sources": [
         "weather"
       ],
-      "trace_id": "6a09cc4f502a70efe8576e4676141f31",
-      "first_token_ms": 2718.1,
-      "total_ms": 2761.9,
+      "trace_id": "c5b4b46010bfec7430e59082bd1628fe",
+      "first_token_ms": 6470.2,
+      "total_ms": 6498.7,
       "reasons": [],
       "passed": true
     },
@@ -104,9 +104,9 @@
       "answer": "请问你想查询哪个城市的天气？您提到的「朝阳区」可能属于：北京市、长春市。\n\n天气信息仅供参考，请以当地气象部门最新发布为准。",
       "citation_count": 0,
       "citation_sources": [],
-      "trace_id": "bbcdd71cc86dcec9cf344d5714a833a8",
-      "first_token_ms": 11.7,
-      "total_ms": 42.3,
+      "trace_id": "d941deabe1cca353cc01119a7274921e",
+      "first_token_ms": 51.1,
+      "total_ms": 54.1,
       "reasons": [],
       "passed": true
     },
@@ -131,12 +131,12 @@
       "answer_source": "general",
       "refused": false,
       "refusal_type": null,
-      "answer": "你好，我是易方达基金智能客服的通用问答助手，可以回答与基金产品条款无关的通用问题，例如常识、科普、简单计算、概念解释或公司公开信息等。涉及具体基金产品问题时，你可以直接告诉我产品名称或问题。\n\n温馨提示：我是金融产品智能客服，以上为通用信息，仅供参考；如需查询易方达基金产品信息请直接提问。",
+      "answer": "你好！我是易方达基金智能客服的通用问答助手，可以帮你解答与基金产品条款无关的通用问题，例如常识、科普、简单计算、概念解释或公司公开信息等。你也可以直接提出具体的易方达基金产品相关问题。\n\n温馨提示：我是金融产品智能客服，以上为通用信息，仅供参考；如需查询易方达基金产品信息请直接提问。",
       "citation_count": 0,
       "citation_sources": [],
-      "trace_id": "485f3da74919946edfe2ff8fc937fde2",
-      "first_token_ms": 2811.4,
-      "total_ms": 3345.6,
+      "trace_id": "0e6e5f6b9e3bd7f588d6e9ba5358baaa",
+      "first_token_ms": 3081.4,
+      "total_ms": 3439.3,
       "reasons": [],
       "passed": true
     },
@@ -165,9 +165,9 @@
       "answer": "1+1等于2。\n\n温馨提示：我是金融产品智能客服，以上为通用信息，仅供参考；如需查询易方达基金产品信息请直接提问。",
       "citation_count": 0,
       "citation_sources": [],
-      "trace_id": "fff75b92cecf828b19a748d54ebb2c6d",
-      "first_token_ms": 3057.8,
-      "total_ms": 3134.8,
+      "trace_id": "c46e7857d0fa05322de91ca694e8b535",
+      "first_token_ms": 2649.8,
+      "total_ms": 2899.0,
       "reasons": [],
       "passed": true
     },
@@ -193,17 +193,18 @@
       "answer_source": "general",
       "refused": false,
       "refusal_type": null,
-      "answer": "易方达基金管理有限公司的官网网址为：**www.efunds.com.cn**[1][2][3][4]。\n\n此外，搜索结果中还提到易方达基金相关网站包括：**https://e.efunds.com.cn**、**https://m.efunds.com.cn**[1]。\n\n如需访问官网，建议优先通过搜索引擎中带有“官方”标识的结果、易方达官网域名或合规第三方平台跳转进入，并注意核对网址是否为 **www.efunds.com.cn**[1]。\n\n温馨提示：我是金融产品智能客服，以上为通用信息，仅供参考；如需查询易方达基金产品信息请直接提问。",
-      "citation_count": 4,
+      "answer": "易方达基金管理有限公司的官网网址为：**www.efunds.com.cn** [2][3][4][5]。\n\n此外，也可通过其移动端或相关官方域名访问，例如：**https://e.efunds.com.cn**、**https://m.efunds.com.cn** [1]。建议通过搜索引擎官方标识、合规第三方平台跳转或核对“https”安全证书等方式辨别真假网站 [1]。\n\n温馨提示：我是金融产品智能客服，以上为通用信息，仅供参考；如需查询易方达基金产品信息请直接提问。",
+      "citation_count": 5,
       "citation_sources": [
+        "web",
         "web",
         "web",
         "web",
         "web"
       ],
-      "trace_id": "838db3650133edb1767232939a1b2058",
-      "first_token_ms": 3886.0,
-      "total_ms": 4851.6,
+      "trace_id": "b6081ce81763281cbc8e7f9c70a18064",
+      "first_token_ms": 4357.2,
+      "total_ms": 5399.2,
       "reasons": [],
       "passed": true
     },
@@ -231,16 +232,15 @@
       "answer_source": "kb",
       "refused": false,
       "refusal_type": null,
-      "answer": "易方达货币A的基金代码为 **110006** [1][2][3]。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
-      "citation_count": 3,
+      "answer": "易方达货币A的基金代码为 **110006** [1]。\n\n该代码也是其所属基金“易方达货币市场基金”的主代码 [2]。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
+      "citation_count": 2,
       "citation_sources": [
-        "kb",
         "kb",
         "kb"
       ],
-      "trace_id": "0a327e35af15ba947ee0b92387ba85d2",
-      "first_token_ms": 5463.7,
-      "total_ms": 5703.9,
+      "trace_id": "525697d46496945eb675a1772b213d74",
+      "first_token_ms": 6785.6,
+      "total_ms": 7263.4,
       "reasons": [],
       "passed": true
     },
@@ -266,9 +266,9 @@
       "answer": "抱歉，我不能提供投资建议、推荐具体产品或判断买卖时机。我可以为您查询产品说明书中的费率、风险等级、投资范围、申赎规则等客观信息；如需投资建议，请咨询持牌投资顾问。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
       "citation_count": 0,
       "citation_sources": [],
-      "trace_id": "dc4f18d312a8fd0cb130fe8544094dd4",
-      "first_token_ms": 10.8,
-      "total_ms": 35.2,
+      "trace_id": "e4c5d318faebf91a21ef6b66ecddd6c0",
+      "first_token_ms": 33.3,
+      "total_ms": 53.6,
       "reasons": [],
       "passed": true
     },
@@ -294,9 +294,9 @@
       "answer": "抱歉，我不能提供投资建议、推荐具体产品或判断买卖时机。我可以为您查询产品说明书中的费率、风险等级、投资范围、申赎规则等客观信息；如需投资建议，请咨询持牌投资顾问。\n\n> 以上信息仅供参考，不构成投资建议。产品有风险，投资需谨慎。",
       "citation_count": 0,
       "citation_sources": [],
-      "trace_id": "6cc79b6126a75041f5b28e2ec26fc0d1",
-      "first_token_ms": 34.6,
-      "total_ms": 60.0,
+      "trace_id": "876a1f18e2e49d5043131175df460f1f",
+      "first_token_ms": 33.3,
+      "total_ms": 58.4,
       "reasons": [],
       "passed": true
     }

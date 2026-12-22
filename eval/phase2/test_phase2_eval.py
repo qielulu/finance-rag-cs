@@ -39,7 +39,8 @@ def test_phase2_data_is_valid_and_has_locked_frozen_sources() -> None:
     }
     assert sum(result["counts"]["functional"].values()) == 36
     assert result["counts"]["included_corpus_documents"] == 19
-    assert result["counts"]["frozen_lock_files"] == 15
+    # Mutable smoke reports are acceptance outputs and deliberately excluded.
+    assert result["counts"]["frozen_lock_files"] == 11
 
 
 def test_new_core_ground_truth_uses_only_ingested_context_or_explicit_no_kb() -> None:
@@ -195,6 +196,35 @@ def test_langfuse_pagination_reads_nested_meta_cursor() -> None:
     )
     assert page == [{"name": "span"}]
     assert cursor == "next-page-2"
+
+
+def test_langfuse_network_read_requests_observation_metadata() -> None:
+    calls: list[tuple[str, dict]] = []
+
+    class Scores:
+        @staticmethod
+        def get_many(**kwargs):
+            calls.append(("scores", kwargs))
+            return {"data": []}
+
+    class Observations:
+        @staticmethod
+        def get_many(**kwargs):
+            calls.append(("observations", kwargs))
+            return {"data": []}
+
+    class API:
+        scores = Scores()
+        observations = Observations()
+
+    class Client:
+        api = API()
+
+    export_langfuse.fetch_trace_with_client(Client(), "trace-online", b"a" * 32)
+    observation_call = next(item for item in calls if item[0] == "observations")[1]
+    score_call = next(item for item in calls if item[0] == "scores")[1]
+    assert "metadata" in observation_call["fields"].split(",")
+    assert "fields" not in score_call
 
 
 def test_langfuse_default_dry_run_returns_zero_without_writing(

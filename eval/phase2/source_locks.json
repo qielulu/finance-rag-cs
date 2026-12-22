@@ -67,30 +67,6 @@
       "sha256": "f28a04e925c76f1ab8d11f4147a1943be33609261f107ec2df6ec3338f02d66a",
       "checkout_sha256": "217343d5dbf4c36a4e86c21bcd7094d4c56500b910e6b5f59db86637810e2065",
       "role": "frozen_report"
-    },
-    {
-      "path": "eval/smoke_report.json",
-      "sha256": "6f4a22d7348a246f699f99cdcadae04589fc70d1371f7f4e58bb8f0b6a3134b6",
-      "checkout_sha256": "8a933f8cfa770bccca277dac9a16364c7451216913d74731202ae304917744fb",
-      "role": "frozen_report"
-    },
-    {
-      "path": "eval/smoke_report.md",
-      "sha256": "55bb6b555a09e25302f517321a84d0990f770bebf22e49c135f52f322cd931e3",
-      "checkout_sha256": "e5bcdf66059074b1c00bc0c37f0b052a048c7c8d4785a0b742113bfe075aa8f2",
-      "role": "frozen_report"
-    },
-    {
-      "path": "eval/tool_smoke_report.json",
-      "sha256": "73df989c07b363a88b1ec7f7d901a844a4529f3fd8824f9272438c017f326cc5",
-      "checkout_sha256": "b5b1995bca7709d50bb3e5a8f4600b8f2a5c5e9503ce2a52bc2abedf452d16df",
-      "role": "frozen_report"
-    },
-    {
-      "path": "eval/tool_smoke_report.md",
-      "sha256": "9f630c27a63673a4b64c18c7af928382c5f08351a811cf2287846e595eebb428",
-      "checkout_sha256": "89d76a8b57f424a81395c41f6cbc56283da4a1bbfcd06ce53f862331f99f873a",
-      "role": "frozen_report"
     }
   ]
 }

@@ -8,9 +8,11 @@ from datetime import datetime, timedelta, timezone
 from pymongo.errors import DuplicateKeyError
 
 from config.fund_catalog import FUND_CATALOG
-from web.common.auth import CurrentUser
+from utils import mongo_utils
+from web.common.auth import CurrentUser, RequestIdentity
 from web.query_server.services import chat as chat_service
 from web.query_server.services import handoffs
+from web.query_server.services import holdings as holding_service
 from web.query_server.services import observability as observation_service
 from web.query_server.services import workflow_adapter
 from web.query_server.services.conversations import serialize_message
@@ -45,6 +47,32 @@ def _result(
         handoff_suggested=handoff_suggested,
         handoff_requested=handoff_requested,
     )
+
+
+def test_holding_lookup_projection_uses_inclusion_only(monkeypatch):
+    captured: dict = {}
+
+    class Collection:
+        @staticmethod
+        def find(query, projection):
+            captured["query"] = query
+            captured["projection"] = projection
+            return []
+
+    monkeypatch.setattr(
+        mongo_utils, "get_collection", lambda name: Collection()
+    )
+    identity = RequestIdentity(
+        authenticated=True, user_id="user", role="user"
+    )
+
+    assert holding_service.holding_codes(identity) == set()
+    assert captured["query"] == {"username": "user"}
+    projection = captured["projection"]
+    assert projection == {"_id": 0, "fund_code": 1}
+    included = {key for key, value in projection.items() if value == 1}
+    excluded = {key for key, value in projection.items() if value == 0}
+    assert included.isdisjoint(excluded)
 
 
 def _insert_holding(database, username: str, code: str) -> None:
