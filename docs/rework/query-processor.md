@@ -14,7 +14,7 @@
   3. 不改业务代码逻辑。
 - **验证**：`uv run pytest tests/processor/query_processor -m "not integration"` → 全绿（期望 `306 passed, 1 xpassed`，0 failed；xpassed 不视为失败）；在 `docs/reports/query-processor.md` 追加 `RW-004 RESOLVED: 改动文件 + 验证输出`；`git merge origin/main` 后提交并 push。
 - **优先级**：低（仅测试稳定性；阻塞「离线全绿」声明）。
-- **状态**：OPEN（P2，2026-12-22；与 RW-005 同在 `feat/query-processor` 分支处理）。
+- **状态**：VERIFIED / CLOSED（2026-12-22 10:35；修复 `5c182ba` 合并 `45b5fe2`；全量离线 705 passed / 0 failed；见 `docs/reports/query-processor.md`「RW-004 RESOLVED」）。
 
 ## RW-005 R-3b 全量语料召回缺陷：6 道可答题被 `no_evidence` 误拒（业务代码修复）
 
@@ -38,3 +38,4 @@
   4. 在 `docs/reports/query-processor.md` 追加 `RW-005 RESOLVED: 根因 + 改动文件 + 验证输出`；`git merge origin/main` 后提交并 push。
 - **冒烟口径**：冒烟核心 8 题包含 Q01/Q07/Q14，先保证这 3 题通过；Q05/Q06/Q13 由 S 在合并后用全量 25 题确认（`run_eval.py --suite full`，S2 落地后）。
 - **备注**：与 D 的 RW-003 可并行（不同分支/不同模块）；D 修的是 query_server 后端透传/序列化，B 修的是检索召回，不要互相等待。
+- **状态**：冒烟口径 VERIFIED（2026-12-22 10:35；修复 `f773078` + 离线测试 `5c182ba` 合并 `45b5fe2`；冒烟核心 Q01/Q07/Q14 带引用通过、0 误拒；Q05/Q06/Q13 与 25 题 `false_refusal_rate ≤ 0.1` 待 S6 全量复验；见 `docs/reports/query-processor.md`「RW-005 RESOLVED」）。
