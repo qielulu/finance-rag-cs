@@ -179,10 +179,20 @@ def test_missing_and_multi_product_clarifications_save_pending_without_answering
     assert pronoun.shortcut is True
     assert pronoun.dialogue_state["pending_clarification"]["kind"] == "missing_product"
 
+    # v2.4: an explicit objective comparison goes through the normal multi-product
+    # path instead of asking which single product the user means.
     many = dialogue.prepare_turn("易方达货币A和易方达蓝筹精选混合A哪个管理费低？")
-    assert many.shortcut is True
-    assert many.dialogue_state["pending_clarification"]["kind"] == "ambiguous_product"
-    assert len(many.dialogue_state["pending_clarification"]["candidates"]) == 2
+    assert many.shortcut is False
+    assert many.dialogue_state["pending_clarification"] is None
+    assert many.graph_question == "易方达货币A和易方达蓝筹精选混合A哪个管理费低？"
+    assert [p.fund_code for p in many.resolved_funds] == ["110006", "005827"]
+    assert [item["fund_code"] for item in many.queried_funds] == ["110006", "005827"]
+
+    # Mentioning multiple funds without comparison semantics still clarifies.
+    no_compare = dialogue.prepare_turn("易方达纯债债券A和易方达增强回报债券A")
+    assert no_compare.shortcut is True
+    assert no_compare.dialogue_state["pending_clarification"]["kind"] == "ambiguous_product"
+    assert len(no_compare.dialogue_state["pending_clarification"]["candidates"]) == 2
 
 
 def test_product_clarification_resumes_the_saved_aspect_and_clears_pending():
