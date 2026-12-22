@@ -1,6 +1,6 @@
-# contracts/ui-spec.md — 页面与交互规格（v1.5.1）
+# contracts/ui-spec.md — 页面与交互规格（v1.6）
 
-> 冻结版本：**v1.5.1**（2026-12-22，v1.5 口径澄清：web 来源卡片 `hostname`=来源站点展示名；见 `CHANGELOG.md` v1.5.1）。v1.5（2026-12-21）新增「外部工具与通用问答」前端规则：联网搜索胶囊、web/weather 来源卡片、拒答徽标新条件、stage 新值。原生 HTML / CSS / JS（无前端框架、无构建步骤）。
+> 冻结版本：**v1.6**（2026-12-22，O3 流式输出守卫早停：`delta` 为临时预览、`done` 为终稿，收到 `done` 必须整条替换当前助手消息、早停不弹错误 toast；见 `CHANGELOG.md` v1.6 与 `api.md` §3.5）。v1.5.1（2026-12-22，v1.5 口径澄清：web 来源卡片 `hostname`=来源站点展示名；见 `CHANGELOG.md` v1.5.1）。v1.5（2026-12-21）新增「外部工具与通用问答」前端规则：联网搜索胶囊、web/weather 来源卡片、拒答徽标新条件、stage 新值。原生 HTML / CSS / JS（无前端框架、无构建步骤）。
 > 共享样式 `web/common/static/base.css` 定义设计 tokens 与公共组件；页面自己的 `app.css` 只写页面特有布局，**必须**先引入 `/static/common/base.css`。
 > 安全底线：所有动态内容（文件名、标题、消息、引用、会话标题、报错文案）用 `textContent` / `createElement` 渲染；Markdown 渲染先整体转义再解析受限语法；**禁止**把用户输入或模型输出直接拼进 `innerHTML`。
 
@@ -145,14 +145,18 @@
   3. 底部工具行：拒答徽标（**仅 admin 且真实 `refusal_type ∈ {investment_advice, return_guarantee, no_evidence}` 时渲染**（v1.5）：`investment_advice`→「已拒答 · 投资建议」、`return_guarantee`→「已拒答 · 收益承诺」、`no_evidence`→「无依据 · 未作答」；`out_of_scope` 不再产生（历史数据可兼容映射为「越界问题 · 已拒答」）；**天气/通用/网页/闲聊回答 `refusal_type=null` → 管理员与普通用户都不显示任何拒答徽标（含「无依据 · 未作答」红标）**；`refused=true` 且 `refusal_type=null`（服务异常错误消息）不再渲染「服务异常」徽标（错误气泡本身已表达）；**普通用户（user）不渲染任何拒答徽标，DOM 中不存在**）、耗时「`耗时 {latency_ms/1000 保留 1 位}s`」、`赞` / `踩` 按钮（active 高亮当前 `feedback`；点击 `POST /api/messages/{id}/feedback`，失败提示并回滚）、admin 且有 `trace_url` 时显示 `<a href="{trace_url}" target="_blank" rel="noopener">查看链路 ↗</a>`（**user 不渲染**）。
   4. 免责声明：正文/话术自带或在底部以引用块展示；服务端返回的 `content` 已含 `> 免责声明` 引用块时按 Markdown 渲染（不重复追加）。
 - **等待中阶段进度（v1.4，v1.5 扩展）**：流式期间、收到首个 `delta` 之前，助手占位卡片显示阶段进度文案（来自 SSE `stage` 事件的 `message`）：`retrieving` →「正在检索知识库…」、`reranking` →「正在重排相关资料…」、`generating` →「大模型生成中…」、`web_search` →「正在联网搜索…」、`weather` →「正在查询天气…」；未收到 `stage` 时默认显示「正在生成…」；首个 `delta` 到达后以正文替换进度文案；`done`/`error` 后移除进度文案。未知 `stage` 值或未知 SSE `event` 一律忽略，不报错、不影响流。
-- 流式期间：助手占位卡片逐字追加累积文本（`[n]` 暂为普通文本）；发送按钮禁用并显示「生成中…」；输入区禁用；收到 `done` 后整体重渲染。
+- 流式期间：助手占位卡片逐字追加累积文本（`[n]` 暂为普通文本；**v1.6**：`delta` 仅为临时预览文本，不保证通过最终校验，不视为终稿）；发送按钮禁用并显示「生成中…」；输入区禁用；收到 `done` 后整体重渲染（整条替换）。
 - **流式解析**：`fetch('/api/chat/stream', {method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin', body})`（body：`{conversation_id, question, filters, web_search}`）→ 读 `response.body.getReader()`，`TextDecoder` 累积缓冲，按 `\n\n` 切分 SSE 帧，解析 `event:` 与 `data:`（多行 data 拼接）。处理：
   - `meta`：记录 `assistant_message_id`（供反馈按钮使用）；
   - `stage`：更新等待中的阶段进度文案（`data.stage` / `data.message`，见上；best-effort，未知值忽略；不落库）；
-  - `delta`：追加文本并触发 Markdown 增量渲染（同时移除阶段进度文案）；
-  - `done`：**用 `data.assistant_message.content` 与 `citations` 整体替换气泡正文与来源区**（工作流后处理可能把零引用回答替换为无依据拒答）；更新会话标题/列表与 `message_count`；启用输入；
+  - `delta`：追加文本并触发 Markdown 增量渲染（同时移除阶段进度文案）；**v1.6**：仅临时预览，不视为终稿，不据此更新 `citations`/拒答徽标/工具行/落库态；
+  - `done`：**用 `data.assistant_message` 整条替换当前助手消息**——以 `content` 与 `citations` 整体替换气泡正文与来源区，并以最终消息的 `refused`/`refusal_type`/`answer_source`、`latency_ms`、`trace_url`、`feedback` 重渲染底部工具行与拒答徽标（工作流输出守卫早停可能把回答替换为拒答/安全回复；事后 compliance 仍可能把零引用回答替换为无依据拒答）；**替换后不得残留旧预览文本或旧引用区**；更新会话标题/列表与 `message_count`；启用输入；**不弹错误 toast**；
   - `error`：用 `data.assistant_message.content` 渲染错误消息卡片（错误样式；v1.5 起不再渲染拒答/服务异常徽标），启用输入。
   - 非 2xx：解析 JSON `detail` 显示错误提示（如 401 跳登录）。
+- **`done` 终稿覆盖（v1.6，O3）**：
+  - `delta` 为临时预览文本（可能被输出守卫早停或事后 compliance 替换）；收到 `done` 必须用 `data.assistant_message` **整条替换**当前助手消息（正文 + 来源区 + 底部工具行），不能把 `delta` 拼接结果当终稿，不能在 `done` 后残留旧预览或旧引用。
+  - 输出守卫早停不产生 SSE `error` 事件：页面不弹错误 toast、不进入错误态，正常以 `done` 渲染最终拒答/安全回复（或正常回答）。
+  - 拒答徽标规则不变：早停 `refusal_type` 为 `investment_advice` / `return_guarantee` 时按既有角色规则显示（仅 admin 且真实 `refusal_type ∈ {investment_advice, return_guarantee, no_evidence}` 时渲染；普通用户恒不渲染）；`leak` 安全回复 `refusal_type=null` → 无拒答徽标。
 - 刷新/切换会话：`GET /api/conversations/{id}/messages` 恢复消息、引用、拒答徽标、反馈状态、admin 的 `trace_url`。
 
 ### 4.5 输入区

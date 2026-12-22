@@ -6,11 +6,11 @@
 
 | 项 | 值 |
 |---|---|
-| 最后更新时间 | 2026-12-22 11:35（B 遗留 2 笔 cherry-pick；O5 库内全量重导完成：19 文档 / 1561 chunks / Milvus live 1561；重导后 8+8 冒烟复跑 **16/16 全绿**；全量离线 705 passed） |
-| 当前阶段 | **方向 C「易方达单公司」** + v1.5 外部工具与 O5 分块已落地并重导；**8+8 冒烟全绿（重导前后均通过）** → 后续优化阶段：25+25 全量评测 + RAGAS 优化、Neo4j GraphRAG；backlog：O3 待选方案 / O4 待做 / O6 |
-| main HEAD | 本轮：`45b5fe2`（B RW-005+RW-004）→ `149479b`（D RW-003）→ `47019cd`（A O5）→ `ba143ce`/`cffa810`（B 遗留 cherry-pick）→ 本收口提交；此前 `4533679`；v1.5 合并链 `34be53c` → `1fef36a` → `eca1acc`，契约 v1.5.1 `c10e816` |
-| origin/main 同步状态 | 本收口提交推送后同步（GitHub 连接失败会重试并记录；以 `git rev-parse HEAD origin/main` 为准） |
-| 一句话现状 | A/B/D v1.5 与 v1.5.1 已合并；RW-002 v2、RW-003、RW-004 VERIFIED/CLOSED，RW-005 冒烟口径 VERIFIED（Q05/Q06/Q13 与 25 题阈值待全量阶段）；S2 冒烟模式已落地；**O5 分块修复已合并且库内已全量重导（19 文档 / 1561 chunks / Milvus live 1561，6 键 19/19 一致）**；重导前后 8+8 功能冒烟均 16/16 PASS（`eval/smoke_report.*`、`eval/tool_smoke_report.*` 已更新为重导后结果）；服务 8001/8002 运行 main 代码（`WORKFLOW_MODE=real`）；剩余：O3 待选方案、O4 待做、O6 backlog、25+25 全量与 RAGAS/Neo4j 留到后续优化阶段 |
+| 最后更新时间 | 2026-12-22 11:45（O3 契约 v1.6 冻结：流式输出守卫早停——`delta` 临时预览、`done` 终稿、早停不产生 `error` 事件、零引用仍事后替换；O5 重导/核验/8+8 复跑已于 `1a7c83b` 收口） |
+| 当前阶段 | **方向 C「易方达单公司」** + v1.5 外部工具 + O5 分块重导 + 8+8 冒烟全绿；**O3 契约 v1.6 已冻结（方案 A：流式增量输出守卫早停），待 B 实现 / D 验证**；后续：O4 待做、O6 backlog、25+25 全量评测 + RAGAS 优化、Neo4j GraphRAG |
+| main HEAD | 本轮之前：`1a7c83b`（O5 全量重导 + 核验 + 8+8 复跑 + 文档）；→ 本提交 `docs: contract v1.6 O3 stream guard done-final semantics`；此前合并链 `45b5fe2`（B）→ `149479b`（D）→ `47019cd`（A）→ `ba143ce`/`cffa810`（B 遗留）；v1.5 合并链 `34be53c` → `1fef36a` → `eca1acc` |
+| origin/main 同步状态 | 本提交推送后同步（GitHub 连接失败会重试并记录；以 `git rev-parse HEAD origin/main` 为准） |
+| 一句话现状 | A/B/D v1.5 与 v1.5.1 已合并；RW-002 v2、RW-003、RW-004 VERIFIED/CLOSED，RW-005 冒烟口径 VERIFIED；S2 冒烟模式已落地；**O5 分块已合并并全量重导（19 文档 / 1561 chunks / Milvus live 1561，6 键 19/19）**，重导前后 8+8 均 16/16 PASS；**契约 v1.6（O3 流式输出守卫早停）已写定并冻结**：`delta` 为临时预览、`done` 为终稿、早停不产生 `error`、零引用仍由事后 compliance 在 `done` 替换（不改事件/字段）；服务 8001/8002 运行 main 代码；剩余：O3 B 实现/D 验证（待用户下发提示词）、O4 待做、O6 backlog、25+25 全量与 RAGAS/Neo4j 后续阶段 |
 
 ## 2. 环境与配置状态（只写键名与是否就绪，不含值）
 
@@ -52,6 +52,7 @@
 | CR-QS-01 | D | 会话标题截断规则 | APPROVED：>24 字取前 24 + `…` | `data-model.md` §2.5 | `421a094` | 无 |
 | CR-QS-02 | D | 检索页文案与 PRD 05 §9 不一致 | APPROVED：以 PRD 05 §9 为准 | `ui-spec.md` §4 | `421a094` | 无 |
 | v1.4 | 用户 / Supervisor | 方向 C 品牌统一 + 页面规则 + SSE `stage` + 示例问题易方达 8 只产品 | 已冻结并落地 | `ui-spec.md`、`api.md`、`data-model.md`、`CHANGELOG.md` | `6dc1f59`；B/C/D 实现 `21b8b35`/`c0f4568`/`8f4d058` | 遗留：D 转发 stage（并入 v1.5 D 任务） |
+| **v1.6** | 用户 / Supervisor | **O3 流式输出守卫早停（方案 A）**：生成过程中增量输出守卫，命中即停止生成、跳过事后 compliance 替换、由 `done` 覆盖；`delta` 临时预览、`done` 终稿；早停不产生 `error` 事件（序列仍 `meta → stage* → delta*（已发前缀）→ done`）；`done` 中 `refusal_type`/`answer_source` 与正常事后守卫一致（`guarantee`→`return_guarantee`、`advice`→`investment_advice`、`leak`→安全回复 `refused=false`/`answer_source=refusal`；general 路径沿用既有语义）；零引用/无效引用仍由事后 compliance 在 `done` 替换；不新增事件/字段、不改 `meta`/`delta`/`done`/`error` 结构；前端收到 `done` 整条替换助手消息、早停不弹错误 toast、徽标规则不变 | 已冻结（本提交） | `contracts/api.md`（§2.2、§2.2.1、§2.2.2、§3.3、新增 §3.5）、`contracts/ui-spec.md`（§4.4）、`contracts/CHANGELOG.md`（v1.6） | 本提交（`docs: contract v1.6 O3 stream guard done-final semantics`） | **B（流式早停实现）**、**D（done 整条替换验证；无新事件/字段）** |
 | **v1.5.1** | B（CR-B-1）/ Supervisor | 口径澄清与共享层修复：CR-B-1 重名区县 precedence 修复；Q24/Q25 基线口径；`model` 取值说明；web `hostname` 展示名口径 | 已冻结并落地 | `contracts/CHANGELOG.md`（v1.5.1）、`utils/weather_utils.py`、`eval/questions.jsonl`、`eval/run_eval.py` | `c10e816` | 无 |
 | **v1.5** | 用户 / Supervisor | 外部工具与通用问答：`weather`/`general_qa`/`answer_source`/联网搜索 MCP/天气/注入防护/SSE `web_search`+`weather`/联网胶囊/来源卡片/徽标条件 | **已冻结**（本轮收尾提交） | `data-model.md`（枚举/answer_source/citations）、`api.md`（§1.10、§2.2、§2.2.1、§2.2.2、§3.3、§3.4、§4–§6）、`ui-spec.md`（§4）、`CHANGELOG.md` v1.5、`config/settings.py`、`utils/weather_utils.py`、`utils/web_search_utils.py`、`utils/data/admin_divisions.json`、`scripts/build_admin_divisions.py`、`scripts/preflight.py`、`eval/tool_cases.jsonl`、`eval/run_eval.py`、`.env.example`、`README.md` | 本轮收尾提交 | **B（v1.5-B）**、**D（v1.5-D）** |
 
@@ -101,7 +102,8 @@
 | S5 | 合并 B/D → 重启 8001/8002 → 跑 8+8 冒烟 | S | D1/B1/B2 push | 合并 `45b5fe2`/`149479b`/`47019cd`；8001/8002 空闲后以 main 代码启动（本 shell 已导出 `QWEN_API_KEY`，`WORKFLOW_MODE=real`）；`check_health.py` OK；`run_eval.py` 冒烟 8+8 | 冒烟 16/16 全绿；`check_health.py` OK | DONE（核心 8/8 + 工具 8/8 PASS；报告 `eval/smoke_report.*`、`eval/tool_smoke_report.*`） |
 | S6 | 全绿后恢复 25+25 全量评测 + RAGAS/评估优化 | S | S5 全绿（已完成）；O5 重导已完成（已完成） | `run_eval.py --suite full`（25+25）与 RAGAS 报告 | 25+25 达标；进入评估优化迭代 | TODO（下一阶段；本轮按要求不跑 25 题；O3/O4/O6 与 Neo4j 同属后续阶段） |
 | S2b | **O5 分块修复合并与统一重导** | A / S | O5 分支 push | A `47019cd`（`0e147fc`）；**库内已全量重导**：10:44–10:57 首轮 reimport API 完成 11/19 后因后台进程 30 分钟时限被杀（第 12 份 indexing 92% 卡住；无陈旧任务恢复接口）→ 按授权 `reset_kb.py --yes` + 官方 upload API 两批（10+9）全量导入 19 份（11:00:43–11:21:37，1254.1s，19/19 completed）+ 安心回报季报 title 重试 1 次（78.6s） | 19 文档 / 1561 chunks（与 A 预估一致）/ Milvus live 1561 / MinIO 一致 / 6 键 19/19；核对 17/17 PASS；8+8 复跑 16/16 PASS | DONE（11:35；数据与冒烟均已收口） |
-| S7 | 后期 backlog：Neo4j GraphRAG | S/A/B | 契约 v1.6 设计 | 见下方 backlog | 后续立项 | TODO |
+| O3 | **契约 v1.6 流式输出守卫早停（方案 A）**：S 冻结契约（本提交）；B 在 `processor/query_processor` 实现增量输出守卫早停（命中即停止生成、不进 compliance、由 `done` 覆盖终稿；不改事件/字段）；D 验证 `query_server` 透传/落库以 `done` 为准 + 前端 `done` 整条替换、早停不弹错误 toast | B / D | 契约 v1.6 冻结（本提交）；用户下发 B/D 提示词 | 见 `contracts/api.md` §3.5、`contracts/ui-spec.md` §4.4、`contracts/CHANGELOG.md` v1.6 | B 离线单测全绿 + 早停事件序列/终稿语义；D 离线全绿 + 真实 SSE/前端 done 覆盖验证；不改题库/期望 | 契约 DONE；**实现/验证 TODO（待下发）** |
+| S7 | 后期 backlog：Neo4j GraphRAG | S/A/B | 契约 v1.7 设计（v1.6 已用于 O3） | 见下方 backlog | 后续立项 | TODO |
 
 ### 后期优化 backlog（契约 v1.5 之后；均排在 S6 冒烟全绿之后）
 

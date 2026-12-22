@@ -3,6 +3,16 @@
 All contract changes go through a change request (`docs/change-requests/<agent>.md`) reviewed by the supervisor on `main`.
 Version bump: minor +0.1 per approved CR; frozen baseline entered at Phase 0.
 
+## v1.6 (2026-12-22) — O3 流式输出守卫早停（delta 临时预览 / done 终稿）
+
+- **方案 A（用户已确认）— 生成过程中增量输出守卫**：对生成中的增量文本执行输出守卫，命中即停止生成、跳过事后 compliance 替换，最终结果由 `done` 覆盖；**只修订 SSE 语义，不新增事件、不新增字段、不改现有 `meta`/`delta`/`done`/`error` 结构**。
+- **`delta` 为临时预览文本**：不保证通过最终校验（输出守卫可能早停、引用合规/compliance 可能替换）；客户端必须以 `done` 携带的最终 `answer` / `assistant_message` 覆盖已渲染内容（包括早停替换场景）。
+- **早停不产生 `error` 事件**：事件序列仍为 `meta → stage* → delta*（已发出的前缀，可为 0..n 个）→ done`；`done` 中为最终拒答/安全回复，`refusal_type`/`answer_source` 与正常事后守卫一致：`guarantee` → `return_guarantee`（标准拒答 `refused=true`、`answer_source="refusal"`、`citations=[]`、`model="rule"`）；`advice` → `investment_advice`（同）；`leak` → 安全回复（`refused=false`、`refusal_type=null`、`answer_source="refusal"`，product_qa 附 `DISCLAIMER_TEXT`）；`general_qa`/`small_talk` 路径沿用既有语义（对应话术/安全回复 + `GENERAL_REMINDER_TEXT`，`refused=false`、`refusal_type=null`、`answer_source="general"`）。
+- **零引用/无效引用仍由事后 compliance 在 `done` 中替换**为无依据拒答（`answer_source="refusal"`、`refused=true`、`refusal_type="no_evidence"`、`citations=[]`），同样以 `done` 为准。
+- **`api.md`**：版本 v1.6；§2.2 `stream_answer` 事件与早停说明、§2.2.1 输出校验、§2.2.2 生成后输出校验、§3.3 `/api/chat/stream` 说明；新增 §3.5「SSE 流式输出守卫早停与 `done` 终稿语义（O3，v1.6 新增）」。`/api/chat` 同步接口语义不变。
+- **`ui-spec.md`**：版本 v1.6；§4.4 前端要求——收到 `done` 必须整条替换当前助手消息（正文/引用/徽标/工具行），不得把 `delta` 当终稿、不得在 `done` 后残留旧预览；早停不弹错误 toast；admin/user 拒答徽标规则不变（早停 `refusal_type` 为 `investment_advice`/`return_guarantee` 时按既有角色规则显示）。
+- **受影响任务**：B（`processor/query_processor` 流式增量输出守卫早停实现，与既有 `output_guard`/提示词口径一致）；D（`web/query_server` 透传/落库以 `done` 为准、前端 `done` 整条替换与早停不弹错误提示验证；无新事件/字段）。不涉及 A/C 与数据层，无 migration。
+
 ## v1.5.1 (2026-12-22) — 口径澄清与共享层修复
 
 - **CR-B-1（Worker B 提出）— shared weather_utils ambiguous district precedence fixed**：`utils/weather_utils.resolve_location` 在已命中区县名时，短城市名匹配跳过「短名是已命中区县名子串」的候选（如 `朝阳区` 内的短名 `朝阳` 不再被当作朝阳市），`resolve_location("朝阳区明天天气怎么样？")` 返回 `{status:"clarify", reason:"ambiguous_district", candidates:["北京市","长春市"]}`，文案「请问你想查询哪个城市的天气？您提到的「朝阳区」可能属于：北京市、长春市。」。保留：宝安区→深圳市（区级）、北京(市)→北京市、深圳(市)→深圳市、无城市→clarify(missing_city)、火星→not_found、省份无城市→clarify(province)、多城市→clarify(ambiguous_city)、带城市限定（北京朝阳区/长春朝阳区）→ok。`eval/tool_cases.jsonl` TW05 现应通过（B 的 xfail 用例转为 XPASS）。
