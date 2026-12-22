@@ -1,34 +1,14 @@
-"""Best-effort bridge to the query processor's Langfuse helpers."""
+"""Best-effort bridge for server-side trace metadata.
+
+User feedback is deliberately absent: likes/dislikes are UI state only and
+must never be written back to Langfuse or used as evaluation data.
+"""
 
 from __future__ import annotations
 
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
-
-
-def record_user_feedback(
-    trace_id: str | None,
-    value: str,
-    *,
-    user_id: str,
-) -> bool:
-    """Record one score through Worker E's public helper, never failing feedback."""
-    if not trace_id:
-        return False
-    try:
-        from processor.query_processor import observability
-
-        record = getattr(observability, "record_user_feedback", None)
-        if not callable(record):
-            return False
-        return bool(record(trace_id, value, user_id=user_id))
-    except Exception as exc:  # noqa: BLE001 - observability is best-effort
-        logger.warning(
-            "写入用户反馈观测失败（异常类型=%s）",
-            type(exc).__name__,
-        )
-        return False
 
 
 def update_trace_metadata(trace_id: str | None, **metadata: object) -> bool:
@@ -50,4 +30,4 @@ def update_trace_metadata(trace_id: str | None, **metadata: object) -> bool:
         return False
 
 
-__all__ = ["record_user_feedback", "update_trace_metadata"]
+__all__ = ["update_trace_metadata"]

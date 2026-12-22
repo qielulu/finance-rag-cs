@@ -598,13 +598,7 @@ def later_timestamp(previous: datetime) -> datetime:
 
 
 def set_feedback(message_id: str, username: str, value: str) -> dict[str, Any]:
-    response, _trace_id = set_feedback_with_trace(message_id, username, value)
-    return response
-
-
-def set_feedback_with_trace(
-    message_id: str, username: str, value: str
-) -> tuple[dict[str, Any], str | None]:
+    """Persist UI-only feedback; never export it to evaluation or Langfuse."""
     updated = _messages().find_one_and_update(
         {"_id": message_id, "user_id": username, "role": "assistant"},
         {"$set": {"feedback": value}},
@@ -612,11 +606,7 @@ def set_feedback_with_trace(
     )
     if not updated:
         raise HTTPException(status_code=404, detail="消息不存在")
-    trace_id = updated.get("trace_id")
-    return (
-        {"ok": True, "feedback": value},
-        str(trace_id) if trace_id else None,
-    )
+    return {"ok": True, "feedback": value}
 
 
 __all__ = [
@@ -641,7 +631,6 @@ __all__ = [
     "serialize_conversation",
     "serialize_message",
     "set_feedback",
-    "set_feedback_with_trace",
     "update_conversation_after_messages",
     "utcnow",
 ]

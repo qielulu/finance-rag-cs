@@ -796,15 +796,15 @@ def test_mock_fund_pages_are_public_safe_and_limited_to_catalog(make_client):
     assert "未找到该模拟基金页" in missing.text
 
 
-def test_feedback_calls_langfuse_helper_for_guest_and_failure_is_best_effort(
+def test_feedback_is_ui_only_and_never_calls_langfuse_for_guest(
     database, make_client, monkeypatch
 ):
     from processor.query_processor import observability as processor_observability
 
-    captured = {}
+    calls = []
 
     def record(trace_id, value, *, user_id):
-        captured.update(trace_id=trace_id, value=value, user_id=user_id)
+        calls.append((trace_id, value, user_id))
         return True
 
     monkeypatch.setattr(
@@ -832,14 +832,11 @@ def test_feedback_calls_langfuse_helper_for_guest_and_failure_is_best_effort(
         json={"value": "down"},
     )
     assert response.status_code == 200
-    assert captured == {
-        "trace_id": "trace-feedback",
-        "value": "down",
-        "user_id": f"guest:{guest_id}",
-    }
+    assert response.json() == {"ok": True, "feedback": "down"}
+    assert calls == []
 
     def broken(*_args, **_kwargs):
-        raise RuntimeError("langfuse unavailable")
+        raise AssertionError("feedback must not call Langfuse")
 
     monkeypatch.setattr(
         processor_observability,
@@ -853,26 +850,11 @@ def test_feedback_calls_langfuse_helper_for_guest_and_failure_is_best_effort(
     )
     assert fallback.status_code == 200
     assert fallback.json() == {"ok": True, "feedback": "up"}
+    assert calls == []
     assert database.get_collection("messages").find_one(
         {"_id": "feedback-message"}
     )["feedback"] == "up"
 
 
-def test_observability_wrapper_returns_false_when_helper_is_unavailable(
-    monkeypatch,
-):
-    from processor.query_processor import observability as processor_observability
-
-    monkeypatch.delattr(
-        processor_observability,
-        "record_user_feedback",
-        raising=False,
-    )
-    assert (
-        observation_service.record_user_feedback(
-            "trace",
-            "up",
-            user_id="guest:00000000-0000-4000-8000-000000000000",
-        )
-        is False
-    )
+def test_query_server_observability_has_no_feedback_score_writer():
+    assert not hasattr(observation_service, "record_user_feedback")

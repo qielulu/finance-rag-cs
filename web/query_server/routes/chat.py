@@ -11,7 +11,6 @@ from web.common.auth import RequestIdentity, get_request_identity
 from web.query_server.schemas import ChatRequest, FeedbackRequest
 from web.query_server.services import chat as chat_service
 from web.query_server.services import conversations as conversation_service
-from web.query_server.services import observability
 
 router = APIRouter(tags=["chat"])
 
@@ -67,16 +66,11 @@ def message_feedback(
         from fastapi import HTTPException
 
         raise HTTPException(status_code=400, detail="反馈值不合法")
-    response, trace_id = conversation_service.set_feedback_with_trace(
+    # 赞踩只用于当前页面的展示与 Mongo 状态恢复；不进入评估数据，
+    # 也不向 Langfuse 写 score。
+    return conversation_service.set_feedback(
         message_id, identity.user_id, body.value
     )
-    if trace_id:
-        observability.record_user_feedback(
-            trace_id,
-            body.value,
-            user_id=identity.user_id,
-        )
-    return response
 
 
 __all__ = ["router"]
