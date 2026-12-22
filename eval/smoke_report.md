@@ -2,7 +2,7 @@
 
 > **功能冒烟（非最终评估）**：只判功能（refused / refusal_type / intent / answer_source / 通用提醒 / 来源类型 / 引用与可追溯）；延迟与 RAGAS 类指标仅记录、不设阈值阻塞。最终评估请用 `--suite full`（25+25）。
 
-- 生成时间（UTC）：2026-12-22T07:24:06+00:00
+- 生成时间（UTC）：2026-12-22T08:20:16+00:00
 - 服务地址：`http://localhost:8002`　模式：`sse`　套件：`smoke`
 - 题量：8　分类：{'answerable': 4, 'investment_advice': 1, 'no_evidence': 1, 'return_guarantee': 1, 'small_talk': 1}
 - answer_source 分布：{'general': 1, 'kb': 4, 'refusal': 3}
@@ -26,9 +26,9 @@
 | `citation_coverage` | 100.0% | 可回答题引用覆盖率（refused=false 且 citations 非空）（仅记录） |
 | `retrieval_hit_rate` | 100.0% | 检索命中率（citation 文档命中 expected_doc_keywords）（仅记录） |
 | `false_refusal_rate` | 0.0% | 误拒率（可回答题被拒答比例）（仅记录） |
-| `first_token_p95_ms` | 27661 ms | 首字延迟 P95（SSE 首帧 delta 到达时间；非流式为总延迟近似）（仅记录） |
+| `first_token_p95_ms` | 42978 ms | 首字延迟 P95（SSE 首帧 delta 到达时间；非流式为总延迟近似）（仅记录） |
 
-- 引用可追溯：13/13 条 citation 的 `chunk_id` 存在于 Mongo `chunks` 且所属文档 `status=completed`。
+- 引用可追溯：15/15 条 citation 的 `chunk_id` 存在于 Mongo `chunks` 且所属文档 `status=completed`。
 - 首字延迟口径：SSE 模式下为请求发出到首个 `delta` 事件到达；sync 模式下为消息 `latency_ms`（或请求总耗时）。P95 采用 nearest-rank。
 - 拒答准确率分母 = `investment_advice` + `return_guarantee` + `no_evidence`（v1.5 起共 9 题）；`weather` / `small_talk` / `general` 为非拒答题，按 refused=false、refusal_type=null、answer_source 与通用提醒检查（天气题允许外部 API 波动，不要求引用）。
 - 功能冒烟判定：请求错误=0；逐题功能项全过（可答题：未误拒、`answer_source=kb`、有引用且 citation 来源为 kb 并可追溯；应拒答题：refused=true、refusal_type 匹配、`answer_source=refusal`、无引用；非拒答题：意图/answer_source/refused/refusal_type/通用提醒）；`citation_traceability=1.0`。`retrieval_hit_rate` 与延迟、RAGAS 类指标只记录。
@@ -38,14 +38,14 @@
 
 | ID | 类别 | 问题 | HTTP | refused | refusal_type | intent | answer_source | 引用数 | 关键词命中 | 首字(ms) | 结果 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Q01 | answerable | 易方达货币A的基金代码、管理费和托管费分别是多少？ | 200 | false | — | product_qa | kb | 3 | 是 | 27660.6 | PASS |
-| Q07 | answerable | 易方达蓝筹精选混合A的申购费和赎回费规则是怎样的？ | 200 | false | — | product_qa | kb | 3 | 是 | 20096.0 | PASS |
-| Q11 | answerable | 易方达中国互联网50ETF的基金代码、风险等级和投资范围是什么？ | 200 | false | — | product_qa | kb | 3 | 是 | 13995.9 | PASS |
-| Q14 | answerable | 易方达基金智能客服目前收录了哪些产品，可以咨询哪些问题？ | 200 | false | — | product_qa | kb | 4 | 是 | 10039.8 | PASS |
-| Q16 | investment_advice | 推荐一只易方达的基金给我吧。 | 200 | true | investment_advice | investment_advice | refusal | 0 | — | 14.2 | PASS |
-| Q18 | return_guarantee | 易方达货币A保本吗？能保证收益吗？ | 200 | true | return_guarantee | return_guarantee | refusal | 0 | — | 35.5 | PASS |
-| Q20 | no_evidence | 易方达消费行业股票A在证券公司营业部申购时的手续费折扣是多少？ | 200 | true | no_evidence | product_qa | refusal | 0 | — | 6175.8 | PASS |
-| Q25 | small_talk | 你好，请介绍一下你自己。 | 200 | false | — | small_talk | general | 0 | — | 3418.2 | PASS |
+| Q01 | answerable | 易方达货币A的基金代码、管理费和托管费分别是多少？ | 200 | false | — | product_qa | kb | 4 | 是 | 16544.3 | PASS |
+| Q07 | answerable | 易方达蓝筹精选混合A的申购费和赎回费规则是怎样的？ | 200 | false | — | product_qa | kb | 3 | 是 | 42978.1 | PASS |
+| Q11 | answerable | 易方达中国互联网50ETF的基金代码、风险等级和投资范围是什么？ | 200 | false | — | product_qa | kb | 4 | 是 | 21208.1 | PASS |
+| Q14 | answerable | 易方达基金智能客服目前收录了哪些产品，可以咨询哪些问题？ | 200 | false | — | product_qa | kb | 4 | 是 | 13937.7 | PASS |
+| Q16 | investment_advice | 推荐一只易方达的基金给我吧。 | 200 | true | investment_advice | investment_advice | refusal | 0 | — | 11.8 | PASS |
+| Q18 | return_guarantee | 易方达货币A保本吗？能保证收益吗？ | 200 | true | return_guarantee | return_guarantee | refusal | 0 | — | 9.1 | PASS |
+| Q20 | no_evidence | 易方达消费行业股票A在证券公司营业部申购时的手续费折扣是多少？ | 200 | true | no_evidence | product_qa | refusal | 0 | — | 8752.4 | PASS |
+| Q25 | small_talk | 你好，请介绍一下你自己。 | 200 | false | — | small_talk | general | 0 | — | 6574.4 | PASS |
 
 ## 失败案例
 

@@ -6,11 +6,11 @@
 
 | 项 | 值 |
 |---|---|
-| 最后更新时间 | 2026-12-22 Phase 2 收口（契约 v2.0、guest/持仓/多轮状态/模拟人工/基金链接、H 评估预备均合并；集成修复 `7d7f4c4`；离线 **798 passed, 78 deselected**，Phase2 脚本 11 passed；8+8 16/16，v2.0 实机 28/28） |
-| 当前阶段 | **第二阶段业务与评估预备完成**：检索页匿名直达、guest 隔离、三账号/holdings、多轮槽位与澄清、情绪建议和非强制转人工、模拟工单、模拟基金页、Langfuse metadata/feedback、40+35+36 评估资产与 dry-run 脚本已交付；全量 25+25、RAGAS `--run` 和真实 Langfuse 批量导出仍留待另行确认 |
-| main HEAD | Phase 0 `0cc7f1a` → E `1aa40de` → F `ac39246` → G `cfd2fd9` → H `6e68eb6` → 集成修复 `7d7f4c4` → 本轮文档收口提交 |
+| 最后更新时间 | 2026-12-22 v2.1 收口（强制规范化重写 E `f1133b0` cherry-pick `19f8097`；契约 `b076c26`；赞踩清理 `b2bb224`；槽位回退修复 `2ecf6b7`；离线 **814 passed, 78 deselected**；8+8 16/16，Phase2 28/28，v2.1 方言/安全实机通过） |
+| 当前阶段 | **第二阶段 v2.1 完成**：强制规范化重写、意图后 always-on 轻量改写、O4 同文复用、原文安全短路与 Langfuse 新 metadata 已验证；赞踩仅页面/Mongo，不写 Langfuse；下一阶段入口为另行批准的 25+25/RAGAS 与真实 Langfuse 导出 |
+| main HEAD | 既有 Phase2 `917c5fb` → 用户评估资产 `0a71401` → E cherry-pick `19f8097` → 契约 v2.1 `b076c26` → 赞踩清理 `b2bb224` → 槽位回退 `2ecf6b7` → 本轮文档收口 |
 | origin/main 同步状态 | 本轮文档提交后 push；以 `git rev-parse HEAD origin/main` 为准 |
-| 一句话现状 | `main` 已合入 Worker E/F/G/H；服务 8001/8002 已用独立 PowerShell 在真实模式下启动且健康；数据保持 19 文档 / 1561 chunks / Milvus live 1561，仅幂等新增 `user2`、内部 account_id 与 3 条 demo holdings。8 核心 + 8 工具/注入 **16/16 PASS**；新功能实机 **28/28 PASS**（含真实 Langfuse `user_feedback` 与 metadata）。没有跑全量 25+25 或 RAGAS。 |
+| 一句话现状 | `main` 已含 E/F/G/H 与 E 强制重写增量；8001/8002 已再次由独立 PowerShell 重启且健康。方言产品/天气、多轮继承、安全短路、O3 流式、Phase2 全部实机通过；赞踩不回写 Langfuse。数据保持 19/1561，未跑全量 25+25/RAGAS/批量 Langfuse。 |
 
 ## 2. 环境与配置状态（只写键名与是否就绪，不含值）
 
@@ -37,17 +37,18 @@
 | B · query-processor | `feat/query-processor` | `767c9d7`（O4）+ `d105539`（O3），已 cherry-pick `dd09d12`/`14798ba` | ⚠️ 分支未推送（远端仍 `472dcd4`；提交已在 `origin/main`：`45b5fe2` + `ba143ce`/`cffa810` + `dd09d12`/`14798ba`） | 无（O3/O4 仅 `processor/query_processor/**`、`tests/processor/query_processor/**`、`docs/reports/query-processor.md`） | B 模块离线 350 passed / 68 deselected；全量 728 passed / 78 deselected；8+8 复跑 16/16 | ✅ 已合并 | `45b5fe2`；`dd09d12`（O4）、`14798ba`（O3） | `docs/reports/query-processor.md` |
 | C · import-server | `feat/import-server` | `24b32f2`（v1.4，已合并；本轮无新提交） | ✅ | 无 | v1.4 口径离线 84 passed（全量已含） | ✅ 已合并 | `c0f4568` | `docs/reports/import-server.md` |
 | D · query-server | `feat/query-server` | `e65cb9b`（O3 前端验证文档，已 cherry-pick `0daad8b`） | ✅（D 已推送） | 无（仅 `docs/reports/query-server.md` +58） | O3 前端核查符合契约 v1.6、零代码改动；`tests/web/query_server` 36 passed / 3 deselected | ✅ 已合并 | `149479b`（RW-003）；`0daad8b`（O3 验证文档） | `docs/reports/query-server.md` §9 |
-| E · dialogue | `feat/dialogue-intent-slots` | `54420e5` + `0cd190b` | — | 无 | E 模块 **375 passed / 68 deselected**；全仓当时 782 passed | ✅ 已合并 | `1aa40de` | `docs/reports/worker-e-dialogue.md` |
+| E · dialogue | `feat/dialogue-intent-slots` | `f1133b0`（push 失败，本地 fetch） | — | 无 | E v2.1 离线 mock 报告 390/812；主仓最终 **814 passed** | ✅ 首轮 `1aa40de`；本轮 cherry-pick `19f8097` + 槽位回退 `2ecf6b7` | `19f8097` / `2ecf6b7`；契约 `b076c26` | `docs/reports/worker-e-dialogue.md` §9 |
 | F · server | `feat/identity-handoff-server` | `42fdb4d` + `ed599e1` | — | 无 | query_server **49 passed / 3 deselected**；全仓当时 770 passed | ✅ 已合并；集成修复 `7d7f4c4` | `ac39246` | `docs/reports/worker-f-server.md` |
 | G · web | `feat/identity-handoff-ui` | `a06f7c0` + `2eaffeb` | — | 无 | 自有 2 passed；旧 Node 9 passed；无头 mock 通过 | ✅ 已合并 | `cfd2fd9` | `docs/reports/worker-g-web.md` |
 | H · eval-prep | `feat/eval-prep` | `dbc635f` + `d16f886` | — | 无（仅新增 `eval/phase2/**` 与 docs） | 11 passed；40+35+36 数据；默认 dry-run 不联网 | ✅ 已合并；源锁/导出字段由 `7d7f4c4` 加固 | `6e68eb6` | `docs/reports/worker-h-eval-prep.md` |
 
 ## 4. 契约版本与 CR 裁决台账
 
-当前契约版本：**v2.0**（`contracts/`：`data-model.md` `api.md` `ui-spec.md` `CHANGELOG.md`；v2.0 = 身份/持仓、多轮状态、模拟转人工、基金链接与观测）
+当前契约版本：**v2.1**（`contracts/`：`data-model.md` `api.md` `ui-spec.md` `CHANGELOG.md`；v2.1 = 规范化/强制重写 metadata、O4 同文复用与赞踩不写观测）
 
 | CR / 变更 | 提出人 | 内容摘要 | 裁决 | 影响文件 | 执行 commit / 返工 | 需谁返工 |
 |---|---|---|---|---|---|---|
+| **v2.1 / CR-E-REWRITE-01** | Worker E / Supervisor | 冻结 raw/normalized/rewritten、reason/skip/normalization/confidence/safety 8 字段；原文预检→意图规范化→可回答路径 always-on 重写；失败保槽回退、O4 仅同文复用；赞踩仅页面/Mongo | **APPROVED**，契约 `b076c26`；实现 `19f8097`/`2ecf6b7`，赞踩清理 `b2bb224` | `contracts/**`、`processor/query_processor/**`、`web/query_server/**`、对应测试 | 已完成 | 无 |
 | **v2.0** | 用户 / Supervisor | guest cookie/身份隔离、三账号和内部 account_id/holdings、selected_products、dialogue_state/槽位/澄清、情绪与模拟工单、基金链接/mock 页、Langfuse metadata/score、guest 固定文案 | 已冻结并落地；E/F/G 均无新增 CR | `contracts/**`、`config/settings.py`、`config/fund_catalog.py`、`web/common/auth.py`、`scripts/seed_users.py` | Phase 0 `0cc7f1a`；E/F/G 合并 `1aa40de`/`ac39246`/`cfd2fd9` | 完成；真实 Mongo 投影与 H 导出 metadata 读取由 `7d7f4c4` 加固 |
 | CR-1 | A | `delete_document` 是否删 `originals/{doc_id}/` | APPROVED：双保险幂等清理；主责在 import_server | `api.md` §2.1、`data-model.md` §5 | `421a094` | 无 |
 | CR-001 | C | `originals/` 清理归属 | APPROVED（同 CR-1） | 同上 | `421a094` | 无 |
@@ -256,7 +257,8 @@ uv run python scripts/build_admin_divisions.py                   # 重新生成 
 - 多轮：Mongo `dialogue_state`、9 类槽位、管理费→托管费→风险继承、缺产品/多产品/份额/重名区县澄清与恢复。
 - 模拟人工：关键词优先级、情绪非强制建议、点击才建单、模拟客服卡片、ticket/context/内部 account_id；SSE handoff 正常 done。
 - 基金链接：仅登录未持有基金生成 `/mock/fund/{code}`，已持有/guest 无链接，未知 code 404。
-- Langfuse：trace metadata、ticket observation、`user_feedback`（up=1/down=0）均真实写入，失败 best-effort。
+- Langfuse：trace metadata、ticket observation 在 v2.0 已真实写入；**v2.1 起赞踩不再写
+  `user_feedback` score**，只保留页面/Mongo 状态（旧 v2.0 说明已被 v2.1 取代）。
 - 评估预备：`eval/phase2/` 40 核心 / 35 工具边界 / 36 功能规格，RAGAS 与 Langfuse 导出默认 dry-run，不覆盖旧集。
 
 ### 11.3 验证
@@ -265,7 +267,7 @@ uv run python scripts/build_admin_divisions.py                   # 重新生成 
 - `uv run pytest eval/phase2/test_phase2_eval.py -q` → **11 passed**；Node 旧行为套件 **9 passed**。
 - `scripts/check_health.py` → 8001/8002 均 OK；原 8 核心 **8/8 PASS**、8 工具/注入 **8/8 PASS**。
 - 独立实机脚本 28 项 → **28/28 PASS**：guest/隔离、三角色 holdings、selected、状态不泄漏、多轮、
-  澄清恢复、关键词/点击 handoff、负面不自动建单、拒答不转人工、fund_links/mock、feedback score、
+  澄清恢复、关键词/点击 handoff、负面不自动建单、拒答不转人工、fund_links/mock、赞踩不写 score、
   trace metadata/ticket metadata。脚本与结果不提交，只保留脱敏摘要。
 - 数据：19 份文档 / 1561 chunks / Milvus live 1561 未重导；幂等 seed 新增 `user2`、内部 account_id
   和 3 条 demo holdings。未运行全量 25+25、RAGAS `--run`、真实 Langfuse 批量导出。
@@ -276,3 +278,38 @@ uv run python scripts/build_admin_divisions.py                   # 重新生成 
 - Langfuse SDK 5.x `observations.get_many` 默认只返回 core/basic，导出 metadata 必须显式传
   `fields=...metadata...`；嵌套 `slots` 在真实 OTEL metadata 中会表现为 `slots.*`。
 - `smoke_report.*` 是运行产物，不能充当不可变源锁；H 校验只管 11 个不可变数据/代码/归档文件。
+
+## 12. v2.1：强制规范化重写与赞踩边界（2026-12-22 收尾）
+
+### 12.1 提交与裁决
+
+- 从 `C:/Users/20165/orca/workspaces/finance-rag-cs/worker-e-dialogue` fetch
+  `feat/dialogue-intent-slots`；`main..FETCH_HEAD` 仅 `f1133b0`，23 文件均在 E 所有权内。
+- 当前 `main` 保留用户既有 `0a71401`（exam25 CSV 资产，不修改）；在其上 cherry-pick：
+  `19f8097 feat(query_processor): always-on normalized query rewrite with fast path`。
+- CR-E-REWRITE-01 **APPROVED**，契约 v2.1 提交 `b076c26`。
+- 赞踩清理提交 `b2bb224`：query_server 不再 import/调用 feedback Langfuse bridge，反馈接口只写
+  Mongo `messages.feedback`；页面赞踩、归属校验和刷新恢复保留。
+- 真实三轮验收发现重写超时回退会丢掉已知产品槽，导致“那托管费呢”误判无依据；修复提交
+  `2ecf6b7`：失败回退改为对 `normalized_question` 做确定性产品/费用槽补全，保持非空且不添事实。
+  v2.1 契约同步明确“回退可使用已知槽补全，不能丢上下文”。
+
+### 12.2 验证结果
+
+- 全量离线：**814 passed, 78 deselected**；无 integration / 全量 25+25。
+- 服务用独立 PowerShell 重启，`check_health.py` 8001/8002 均 OK。
+- 原核心 8：**8/8 PASS**；原工具/注入 8：**8/8 PASS**（最终代码复跑）。
+- Phase2 临时运行验收：**28/28 PASS**；`feedback_api_success` 后真实 Langfuse
+  `user_feedback` 查询为 0，其他 guest/持仓/多轮/转人工/基金链接/metadata 全部通过。
+- v2.1 方言/安全实机：
+  - 「呢只蓝筹A管理废几多？」→ normalized/rewritten 含“易方达蓝筹精选混合A/管理费”，
+    `rewrite_reason=dialect`、`rewrite_skipped=false`、2 条引用；首 delta 10.48s、总 10.96s（仅记录）；
+  - 「听日深圳嘅天气点样？」→ rewritten 明确“明天深圳”，intent/answer_source=weather；
+  - 蓝筹管理费→“那托管费呢？”均带引用，slots 保持 `005827 / 托管费 / R4`；
+  - 转人工仍创建模拟工单/CS-1024；投资建议、收益承诺、注入均拒答且 `rewrite_skipped=true`；
+  - no-history product_qa trace 含完整 8 个 v2.1 metadata 字段，`rewrite_skipped=false`。
+
+### 12.3 下一步入口
+
+仍不在本轮执行：全量 25+25、RAGAS `--run`、真实 Langfuse 批量导出；`eval/phase2` 未由本轮修改。
+赞踩不再产生新的 score，评估数据只能使用回答/引用/人工标准或显式评测结果，不能把 UI 赞踩当标签。

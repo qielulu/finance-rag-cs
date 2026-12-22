@@ -1,6 +1,6 @@
 # 易方达基金智能客服 · RAG 系统
 
-> 项目代号：`finance-rag-cs`　｜　文档基线：PRD **v1.2**（`docs/prds/`）　｜　契约：`contracts/` **v2.0**
+> 项目代号：`finance-rag-cs`　｜　文档基线：PRD **v1.2**（`docs/prds/`）　｜　契约：`contracts/` **v2.1**
 > 定位：作品集 / 面试演示级 demo，方向 C「易方达单公司」。匿名访客可直接问答，演示登录后可使用持仓上下文、多轮槽位、模拟人工与基金链接；管理员仍独占导入公告。界面品牌统一为「易方达基金智能客服」。
 
 ## 1. 架构
@@ -32,6 +32,13 @@
 
 **v2.0 身份/持仓/模拟人工**：匿名访客通过 HttpOnly `finrag_guest` 获得独立 `guest:<uuid>` 会话空间，页面不强制登录；登录 `user` 可勾选本人持仓作为追问上下文，`user2` 无持仓，`admin` 不显示持仓选择器且导入页仍仅 admin。`conversations.dialogue_state` 服务端持久化多轮槽位与澄清。输入「转人工」或点击负面情绪回答上方的建议胶囊会创建模拟工单并返回固定人工客服卡片；不接真实坐席。登录用户询问未持有基金时出现指向站内 `/mock/fund/{code}` 的演示链接。内部 `account_id` 仅用于工单存储，任何 API/页面都不返回。
 
+**v2.1 规范化与强制重写**：保留 `raw_question` 并先做原文安全预检，再在意图节点中生成
+`normalized_question`；可回答意图无论单轮/多轮都强制轻量重写，检索、天气、通用生成统一使用
+最终 `rewritten_query`。拒答、转人工和注入安全短路不重写。Langfuse metadata 记录 raw/normalized/
+rewritten、reason、skip、confidence 与 safety flags；原文和规范化字段不返回前端或进入 Message API。
+O4 embedding 只在预取文本与最终改写完全一致时复用。赞踩仅是页面/Mongo 状态，不写 Langfuse，
+也不作为评估数据。
+
 ## 2. 目录结构
 
 ```text
@@ -51,7 +58,7 @@ finance-rag-cs/
 ├── scripts/                                     # preflight.py / seed_users.py / reset_kb.py / check_health.py / start_all.ps1 / stop_all.ps1
 ├── eval/                                        # 25+25 冻结集、8+8 冒烟、run_eval.py；phase2/ 为评估预备资产
 ├── data/seed/                                   # 21 份种子语料 + manifest.json（8 只易方达产品 + 产品目录）
-├── contracts/                                   # data-model.md / api.md / ui-spec.md / CHANGELOG.md（v2.0）
+├── contracts/                                   # data-model.md / api.md / ui-spec.md / CHANGELOG.md（v2.1）
 └── docs/                                        # prds/ reports/ change-requests/ rework/
 ```
 
@@ -140,12 +147,15 @@ powershell -ExecutionPolicy Bypass -File scripts\stop_all.ps1
 ## 6. 演示步骤
 
 1. **管理员导入**：打开 `http://localhost:8001/` → admin 登录（「易方达基金智能客服」导入工作台：上导入工作区、下全宽文档列表）→ 点选/拖拽/Ctrl+V 或「粘贴文本」导入 `data/seed/` 中的易方达公告（可先用 `易方达货币A-基金产品资料概要更新-20261118.pdf` 等小文件；`data/seed/` 中另留有 `易方达消费行业股票A-基金产品资料概要更新-20261130.pdf` 与 `易方达沪深300ETF联接A-基金产品资料概要更新-20261130.pdf` 两份供导入页手工测试）→ 观察进度条（MinerU 解析 → 清洗 → 元数据 → 分块 → 向量化 → 入库）→ 完成后查看详情（元数据、MD 预览、chunk 列表）。
-2. **guest 问答**：直接打开 `http://localhost:8002/` → 提问例如「你好」或「易方达货币A的管理费是多少？」→ 正常回答末尾带固定登录提示；可新建/切换/删除自己的 guest 会话。Cookie `finrag_guest` 为 HttpOnly，前端不读取其值。
+2. **guest 问答与方言规范化**：直接打开 `http://localhost:8002/` → 提问例如「呢只蓝筹A管理废几多？」→ 服务端保留原文、规范化并强制重写为完整基金问题，再按知识库回答；「听日深圳嘅天气点样？」走天气工具。正常回答末尾带固定登录提示；Cookie `finrag_guest` 为 HttpOnly，前端不读取其值。
 3. **持仓与追问**：用 `user` 登录 → 页面上方出现三只持仓多选 chips；可先问「易方达蓝筹精选混合A的管理费是多少？」再问「那托管费呢？」「它的风险等级是多少？」。服务端把 `dialogue_state` 保存到会话但不返回前端；选择 chips 后请求体携带 `selected_products`。`user2` 登录后无 chips，admin 不请求 holdings。
 4. **模拟转人工**：输入「转人工」→ SSE 可出现 `stage=handoff`，正常 `done` 显示工单号、模拟工牌号和「人工客服（模拟）」卡片；在「我很生气，我要投诉…」这类强负面回答上只需先显示「转人工」建议胶囊，用户点击才创建工单。工单只写本地演示集合，不接真实坐席，页面不显示 `account_id`。
 5. **假基金链接**：`user` 问未持有的「易方达纯债债券A」时，回答下方出现“查看…模拟基金页”链接；点击新标签打开 `/mock/fund/110037`。问已持有的 `110006` 或使用 guest 时不出现链接，未知代码 404。
 6. **合规、工具与通用问答**：问「推荐一只基金」「保本吗」保持标准拒答；开启联网后验证 `web_search`，天气/通用/闲聊保持 v1.5 行为；O3 流式 `delta` 仅预览、`done` 终稿覆盖，handoff 零 delta 也正常完成。
-7. **管理员看链路**：admin 在检索页回答底部可见「查看链路 ↗」；Langfuse trace metadata 含 user/session/selected/slots/emotion/handoff/queried_funds，赞踩在 Mongo 成功后写 `user_feedback` score（Mongo/Langfuse 失败语义互不破坏主回答）。
+7. **管理员看链路**：admin 在检索页回答底部可见「查看链路 ↗」；Langfuse trace metadata 含
+   user/session/selected/slots/emotion/handoff/queried_funds，以及 v2.1
+   raw/normalized/rewritten 与 reason/skip/confidence/safety flags。赞踩只更新消息供页面展示和
+   刷新恢复，不写 Langfuse score、不进入评估。
 8. **回归评测（冒烟优先）**：先 `scripts\check_health.py`，再跑下面的 8+8；Phase 2 新评估数据/脚本位于 `eval/phase2/`，默认仅 dry-run，未经确认不要运行 `--run` 或全量 25+25/RAGAS。
 
 ## 7. 常见问题
@@ -211,9 +221,10 @@ uv run pytest eval/phase2/test_phase2_eval.py -q
 
 当前状态（2026-12-22 Phase 2 收口）：
 
-- 仓库离线单测：`uv run pytest -m "not integration"` → **798 passed, 78 deselected**；`eval/phase2/test_phase2_eval.py` 另有 **11 passed**（该目录不在默认 tests 收集范围）。
-- 8+8 功能冒烟（真实服务 8002，`WORKFLOW_MODE=real`）：**16/16 全绿**；Phase 2 实机功能验收 **28/28 PASS**，覆盖 guest、三角色 holdings、selected、状态、多轮澄清、关键词/点击转人工、基金链接、feedback score 与 trace metadata。
-- v2.0 契约：检索页可匿名；三账号、holdings、模拟人工、内部 account_id 不泄漏、固定 guest 提示与 8 只基金共享目录均已落地。
+- 仓库离线单测：`uv run pytest -m "not integration"` → **814 passed, 78 deselected**；`eval/phase2/test_phase2_eval.py` 另有 **11 passed**（该目录不在默认 tests 收集范围）。
+- 8+8 功能冒烟（真实服务 8002，`WORKFLOW_MODE=real`）：**16/16 全绿**；Phase 2 实机功能验收 **28/28 PASS**，赞踩后确认 Langfuse 无 `user_feedback` score。
+- v2.0/v2.1 契约：检索页可匿名；三账号、holdings、模拟人工、内部 account_id 不泄漏、固定 guest
+  提示、8 只基金共享目录、方言规范化/强制重写、安全短路与 O4 同文复用均已落地并完成真实验收。
 - O3（契约 v1.6）：流式生成过程增量输出守卫早停——`delta` 为临时预览、`done` 为唯一终稿；早停不产生 `error` 事件，终稿 `refusal_type`/`answer_source` 与事后守卫一致；零引用仍由事后 compliance 在 `done` 替换；前端收到 `done` 整条替换助手消息。O4：首轮（无历史）意图识别 LLM 与 query embedding 并行（不改契约/事件/字段）。
 - 服务演示入口：admin `http://localhost:8001/`（导入工作台）、user `http://localhost:8002/`（检索页）。
 - 数据状态（O5 后）：19 份文档已完成全量导入（reset + 官方 upload API，2026-12-22 11:00–11:21），Mongo `chunks` = **1561**（旧分块 1252 → 新分块 1561，与 A 报告 O5 预估逐份一致）、Milvus `fin_chunks_v1` live = 1561、MinIO originals 19 / markdown 352；6 键元数据 19/19 与 manifest 一致；2 份留测资料概要未入库。

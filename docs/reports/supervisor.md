@@ -661,3 +661,63 @@ PASS；core=40 / tool=35 / functional=36 / corpus=19 / immutable locks=11
 - 未执行项：全量 25+25、RAGAS 分数、真实 Langfuse 批量导出。这是用户明确要求的下一评估阶段边界，
   不属于本阶段失败；H 的准备资产已可复核。
 - 剩余 backlog：O6 双进程 BGE-M3、Neo4j GraphRAG、2 份留测资料概要手工导入演示。
+
+# 2026-12-22 收尾：Worker E 强制规范化重写、契约 v2.1 与赞踩清理
+
+## 1. 取提交、范围与契约
+
+- 当前 `main` 原有用户提交 `0a71401`（`eval/phase2/exam25/**` CSV/脚本）保留；
+  本轮未修改 `eval/phase2`。
+- 从 E 本地工作树 fetch：`main..FETCH_HEAD` 仅 `f1133b0`，23 文件全部位于
+  `processor/query_processor/**`、`tests/processor/query_processor/**`、
+  `docs/reports/worker-e-dialogue.md`、`docs/change-requests/worker-e-dialogue.md`，无越界。
+- cherry-pick 为 `19f8097`。`CR-E-REWRITE-01` **APPROVED**，契约 v2.1 提交 `b076c26`：
+  - 顺序：raw 安全预检 → 意图规范化 → 可回答意图 always-on 轻量重写 → 下游使用最终 query；
+  - 8 个字段：raw_question / normalized_question / rewritten_query / rewrite_reason /
+    rewrite_skipped / normalization_reason / intent_confidence / safety_flags；
+  - raw 仅 processor/观测，不进入 Message API/SSE/DOM；SSE 事件和 AnswerResult 公开字段不变；
+  - O4 仅无历史 product_qa 时并行 normalized embedding，且最终文本完全一致才复用。
+
+## 2. 赞踩清理
+
+- 提交 `b2bb224`：`POST /api/messages/{id}/feedback` 只更新当前 owner 的 assistant
+  `messages.feedback` 并返回原 200 结构；前端赞踩/刷新恢复不变。
+- 删除 query_server observability 的 `record_user_feedback` bridge 与 HTTP 调用；
+  工单仍保留 `update_trace_metadata`。
+- 契约 v2.1/README/测试明确：赞踩仅页面与 Mongo 状态，不计入评估数据，不写 Langfuse score。
+  真实验收反馈后查 Langfuse `user_feedback` 为不存在。
+
+## 3. 实机发现与修复
+
+- E 初合后在真实三轮“管理费→那托管费呢”中发现：2s 重写超时/异常回退直接使用 normalized
+  “托管费是多少？”，没有用已解析槽补产品，第二/三轮被误判无依据；Mock 成功路径未覆盖。
+- 修复 `2ecf6b7`：所有超时/异常/空/超长/保真失败回退均先对 `normalized_question` 执行
+  `complete_from_slots`，只补已知产品与费用，不新增事实；新增 timeout+slot 回归。
+- 修复后重跑真实三轮：回答 citations 2 / 2 / 5、slots `005827 / 托管费 / R4`；
+  Phase2 从 27/28 恢复到 28/28。
+
+## 4. 测试与服务
+
+- 最终全量离线：`uv run pytest -m "not integration" -q` → **814 passed, 78 deselected**。
+- 服务停止旧进程后由独立隐藏 PowerShell（`QWEN_API_KEY_PRESENT=True`）重启；
+  `scripts/check_health.py` 两服务 OK。
+- 最终代码原 8 核心：**8/8 PASS**（request_errors=0、functional=1.0、traceability=1.0；
+  Q07 首字 42.98s，仅记录）；8 工具/注入：**8/8 PASS**。
+- 临时 `verify_phase2_runtime.py` 更新为“feedback 后 score 应不存在”并复跑：**28/28 PASS**。
+
+## 5. v2.1 真实验收（脱敏）
+
+- 「呢只蓝筹A管理废几多？」：normalized/rewritten 含“易方达蓝筹精选混合A / 管理费”，
+  `rewrite_reason=dialect`、`rewrite_skipped=false`、normalization_reason=dialect、2 条 KB 引用；
+  SSE 无 error，首 delta 10.48s、总耗时 10.96s（只记录不设新阈值）。
+- 「听日深圳嘅天气点样？」：rewritten 明确“明天深圳”，intent/answer_source=weather、未拒答。
+- “蓝筹管理费→那托管费呢”：第二轮 rewritten 明确基金全称与托管费、2 条引用，槽位继承正确。
+- 安全：转人工正常 SSE done + 模拟工单/CS-1024；投资建议、收益承诺、注入均按原类型拒答，
+  metadata `rewrite_skipped=true`，未被规范化洗白。
+- no-history product_qa trace 含全部 8 个 v2.1 metadata 字段且 `rewrite_skipped=false`。
+
+## 6. 边界
+
+未运行全量 25+25、RAGAS `--run`、真实 Langfuse 批量导出；未改 `eval/phase2` 或旧冻结集。
+赞踩旧 trace 中历史 `user_feedback` 不作为本轮新数据或评估标签；后续评估应使用显式标准答案/
+引用与评测结果。
