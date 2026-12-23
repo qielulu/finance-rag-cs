@@ -159,11 +159,11 @@ uv run python scripts/check_health.py
 | 项目 | 结果 |
 |---|---|
 | 离线单测 `uv run pytest -m "not integration"` | **865 passed**, 78 deselected |
-| Phase 2 评估脚本自测 | 26 passed |
+| Phase 2 评估脚本自测 | 25 passed, 1 skipped |
 | 功能冒烟（8 核心 + 8 工具 / 注入，真实服务 `WORKFLOW_MODE=real`） | **16/16 PASS**，`citation_traceability = 1.0` |
 | Phase 2 实机功能验收 | 28/28 PASS |
 | 知识库规模 | 20 份已入库文档 · 1575 chunks（Milvus live 同） |
-| RAGAS 基线 | `baseline-v22-20261222`：eligible 14 / scored 13（Q013 缺引用）；`pure-rag20-v1`：eligible 20 / scored 19；`pure-rag20-v3` 已重建完整 chunk 上下文但无评分报告。均存在裁判结构化输出缺项 / 外部 API 阻塞，属 **incomplete baseline**，仅作诊断线索，不据此冻结门槛 |
+| RAGAS 基线 | `baseline-v22-20261222`：eligible 14 / scored 13（Q013 缺引用）；`pure-rag20-v1`：eligible 20 / scored 19。存在裁判结构化输出缺项 / 外部 API 阻塞，属 **incomplete baseline**，仅作诊断线索，不据此冻结门槛 |
 
 ```powershell
 uv run pytest -m "not integration"                                   # 离线单测

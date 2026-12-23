@@ -23,7 +23,7 @@
 | `run_ragas_20.py` | 复用 `eval/phase2/run_ragas.py`（裁判 qwen3.8-flash、本地 BGE-M3 串行锁、硬超时/有限重试/指标级错误捕获），数据集指向 `exam_20_ragas.jsonl` |
 | `build_score_rag20.py` | 合并考卷/预测/RAGAS 报告为 `score_rag20.csv`（20 题全覆盖，缺项留空不填 0） |
 | `build_baseline_rag20_summary.py` | 生成脱敏 `baseline_rag20_summary.json/.md`（v3 摘要包含 context_scope/长度统计/与 v1 对比） |
-| `runs/<run-id>/` | 预测、meta、评分表、基线摘要等运行产物（`pure-rag20-v1` 为有效外部阻塞基线；`pure-rag20-v2` 仅保留复用 v1 预测后按用户要求终止的重跑证据，无 `ragas_report`；`pure-rag20-v3` 为 full-chunk 上下文口径预测，RAGAS 运行被用户叫停、未生成报告，仅保留预测/上下文 meta 与尝试状态） |
+| `runs/<run-id>/` | 预测、meta、评分表、基线摘要等运行产物（`pure-rag20-v1` 为有效外部阻塞基线；v2/v3 重试产物已清理） |
 
 ## 命令
 
@@ -34,12 +34,12 @@ uv run --no-sync python eval/phase2/ragas20/validate_ragas20.py
 
 uv run --no-sync python eval/phase2/ragas20/collect_predictions.py --run-id pure-rag20-v1
 
-# v3: 复用 v1 预测，仅用只读 Mongo chunks 重建完整 cited chunk contexts
-uv run --no-sync python eval/phase2/ragas20/build_context_v3.py --run-id pure-rag20-v3
+# 完整上下文口径：复用 v1 预测，仅用只读 Mongo chunks 重建完整 cited chunk contexts（使用新的 run-id）
+uv run --no-sync python eval/phase2/ragas20/build_context_v3.py --run-id pure-rag20-fullctx
 
 uv run --no-sync python eval/phase2/ragas20/run_ragas_20.py --run `
-  --predictions eval/phase2/ragas20/runs/pure-rag20-v3/predictions.jsonl `
-  --run-id pure-rag20-v3 --evaluator-model qwen3.8-flash `
+  --predictions eval/phase2/ragas20/runs/pure-rag20-fullctx/predictions.jsonl `
+  --run-id pure-rag20-fullctx --evaluator-model qwen3.8-flash `
   --judge-timeout-seconds 120 --judge-max-attempts 3 --judge-retry-backoff-seconds 1.5 `
   --max-concurrency 2 --allow-incomplete
 

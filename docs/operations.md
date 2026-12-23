@@ -153,10 +153,10 @@ uv run python eval/phase2/exam25/run_ragas_25.py --dry-run
 
 当前状态（2026-12-22 评估与功能收口）：
 
-- 仓库离线单测：`uv run pytest -m "not integration"` → **865 passed, 78 deselected**；`eval/phase2/test_phase2_eval.py` 另有 **26 passed**；RAGAS 0.4.4 eval 依赖组已锁定。
+- 仓库离线单测：`uv run pytest -m "not integration"` → **865 passed, 78 deselected**；`eval/phase2/test_phase2_eval.py` 另有 **25 passed, 1 skipped**；RAGAS 0.4.4 eval 依赖组已锁定。
 - 8+8 功能冒烟（真实服务 8002，`WORKFLOW_MODE=real`）：**16/16 全绿**；Phase 2 实机功能验收 **28/28 PASS**，赞踩后确认 Langfuse 无 `user_feedback` score。
 - 契约 v2.0–v2.4：检索页可匿名；三账号、holdings、模拟人工、内部 account_id 不泄漏、固定 guest 提示、8 只基金共享目录、方言规范化 / 强制重写、安全短路与 O4 同文复用、显式多产品客观对比均已落地并完成真实验收。
 - 流式输出守卫：`delta` 为临时预览、`done` 为唯一终稿；早停不产生 `error` 事件，终稿 `refusal_type`/`answer_source` 与事后守卫一致；零引用仍由事后 compliance 在 `done` 替换；前端收到 `done` 整条替换助手消息。首轮（无历史）意图识别 LLM 与 query embedding 并行（不改契约 / 事件 / 字段）。
 - 服务演示入口：admin `http://localhost:8001/`（导入工作台）、user `http://localhost:8002/`（检索页）。
 - 数据状态：20 份文档已完成导入，Mongo `chunks` = **1575**、Milvus `fin_chunks_v1` live = 1575、MinIO 与 manifest 一致；2 份留测资料概要未入库。
-- 评估状态：纯 RAG20 卷 20/20 采集成功；RAGAS v1 存在外部阻塞 partial，v3 完整 chunk 上下文已重建但无评分报告；25+25 全量评测（`--suite full`）待后续恢复；Neo4j GraphRAG 列入 Backlog。2 份留测资料概要仍可通过导入页手工上传测试。
+- 评估状态：纯 RAG20 卷 20/20 采集成功；RAGAS v1 存在外部阻塞 partial，完整评分待收口；25+25 全量评测（`--suite full`）待后续恢复；Neo4j GraphRAG 列入 Backlog。2 份留测资料概要仍可通过导入页手工上传测试。

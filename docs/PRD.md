@@ -110,7 +110,7 @@
 
 ### FR-08 评估体系
 - 离线单测：`uv run pytest -m "not integration"`，截至 2026-12-22 基线 **865 passed**。
-- Phase 2 评估自测：**26 passed**。
+- Phase 2 评估自测：**25 passed, 1 skipped**。
 - 功能冒烟：8 核心 + 8 工具/注入，真实服务 `WORKFLOW_MODE=real` 下 **16/16 PASS**，
   `citation_traceability = 1.0`。
 - 全量 25+25 题本存档，按需恢复运行。
@@ -152,7 +152,7 @@
 
 - 导入：20 份种子文档全部 `completed`，Mongo chunks 与 Milvus live 数一致。
 - 问答：8+8 功能冒烟全绿，引用可追溯率 1.0；典型拒答/澄清行为符合契约。
-- 回归：离线单测 865 passed、phase2 26 passed；多产品对比真实验收通过。
+- 回归：离线单测 865 passed、phase2 25 passed / 1 skipped；多产品对比真实验收通过。
 - 评估：评估资产与报告可复现；RAGAS 完整评分收口后冻结质量门槛。
 - 安全：真实密钥、内网地址、本机路径不出现在提交文件中。
 
@@ -161,7 +161,7 @@
 - 仅本地演示部署，未容器化、未做 Linux/云上适配。
 - 首 token 延迟偏高；Q013 修复后对比题耗时约 39s，属 P3 观察项。
 - 流式增量守卫覆盖有限，部分情况依赖 `g_compliance` 事后替换。
-- RAGAS 裁判端外部阻塞：v1 partial、v3 无报告，质量门槛未冻结。
+- RAGAS 裁判端外部阻塞：v1 partial，完整评分待收口，质量门槛未冻结。
 - MinerU / DashScope / Langfuse 依赖外部配额与网络。
 - 演示性组件：模拟转人工、mock 基金页、明文演示密码。
 
