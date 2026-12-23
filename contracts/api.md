@@ -1,6 +1,6 @@
 # contracts/api.md — 接口契约（v2.4）
 
-> 冻结版本：**v2.4**（2026-12-22）。v2.4（CR-L-Q013-COMPARE-01）补充多产品客观对比与单选澄清边界：显式点名 ≥2 只目录基金且包含客观比较语义的 product_qa 走正常多产品检索与回答，不进单选澄清；不新增 API/SSE 字段。保留 v2.3 guest 能力门与 v2.2/v2.1/v2.0/v1.6 全部历史语义。基线：`docs/prds/00-master-prd.md` 第 6 章 + 附录 A。
+> 冻结版本：**v2.4**（2026-12-22）。v2.4 补充多产品客观对比与单选澄清边界：显式点名 ≥2 只目录基金且包含客观比较语义的 product_qa 走正常多产品检索与回答，不进单选澄清；不新增 API/SSE 字段。保留 v2.3 guest 能力门与 v2.2/v2.1/v2.0/v1.6 全部历史语义。产品基线见 `docs/PRD.md`。
 > 共享层实际签名以 `config/settings.py`、`utils/*.py`、`web/common/auth.py` 源码为准（本文件第 1 节摘要）；变更走 CR。
 
 ---
@@ -116,7 +116,7 @@ def build_auth_router() -> APIRouter # POST /api/auth/login, POST /api/auth/logo
 
 ---
 
-### 1.10 外部工具共享封装（v1.5，supervisor 维护）
+### 1.10 外部工具共享封装（v1.5）
 
 - **`utils.web_search_utils`**：
   - `web_search(query: str, top_n: int | None = None, category: str | None = None, timeout: float | None = None) -> list[dict]`：调用百炼 EnhancedSearch MCP（`settings.MCP_DASHSCOPE_BASE_URL`，JSON-RPC `tools/call` → `search_pro`，`Authorization: Bearer <QWEN_API_KEY>`，Bearer 依次取进程环境 `QWEN_API_KEY` → `settings.OPENAI_API_KEY`）；返回最多 `WEB_SEARCH_TOP_N` 条 `[{"index","source":"web","title","url","snippet","hostname"}]`（`hostname` 为来源站点展示名，如「叩富网」「搜狐基金」——契约不要求域名，如需域名另开 CR）；任何失败（未配置/超时/HTTP/RPC/空结果）抛 `RuntimeError`，由调用方降级；不打印 token。
@@ -179,9 +179,9 @@ def ensure_collection() -> None: ...
 - 错误码全集：`UNSUPPORTED_FILE_TYPE` `EMPTY_FILE` `MINERU_SUBMIT_FAILED` `MINERU_UPLOAD_FAILED` `MINERU_PARSE_FAILED` `MINERU_TIMEOUT` `MINERU_UNSUPPORTED_FORMAT` `MINERU_ZIP_INVALID` `DECODE_FAILED` `EMPTY_CONTENT` `EMBEDDING_FAILED` `MILVUS_WRITE_FAILED` `MINIO_WRITE_FAILED` `MONGO_WRITE_FAILED` `INTERNAL_ERROR`。
 - 元数据 LLM 抽取失败不是致命错误：规则兜底 + `warnings`。
 - 写入范围：MinIO `markdown/{doc_id}/**`、Mongo `chunks`、Milvus `CHUNKS_COLLECTION`；**不写** `documents` / `import_tasks` / `users` / `conversations` / `messages`。
-- `delete_document(doc_id)` 幂等：删除 Mongo `chunks`（`doc_id`）、Milvus 该 `doc_id` 实体、MinIO `markdown/{doc_id}/`（含 images）与 `originals/{doc_id}/`（与 import_server 双保险、幂等无副作用）；不删 `documents`/`import_tasks`（由 import_server 负责）。**归属口径（CR-1 / CR-001 裁定）**：`originals/{doc_id}/` 的清理主责在 import_server（`DELETE /api/documents/{doc_id}` 在 `delete_document` 成功后调用 `delete_prefix(originals/{doc_id}/)`），`delete_document` 同时清理该前缀作为防御性兜底；两边均须幂等。
+- `delete_document(doc_id)` 幂等：删除 Mongo `chunks`（`doc_id`）、Milvus 该 `doc_id` 实体、MinIO `markdown/{doc_id}/`（含 images）与 `originals/{doc_id}/`（与 import_server 双保险、幂等无副作用）；不删 `documents`/`import_tasks`（由 import_server 负责）。**归属口径**：`originals/{doc_id}/` 的清理主责在 import_server（`DELETE /api/documents/{doc_id}` 在 `delete_document` 成功后调用 `delete_prefix(originals/{doc_id}/)`），`delete_document` 同时清理该前缀作为防御性兜底；两边均须幂等。
 - 分块参数：`CHUNK_SIZE=800`、`CHUNK_OVERLAP=120`、`CHUNK_MAX_SIZE=1200`（按标题结构分块，超长再切分）。
-- 元数据 6 键默认：`title`（文件名去扩展名或 H1）、`product_name`（默认同 title）、`product_type`（默认 `其他`）、`risk_level`（默认 `未知`）、`effective_date`（`YYYY-MM-DD`；**未知统一为 `""`（空字符串），不使用 `null`**——LLM 返回 `null`/空串时归一为 `""`，documents/chunks/metadata 一致；CR-2 裁定）、`source_type`（默认 `other`）。
+- 元数据 6 键默认：`title`（文件名去扩展名或 H1）、`product_name`（默认同 title）、`product_type`（默认 `其他`）、`risk_level`（默认 `未知`）、`effective_date`（`YYYY-MM-DD`；**未知统一为 `""`（空字符串），不使用 `null`**——LLM 返回 `null`/空串时归一为 `""`，documents/chunks/metadata 一致）、`source_type`（默认 `other`）。
 - 文件类型路由：`pdf/doc/docx` → MinerU 云端 API v4（`MINERU_BASE_URL` + `MINERU_API_TOKEN`，异步批次轮询 `MINERU_POLL_INTERVAL_SECONDS`，总超时 `MINERU_TIMEOUT_SECONDS`；产物 `full.md` + `images/` 存 MinIO）；`md/txt` 直接解码（`utf-8-sig` → `gb18030`），失败 `DECODE_FAILED`。
 - `ensure_collection()`：调用 `utils.milvus_utils.ensure_chunks_collection()` + 在 Mongo `chunks` 幂等建索引 `(doc_id, chunk_index)`。
 
@@ -255,7 +255,7 @@ def stream_answer(question: str, history: list[dict] | None = None,
 
 - `history`：`[{"role":"user"|"assistant","content":str}]` 时间升序；工作流按 `HISTORY_MAX_TURNS` 截取最近 N 轮（2N 条）。`filters`：`{"product_type": str|None, "risk_level": str|None}`；非法值抛 `RetrievalPipelineError("INVALID_FILTER", ...)`；未知键忽略。**补充口径（v1.3 确认）**：`filters` 中值为空字符串 `""` 视为未设置（等同 `None`，不抛错）；非字符串或枚举外值抛 `INVALID_FILTER`。
 - `question` 规范化 `" ".join(question.split())`，长度 1–1000，否则 `INVALID_QUESTION`。
-- **v2.1 规范化与强制重写顺序（CR-E-REWRITE-01 APPROVED）**：保留 `raw_question` →
+- **v2.1 规范化与强制重写顺序**：保留 `raw_question` →
   原文安全预检 → 意图节点生成 `normalized_question`/槽位/情绪/置信度 → 对
   `product_qa` / `weather` / `general_qa` / `small_talk` 无论有无历史都执行一次轻量强制重写
   → 检索/天气/通用/联网使用最终 `rewritten_query`。意图在规范化之后、强制重写在意图之后。

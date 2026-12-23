@@ -1,6 +1,6 @@
 """Build RAGAS20 v3 predictions with full cited-chunk contexts (read-only).
 
-Background (Worker L diagnosis §4): the v1 collector used
+Background: the v1 collector used
 ``assistant_message.citations[].snippet`` as ``retrieved_contexts``.  Each
 snippet is produced by ``compliance.make_snippet`` and is truncated to 200
 characters + ``…``, and only chunks actually cited in the answer appear.  That

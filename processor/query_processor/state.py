@@ -1,8 +1,8 @@
 """LangGraph state for the retrieval workflow (``QueryState``).
 
-The first block lists the contract fields from the Worker B PRD §3 (+ v1.5
-additions); the second block holds internal pipeline bookkeeping that never
-leaves the workflow.
+The first block lists the contract fields from ``contracts/api.md`` §2.2 and
+``contracts/data-model.md`` (+ v1.5 additions); the second block holds internal
+pipeline bookkeeping that never leaves the workflow.
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ class QueryState(TypedDict, total=False):
     weather_status: str | None
     weather_provider: str | None
     weather_city: str | None
-    # RW-005: auto product filter / recall expansion bookkeeping
+    # Auto product filter / recall expansion bookkeeping
     matched_products: list[str]
     alias_used: bool
     expansion_phrases: list[str]

@@ -1,10 +1,10 @@
 """Shared pytest configuration for all test subtrees.
 
-Worker-owned test subtrees live under:
-  tests/processor/import_processor/  (Worker A)
-  tests/processor/query_processor/   (Worker B)
-  tests/web/import_server/           (Worker C)
-  tests/web/query_server/            (Worker D)
+Test subtrees mirror the source packages:
+  tests/processor/import_processor/
+  tests/processor/query_processor/
+  tests/web/import_server/
+  tests/web/query_server/
 
 Markers: ``integration`` = needs real infrastructure (Mongo/MinIO/Milvus/BGE/DashScope/MinerU).
 Run offline tests with:  uv run pytest -m "not integration"

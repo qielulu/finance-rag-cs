@@ -1,4 +1,4 @@
-"""Import workflow (Worker A): MinerU parse → clean → metadata → chunk → embed → index.
+"""Import workflow: MinerU parse → clean → metadata → chunk → embed → index.
 
 Public API lives in :mod:`processor.import_processor.service`; it is re-exported
 lazily here so importing submodules (e.g. nodes in unit tests) stays lightweight.

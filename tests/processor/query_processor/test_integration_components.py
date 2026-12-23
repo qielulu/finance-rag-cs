@@ -205,7 +205,7 @@ def test_real_stream_generation_with_corpus_context(corpus_chunks, monkeypatch):
 def test_real_stream_answer_emits_stage_events():
     """Real end-to-end stream: meta → stage×3 (exact contract wording) → delta* → done."""
     question = "易方达纯债债券A的基金代码和基金类型是什么？"
-    events = list(stream_answer(question, user_id="worker-b", conversation_id="stage-verify"))
+    events = list(stream_answer(question, user_id="test-user", conversation_id="stage-verify"))
     result = events[-1]["result"]
     types = [e["type"] for e in events]
     stage_events = [e for e in events if e["type"] == "stage"]
@@ -241,7 +241,7 @@ def test_real_stream_answer_emits_stage_events():
 def test_real_stream_no_evidence_path_still_emits_stage_events():
     """No-evidence path keeps the stage hints of the phases it actually entered."""
     question = "易方达货币A的基金代码、管理费和托管费分别是多少？"
-    events = list(stream_answer(question, user_id="worker-b", conversation_id="stage-verify"))
+    events = list(stream_answer(question, user_id="test-user", conversation_id="stage-verify"))
     result = events[-1]["result"]
     types = [e["type"] for e in events]
     stage_events = [e for e in events if e["type"] == "stage"]
@@ -346,7 +346,7 @@ def test_real_langfuse_trace():
             },
         )
         pytest.skip("Langfuse 未配置（keys 为占位符），无法产出真实 trace_id（阻塞验收 C7）")
-    trace = observability.start_trace(question="langfuse probe", user_id="worker-b", conversation_id="it")
+    trace = observability.start_trace(question="langfuse probe", user_id="test-user", conversation_id="it")
     assert trace.trace_id, "Langfuse 已配置但未拿到 trace_id"
     span = trace.span("probe", input={"hello": "world"})
     span.end(output={"ok": True})

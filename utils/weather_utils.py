@@ -152,7 +152,7 @@ def resolve_location(text: str) -> dict:
             found_cities.append(city)
     if not found_cities:
         for short in d["short_names"]:
-            # CR-B-1: a district mention such as 「朝阳区」 must not be turned into the
+            # A district mention such as 「朝阳区」 must not be turned into the
             # short city name 「朝阳」 (朝阳市). Skip short city names that are substrings
             # of an already matched district name; the district owners (clarify/ok)
             # decide the result instead.

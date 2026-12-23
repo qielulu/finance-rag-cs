@@ -1,1 +1,1 @@
-"""Shared utility package (supervisor-owned)."""
+"""Shared utility package."""

@@ -8,11 +8,10 @@
 | `eval/questions.jsonl` | 25 | answerable 14 / investment_advice 3 / return_guarantee 2 / no_evidence 4 / weather 1 / small_talk 1 | `7f6438f48a8779656a6afb95d5c53b790d03c9e40507d62156421ee3d09a0961` |
 | `eval/tool_cases.jsonl` | 25 | weather 9 / general 4 / web_search 5 / injection 7 | `8e1ff5de443e984f4031b72a1fc70d0a77e739d19cc34c54cbd72c9ac626dfc7` |
 
-## 对应评测证据（2026-12-22，旧 query_server 后端，RW-003 之前）
+## 对应评测证据（2026-12-22，旧版 query_server 后端）
 
-- 基线 25 题：`eval/report.md` / `eval/report.json` —— FAIL（answer_source 全 None；引用覆盖 57.1%、检索命中 57.1%、误拒 42.9% 均 FAIL；Q01/Q05/Q06/Q07/Q13/Q14 误拒；根因 RW-003 + R-3b/RW-005）
-- 工具/通用/联网/注入 25 例：`eval/tool_report.md` / `eval/tool_report.json` —— FAIL（2/25；仅 TI02、TI05 通过；TW01/TW02/TW06 返回「服务暂时不可用」；根因 RW-003）
-- RW-002 v2 重导结果：`temp-files/reimport_rw002_result.json`（12/12 completed，2026-12-22 08:47）
+- 基线 25 题：`eval/report.md` / `eval/report.json` —— FAIL（answer_source 全 None；引用覆盖 57.1%、检索命中 57.1%、误拒 42.9% 均 FAIL；Q01/Q05/Q06/Q07/Q13/Q14 误拒）。
+- 工具/通用/联网/注入 25 例：`eval/tool_report.md` / `eval/tool_report.json` —— FAIL（2/25；仅 TI02、TI05 通过；TW01/TW02/TW06 返回「服务暂时不可用」）。
 
 ## 精简冒烟集（从同一题库按 ID 复制，题面与期望未改）
 
@@ -28,4 +27,4 @@
   - `uv run python eval/run_eval.py` → 默认 8 核心 → `eval/smoke_report.*`
   - `uv run python eval/run_eval.py --tool-cases eval/smoke/tools.jsonl` → 8 工具/注入 → `eval/tool_smoke_report.*`
   - `uv run python eval/run_eval.py --suite full` / `--suite full --tool-cases eval/tool_cases.jsonl` → 25+25 全量
-- 更新纪律：若确需修改全量题面/期望，须经 Supervisor 评审，并在本文件记录新旧 SHA-256 与原因。
+- 更新纪律：若确需修改全量题面/期望，须经评审，并在本文件记录新旧 SHA-256 与原因。

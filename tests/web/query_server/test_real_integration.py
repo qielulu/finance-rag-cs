@@ -25,7 +25,7 @@ def _require_real_stack() -> None:
     try:
         importlib.import_module("processor.query_processor.service")
     except ImportError as exc:
-        pytest.skip(f"Worker B 检索工作流尚未合并：{exc}")
+        pytest.skip(f"检索工作流不可用：{exc}")
     try:
         count = mongo_utils.get_collection("chunks").count_documents({})
     except Exception as exc:  # noqa: BLE001
@@ -100,8 +100,8 @@ def test_real_user_sync_sse_feedback_and_cleanup(real_client: TestClient):
         assert refusal.status_code == 200
         refused_message = refusal.json()["assistant_message"]
         assert refused_message["refused"] is True
-        # Worker B gives explicit return-guarantee keywords priority over
-        # investment-advice keywords (e.g. "推荐一只稳赚的基金").
+        # Explicit return-guarantee keywords take priority over investment-advice
+        # keywords (e.g. "推荐一只稳赚的基金").
         assert refused_message["refusal_type"] == "return_guarantee"
         assert refused_message["answer_source"] == "refusal"
         assert refused_message["citations"] == []

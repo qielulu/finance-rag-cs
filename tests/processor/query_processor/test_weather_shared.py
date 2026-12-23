@@ -50,7 +50,7 @@ def test_shared_day_parsing_future_three_days_starts_tomorrow():
 
 
 def test_shared_ambiguous_district_should_clarify():
-    # CR-B-1 fixed in contract v1.5.1 (shared weather_utils): duplicate district without
+    # Fixed in v1.5.1 (shared weather_utils): duplicate district without
     # a city must ask back with candidate cities instead of resolving to 朝阳市.
     r = w.resolve_location("朝阳区明天天气怎么样？")
     assert r["status"] == "clarify"

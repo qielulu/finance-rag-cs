@@ -4,7 +4,7 @@ Documents are truncated to 2000 chars before calling ``utils.rerank_utils.rerank
 Any failure (call error, parse error, empty result) degrades to the top-N
 candidates ordered by ``rrf_score`` with ``score = rrf_score``; never raises.
 
-RW-005 additions:
+Additional recall behavior:
 - soft-filter supplement hits (``is_supplement=True``, appended after filtered
   recall) are demoted by ``SOFT_SUPPLEMENT_PENALTY`` during top-N selection so
   filtered product evidence is preferred on close calls while a clearly better

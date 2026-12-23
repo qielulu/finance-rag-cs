@@ -503,7 +503,7 @@ async function main() {
     { source: "handoff", text: "模拟人工服务" }
   );
 
-  console.log("worker-g static UI fixture: ok");
+  console.log("static UI fixture: ok");
 }
 
 main().catch((error) => {
@@ -524,4 +524,4 @@ main().catch((error) => {
         check=False,
     )
     assert completed.returncode == 0, completed.stdout + completed.stderr
-    assert "worker-g static UI fixture: ok" in completed.stdout
+    assert "static UI fixture: ok" in completed.stdout

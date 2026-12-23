@@ -94,7 +94,7 @@ _PRODUCT_ASPECT_TERMS: tuple[str, ...] = (
     "分红",
     "净值",
 )
-# Contract v2.4 (CR-L-Q013-COMPARE-01): explicit multi-product objective comparison.
+# Contract v2.4: explicit multi-product objective comparison.
 # Generic distinction phrases express a comparison on their own; choice/comparative
 # words ("哪个/分别/各自/更/高低/...") only count together with an objective product
 # aspect so purely subjective or unrelated multi-product questions keep the old

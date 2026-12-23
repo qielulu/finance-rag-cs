@@ -3,7 +3,7 @@
 Read-only: only ``documents.distinct`` / ``documents.find`` /
 ``chunks.find({"_id": {"$in": ...}})`` are issued. Nothing is written.
 
-RW-005 recall fixes (v1.5.1):
+Recall fixes (v1.5.1):
 - product matching understands share-class short names derived from the completed
   documents (e.g. ``易方达货币A`` → ``易方达货币市场基金``); multi-product
   questions keep all matched products (``product_name in [...]``);

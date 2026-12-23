@@ -12,7 +12,7 @@ logger = get_logger(__name__)
 
 
 def update_trace_metadata(trace_id: str | None, **metadata: object) -> bool:
-    """Attach non-secret server metadata through Worker E's public helper."""
+    """Attach non-secret server metadata through the workflow observability helper."""
     if not trace_id:
         return False
     try:

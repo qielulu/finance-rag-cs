@@ -1,4 +1,4 @@
-"""Shared configuration package (supervisor-owned)."""
+"""Shared configuration package."""
 
 from config.settings import (
     DEFAULT_DISCLAIMER_TEXT,

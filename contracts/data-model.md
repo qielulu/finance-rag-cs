@@ -1,7 +1,7 @@
 # contracts/data-model.md — 数据模型契约（v2.4）
 
-> 冻结版本：**v2.4**（2026-12-22）。v2.4（CR-L-Q013-COMPARE-01）补充 `pending_clarification` 口径：显式点名 ≥2 只目录基金且包含客观比较语义的 product_qa 不进入单选澄清，`pending_clarification=null`；不新增字段/枚举，保留 v2.3 guest 能力门与 v2.2/v2.1/v2.0/v1.6 全部历史语义。基线：`docs/prds/00-master-prd.md` 第 5 章、第 6 章、附录 A。
-> 变更必须走 CR（`docs/change-requests/<agent>.md`）→ supervisor 更新本文件 + `CHANGELOG.md`（版本 +0.1）。
+> 冻结版本：**v2.4**（2026-12-22）。v2.4 补充 `pending_clarification` 口径：显式点名 ≥2 只目录基金且包含客观比较语义的 product_qa 不进入单选澄清，`pending_clarification=null`；不新增字段/枚举，保留 v2.3 guest 能力门与 v2.2/v2.1/v2.0/v1.6 全部历史语义。产品基线见 `docs/PRD.md`。
+> 数据模型或接口变更须同步更新本文件与 `CHANGELOG.md`（版本号 +0.1）。
 > 所有服务与工作流只通过 `config.settings.settings` 读取地址/库名/集合名/桶名，不硬编码。
 
 ## 1. 通用约定
@@ -115,7 +115,7 @@
 - `last_products[]` 为目录基金对象 `{fund_code, product_name, short_name, share_class}`；
   `last_selected_products` 为已校验基金代码列表（保持请求顺序并去重）。
 
-### 1.7 规范化、强制重写与反馈边界（v2.1，CR-E-REWRITE-01）
+### 1.7 规范化、强制重写与反馈边界（v2.1）
 
 - 处理顺序固定为：保留 `raw_question` → 原文安全关键词预检 → 意图节点返回规范化问法与槽位 →
   对可回答意图执行强制轻量重写 → 检索/天气/通用生成均使用最终 `rewritten_query`。
@@ -213,7 +213,7 @@
 | `product_name` | str | `""` | 产品名 |
 | `product_type` | str | `其他` | 枚举 |
 | `risk_level` | str | `未知` | 枚举 |
-| `effective_date` | str | `""` | 生效/更新日期 `YYYY-MM-DD`；**未知统一为 `""`（空字符串，不使用 `null`；新建 queued 文档亦为 `""`）**——CR-2 裁定 |
+| `effective_date` | str | `""` | 生效/更新日期 `YYYY-MM-DD`；**未知统一为 `""`（空字符串，不使用 `null`；新建 queued 文档亦为 `""`）** |
 | `source_type` | str | `other` | 枚举 |
 | `chunk_count` | int | `0` | 当前文档 chunk 数 |
 | `created_by` | str | 必填 | username（admin） |
@@ -272,7 +272,7 @@
 |---|---|---|---|
 | `_id` | str | `uuid4().hex` | |
 | `user_id` | str | 必填 | username（归属校验） |
-| `title` | str | `新对话` | 首条用户消息后自动命名：连续空白折叠为单空格；长度 > 24 → 取前 24 字符 + `…`，否则原样；后续消息不再改标题（CR-QS-01 裁定） |
+| `title` | str | `新对话` | 首条用户消息后自动命名：连续空白折叠为单空格；长度 > 24 → 取前 24 字符 + `…`，否则原样；后续消息不再改标题 |
 | `message_count` | int | 0 | 会话内消息总数（user + assistant） |
 | `dialogue_state` | dict | 空态（见 §1.6） | 服务端持久化多轮意图/槽位/澄清/产品上下文；guest 同样落库，不向前端返回 |
 | `created_at` | datetime(UTC) | now | |
@@ -443,4 +443,4 @@
 - `query_processor` 直接读 Mongo `chunks` / `documents`（共享 `utils.mongo_utils`），不经过 query_server。
 - `query_server` 以 `CurrentUser.account_id` 或 guest owner key 写工单内部 `account_id`；
   该值只在服务端数据层流动，不得进入序列化对象、前端响应或日志正文。
-- `import_processor` 的 `delete_document(doc_id)` 负责清理 `chunks` + Milvus + MinIO `markdown/{doc_id}/`，并幂等兜底清理 `originals/{doc_id}/`；`originals/{doc_id}/` 的清理主责在 import_server（`DELETE /api/documents/{doc_id}` 在 `delete_document` 成功后调用 `delete_prefix(originals/{doc_id}/)`），`documents` / `import_tasks` 由 import_server 删除（CR-1 / CR-001 裁定，v1.3）。
+- `import_processor` 的 `delete_document(doc_id)` 负责清理 `chunks` + Milvus + MinIO `markdown/{doc_id}/`，并幂等兜底清理 `originals/{doc_id}/`；`originals/{doc_id}/` 的清理主责在 import_server（`DELETE /api/documents/{doc_id}` 在 `delete_document` 成功后调用 `delete_prefix(originals/{doc_id}/)`），`documents` / `import_tasks` 由 import_server 删除（v1.3）。

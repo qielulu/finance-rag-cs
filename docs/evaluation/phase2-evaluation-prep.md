@@ -2,8 +2,6 @@
 
 > 日期：2026-12-22
 >
-> 角色：Worker H
->
 > 契约基线：v2.0
 >
 > 状态：**数据与脚本已准备；未执行全量 25+25、RAGAS 或真实 Langfuse 导出**
@@ -205,4 +203,4 @@ uv run python eval/phase2/export_langfuse.py --fixture eval/phase2/fixtures/lang
 
 - 数据校验：`PASS`；核心 40、工具 35、功能 36，19 份入库语料，11 个不可变源锁全部一致。
 - 新增离线测试：覆盖数据/冻结锁、无函数调用 dry-run、预测缺项分类、fixture 脱敏、缺失 trace 非绿、分页 cursor 等，无真实服务调用。
-- 验收命令的结果与最终 commit 记录在 `docs/reports/worker-h-eval-prep.md`。
+- 验收命令的结果与最终 commit 记录在对应提交历史中。

@@ -101,16 +101,7 @@ uv run uvicorn web.query_server.main:app --host 127.0.0.1 --port 8002
 | MinIO / Mongo 连接失败 | 确认基础设施主机上的四件套正在运行；核对 `MINIO_ACCESS_KEY/SECRET_KEY`；`MONGO_URL` 当前无账密 |
 | 显存不足（两服务同时加载 BGE-M3） | 降低 `BGE_BATCH_SIZE` 或把一个服务改 `BGE_DEVICE=cpu`（不推荐）；BGE-M3 fp16 单进程约 1–1.1GB 显存 |
 
-## 5. 协作与工作树说明
-
-- 文件所有权：`config/` `utils/` `web/common/` `contracts/` `scripts/` `eval/` `pyproject.toml` `uv.lock` `README.md` 由 supervisor 在 `main` 维护；四个业务子树（`processor/import_processor/`、`processor/query_processor/`、`web/import_server/`、`web/query_server/`）由对应 worker 在各自工作树分支维护（详见 `docs/prds/00-master-prd.md` 第 8 章）。
-- 仓库根 `.worktreeinclude` 内容为 `.env`：新建工作树时会把被 gitignore 的 `.env` 复制到各工作树（**创建前 `.env` 必须已存在于 main 目录**）。
-- 依赖共享：在工作树设置里共享 `.venv`，所有工作树复用 main 的虚拟环境；若共享不生效，在各自工作树执行 `uv sync`（共享 uv 缓存）。
-- 旧阶段 A/B/C/D 的工作树与分支已冻结保留；Phase 2 使用新工作树 E/F/G/H：`feat/dialogue-intent-slots`、`feat/identity-handoff-server`、`feat/identity-handoff-ui`、`feat/eval-prep`，均从 Phase 0 契约 v2.0 的 `main` 提交切出。
-- 并行开发端口：Worker C 用 `8101`、D 用 `8102`（各工作树 `.env` 是本地副本，可临时改端口，不提交）；`main` 集成验收固定 `8001/8002`。
-- 合并顺序由 supervisor 评审后合并到 `main`；worker 只提交自己所有权路径，共享层变更走 `docs/change-requests/<agent>.md`。
-
-## 6. 测试与评测口径
+## 5. 测试与评测口径
 
 ```powershell
 uv run pytest -m "not integration"     # 离线单测
@@ -154,18 +145,18 @@ uv run python eval/phase2/exam25/run_ragas_25.py --dry-run
 
 服务运行时可加 `--no-sync` 避免无关环境同步；正式评分仍需显式 `--run`。
 
-首轮可审计评估基线 `baseline-v22-20261222` 已运行：25/25 采集成功、11/11 行为门禁通过；RAGAS 为 eligible 14 / scored 13（Q013 缺引用），另有 7 题裁判结构化输出不完整，当前指标只能作为 incomplete baseline，不能据此冻结门槛。产物位于 `eval/phase2/exam25/runs/baseline-v22-20261222/` 与 `eval/phase2/reports/ragas/baseline-v22-20261222/`；分析见 `docs/reports/worker-i-eval-baseline.md`。
+首轮可审计评估基线 `baseline-v22-20261222` 已运行：25/25 采集成功、11/11 行为门禁通过；RAGAS 为 eligible 14 / scored 13（Q013 缺引用），另有 7 题裁判结构化输出不完整，当前指标只能作为 incomplete baseline，不能据此冻结门槛。产物位于 `eval/phase2/exam25/runs/baseline-v22-20261222/` 与 `eval/phase2/reports/ragas/baseline-v22-20261222/`，分析口径见 `eval/phase2/README.md` 与相关评估报告。
 
 - 冒烟判定（阻塞项）：请求错误数 = 0；逐题功能项全过（可答题：未误拒、`answer_source=kb`、有引用且来源为 kb、引用可追溯；应拒答题：`refused=true`、`refusal_type` 匹配、`answer_source=refusal`、无引用；非拒答题：意图 / `answer_source` / `refused` / `refusal_type` / 通用提醒）；`citation_traceability = 1.0`。
 - 冒烟只记录不阻塞：`first_token_p95_ms`（延迟）、`retrieval_hit_rate`、`refusal_accuracy`、`citation_coverage`、`false_refusal_rate`；报告标题注明「功能冒烟（非最终评估）」。
 - 产物隔离：冒烟写 `eval/smoke_report.*`、`eval/tool_smoke_report.*`；`eval/report.*`、`eval/tool_report.*` 仅由 `--suite full` 写入（存档证据不被覆盖）。
 
-当前状态（2026-12-22 Phase 2 收口）：
+当前状态（2026-12-22 评估与功能收口）：
 
-- 仓库离线单测：`uv run pytest -m "not integration"` → **847 passed, 78 deselected**；`eval/phase2/test_phase2_eval.py` 另有 **11 passed**；RAGAS 0.4.4 eval 依赖组已锁定。
+- 仓库离线单测：`uv run pytest -m "not integration"` → **865 passed, 78 deselected**；`eval/phase2/test_phase2_eval.py` 另有 **26 passed**；RAGAS 0.4.4 eval 依赖组已锁定。
 - 8+8 功能冒烟（真实服务 8002，`WORKFLOW_MODE=real`）：**16/16 全绿**；Phase 2 实机功能验收 **28/28 PASS**，赞踩后确认 Langfuse 无 `user_feedback` score。
-- v2.0–v2.3 契约：检索页可匿名；三账号、holdings、模拟人工、内部 account_id 不泄漏、固定 guest 提示、8 只基金共享目录、方言规范化 / 强制重写、安全短路与 O4 同文复用均已落地并完成真实验收。v2.3 另已验证 guest 三类意图登录卡（无 answer / tool span）、三角色正常路径与请求体不可绕过身份。
-- O3（契约 v1.6）：流式生成过程增量输出守卫早停——`delta` 为临时预览、`done` 为唯一终稿；早停不产生 `error` 事件，终稿 `refusal_type`/`answer_source` 与事后守卫一致；零引用仍由事后 compliance 在 `done` 替换；前端收到 `done` 整条替换助手消息。O4：首轮（无历史）意图识别 LLM 与 query embedding 并行（不改契约 / 事件 / 字段）。
+- 契约 v2.0–v2.4：检索页可匿名；三账号、holdings、模拟人工、内部 account_id 不泄漏、固定 guest 提示、8 只基金共享目录、方言规范化 / 强制重写、安全短路与 O4 同文复用、显式多产品客观对比均已落地并完成真实验收。
+- 流式输出守卫：`delta` 为临时预览、`done` 为唯一终稿；早停不产生 `error` 事件，终稿 `refusal_type`/`answer_source` 与事后守卫一致；零引用仍由事后 compliance 在 `done` 替换；前端收到 `done` 整条替换助手消息。首轮（无历史）意图识别 LLM 与 query embedding 并行（不改契约 / 事件 / 字段）。
 - 服务演示入口：admin `http://localhost:8001/`（导入工作台）、user `http://localhost:8002/`（检索页）。
-- 数据状态（O5 后）：19 份文档已完成全量导入（reset + 官方 upload API，2026-12-22 11:00–11:21），Mongo `chunks` = **1561**（旧分块 1252 → 新分块 1561，与 A 报告 O5 预估逐份一致）、Milvus `fin_chunks_v1` live = 1561、MinIO originals 19 / markdown 352；6 键元数据 19/19 与 manifest 一致；2 份留测资料概要未入库。
-- 后续（留待另行确认）：25+25 全量评测（`--suite full`）+ RAGAS `--run`、真实 Langfuse 批量导出、Neo4j GraphRAG；backlog：O6。2 份留测资料概要仍可通过导入页手工上传测试。
+- 数据状态：20 份文档已完成导入，Mongo `chunks` = **1575**、Milvus `fin_chunks_v1` live = 1575、MinIO 与 manifest 一致；2 份留测资料概要未入库。
+- 评估状态：纯 RAG20 卷 20/20 采集成功；RAGAS v1 存在外部阻塞 partial，v3 完整 chunk 上下文已重建但无评分报告；25+25 全量评测（`--suite full`）待后续恢复；Neo4j GraphRAG 列入 Backlog。2 份留测资料概要仍可通过导入页手工上传测试。

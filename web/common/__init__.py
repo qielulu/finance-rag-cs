@@ -1,4 +1,4 @@
-"""Shared web layer (supervisor-owned): auth helpers, shared login assets."""
+"""Shared web layer: auth helpers, shared login assets."""
 
 from web.common.auth import (
     CurrentUser,

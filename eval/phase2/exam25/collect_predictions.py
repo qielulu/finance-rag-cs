@@ -1,7 +1,7 @@
 """Collect RAG predictions for the 25-question exam CSV via the real query_server HTTP API.
 
 Prerequisites: query_server running on --base-url (default http://127.0.0.1:8002),
-latest code after Worker E merge/restart. Uses a normal logged-in account (default user/user123)
+latest code after service restart. Uses a normal logged-in account (default user/user123)
 so guest-login hints do not pollute RAGAS answers; one fresh conversation per question.
 
 Usage:

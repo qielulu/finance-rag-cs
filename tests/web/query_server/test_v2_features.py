@@ -459,6 +459,11 @@ def test_keyword_handoff_sync_creates_ticket_context_and_fixed_message(
 ):
     _insert_holding(database, "alice", "110006")
     now = datetime(2026, 12, 22, 2, tzinfo=timezone.utc)
+    monkeypatch.setattr(
+        handoffs.store,
+        "utcnow",
+        lambda: datetime(2026, 12, 22, 4, tzinfo=timezone.utc),
+    )
     _insert_conversation(database, "handoff-conv", "alice")
     messages = database.get_collection("messages")
     for index in range(14):
@@ -643,6 +648,11 @@ def test_manual_handoff_checks_owner_uses_last_trace_and_increments_ticket_no(
 ):
     _insert_conversation(database, "manual-conv", "alice")
     now = datetime(2026, 12, 22, 3, tzinfo=timezone.utc)
+    monkeypatch.setattr(
+        handoffs.store,
+        "utcnow",
+        lambda: datetime(2026, 12, 22, 4, tzinfo=timezone.utc),
+    )
     messages = database.get_collection("messages")
     messages.insert_one(
         {

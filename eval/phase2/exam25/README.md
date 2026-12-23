@@ -15,7 +15,7 @@
 | `build_score_csv.py` | 合并 predictions + RAGAS 报告，生成 `score_25.csv` 评分表 |
 | `meta.json` | 生成时间、模型（qwen-plus）、状态计数 |
 
-## 流程（等 Worker E 合并、服务重启到最新 main 后）
+## 流程（服务重启到最新版本后）
 
 ```powershell
 # 1. 采集预测（真实服务 8002，user 账号；一题一会话）

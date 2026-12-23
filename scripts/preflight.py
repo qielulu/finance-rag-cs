@@ -1,6 +1,6 @@
 """Phase 0 environment preflight for finance-rag-cs.
 
-Usage:  uv run python scripts/preflight.py [--json docs/reports/preflight.json] [--skip-bge] [--skip-llm]
+Usage:  uv run python scripts/preflight.py [--json temp-files/preflight.json] [--skip-bge] [--skip-llm]
 
 Checks (never prints secret values - only key names / statuses / hosts):
   .env keys, git state, MongoDB, MinIO, Milvus (temp collection hybrid_search),
@@ -179,7 +179,7 @@ def check_git(rep: Report) -> None:
         rep.add("git_env_not_tracked", "FAIL", ".env 被 git 跟踪（必须移除）")
 
     status = _git("status", "--porcelain").stdout.splitlines()
-    rep.add("git_worktree", "INFO", f"未提交变更 {len(status)} 项", blocking=False)
+    rep.add("git_status", "INFO", f"未提交变更 {len(status)} 项", blocking=False)
 
 
 # --------------------------------------------------------------------- mongo
@@ -775,7 +775,7 @@ def run(rep: Report, skip_bge: bool, skip_llm: bool) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="FinRAG CS environment preflight")
-    parser.add_argument("--json", default=str(REPO_ROOT / "docs" / "reports" / "preflight.json"))
+    parser.add_argument("--json", default=str(REPO_ROOT / "temp-files" / "preflight.json"))
     parser.add_argument("--skip-bge", action="store_true")
     parser.add_argument("--skip-llm", action="store_true")
     args = parser.parse_args()

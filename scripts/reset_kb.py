@@ -1,4 +1,4 @@
-"""Reset the FinRAG CS knowledge base and conversation data (supervisor tool).
+"""Reset the FinRAG CS knowledge base and conversation data.
 
 Usage:
   uv run python scripts/reset_kb.py --yes

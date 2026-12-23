@@ -1,8 +1,8 @@
 # 评估与优化阶段规划（Roadmap）· finance-rag-cs
 
-> 角色：Supervisor 维护　｜　创建：2026-12-22　｜　适用基线：契约 v1.6、main `9b35e7a` 之后（O3/O4/O5/RW-002~005/title 加固全部完成）
-> 定位：下一阶段「评估与优化」的正式阶段计划，只写目标、流程、入口与规范；本文件不含任何密钥/密码值。
-> 关联：`docs/development-progress.md`（当前状态与任务台账）、`eval/archive/README.md`（冻结题库）、`docs/reports/supervisor.md`（历史证据）、`contracts/CHANGELOG.md`（契约版本）。
+> 创建：2026-12-22　｜　适用基线：契约 v2.4
+> 定位：下一阶段「评估与优化」的阶段计划，只写目标、流程、入口与规范；本文件不含任何密钥/密码值。
+> 关联：`docs/PRD.md`（产品需求）、`eval/archive/README.md`（冻结题库）、`contracts/CHANGELOG.md`（契约版本）。
 
 ## 1. 目标与非目标
 
@@ -66,9 +66,9 @@ uv run pytest -m "not integration" -q
 
 - **8+8 功能冒烟（最新，2026-12-22 11:44–11:48）**：核心 8/8、工具/注入 8/8 全绿；`request_errors=0`、`functional_pass_rate=1.0`、`citation_traceability=1.0`（18/18 等）。记录指标（**仅冒烟记录，不设阈值**）：`refusal_accuracy=100%`、`citation_coverage=100%`、`retrieval_hit_rate=100%`、`false_refusal_rate=0%`、`first_token_p95_ms≈25276`（约 25s；历史波动范围约 25–47s）；工具延迟 p95≈5704ms / avg≈2492ms。
 - **真实 SSE 冒烟（普通回答流式 + 引用）**：`meta → stage(retrieving, reranking, generating) → 135×delta → done`，无 `error`；`done` 终稿 `answer_source=kb`、3 条 kb 引用、真实 `trace_id`，终稿正文≠delta 拼接（`done` 终稿覆盖语义正常）。
-- **全量 25+25 旧记录（2026-12-22 08:56–09:04，旧 query_server 后端，RW-003/RW-005/O5 之前）**：核心 25 FAIL（answer_source 全 None、citation_coverage 57.1%、retrieval_hit 57.1%、false_refusal 42.9%、first_token_p95≈24205ms）；工具 2/25。**该记录仅作历史对照，不代表当前代码**；本阶段第一件事是用 `--suite full` 重建基线。
+- **全量 25+25 旧记录（2026-12-22 08:56–09:04，旧 query_server 后端）**：核心 25 FAIL（answer_source 全 None、citation_coverage 57.1%、retrieval_hit 57.1%、false_refusal 42.9%、first_token_p95≈24205ms）；工具 2/25。**该记录仅作历史对照，不代表当前代码**；本阶段第一件事是用 `--suite full` 重建基线。
 - **离线单测（当前 main，含 title 加固）**：`751 passed, 78 deselected, 0 failed`。
-- 注意：服务不能在 main 对话 shell 中长驻（Bash 后台进程约 2h 达时限会被系统终止）；演示/评测请用独立 PowerShell 启动。
+- 注意：服务不建议在临时终端后台长驻（可能受会话时限影响被系统终止）；演示/评测请用独立 PowerShell 启动。
 
 ## 3. 评估数据集规范
 
@@ -95,7 +95,7 @@ uv run pytest -m "not integration" -q
 
 - **调参/开发题与 holdout 题分离**：用于定位与迭代的题（如冒烟 16 题、开发期扩充题）与最终验收 holdout 集分开登记；**holdout 题不得参与提示词/规则/阈值调参**，仅在阶段性验收时运行。
 - 冻结的 25+25（`eval/questions.jsonl`、`eval/tool_cases.jsonl`）作为**固定回归基准**：不得增删改；新增题目另起文件（如 `eval/eval_v2/`），并在报告登记题源与哈希。
-- 改题纪律：确需修正冻结题只得走 Supervisor 评审，并在 `eval/archive/README.md` 记录新旧 SHA-256 与原因；**禁止为了通过而放宽 ground_truth、删题或调低期望**。
+- 改题纪律：确需修正冻结题只得走评审，并在 `eval/archive/README.md` 记录新旧 SHA-256 与原因；**禁止为了通过而放宽 ground_truth、删题或调低期望**。
 - 语料边界：题目应从已入库 19 份文档可答（或明确应拒答/通用/天气）；涉及 2 份留测文档的内容需标注为「未入库，仅演示用」，不入可答题库。
 
 ## 4. 指标定义与建议门槛
@@ -121,7 +121,7 @@ uv run pytest -m "not integration" -q
 
 ### 4.3 RAGAS 类指标（建议门槛，阶段内评审确认后生效）
 
-| 指标 | 口径（RAGAS，中文适用） | 建议门槛（待 S6 评审确认） | 性质 |
+| 指标 | 口径（RAGAS，中文适用） | 建议门槛（待评估评审确认） | 性质 |
 |---|---|---|---|
 | 忠实度 Faithfulness | 回答中的陈述可由给定上下文支持的比例 | ≥ 0.85 | 建议硬门槛 |
 | 答案相关性 Answer Relevancy | 回答与问题的相关程度 | ≥ 0.80 | 建议硬门槛 |
@@ -171,9 +171,9 @@ uv run pytest -m "not integration" -q
 3. **单变量修改**：一次只改一个因素（提示词/规则/阈值/检索参数/分块规则/前端展示），避免混合改动难以归因。
 4. **复跑验证**：先 8+8 冒烟必须 16/16；再按影响范围跑相关离线单测；全量改动跑 `--suite full`（25+25）；记录修改前后指标与 bad-case 关闭/新增清单。
 5. **回归与回退**：冒烟出现回归立即定位或回退；不得改题库/期望或硬编码答案来消除失败。
-6. **文件所有权建议**：
-   - 评估集、脚本、报告：`eval/**`、`docs/evaluation/**`、`docs/reports/**` → Supervisor 维护；
-   - `processor/query_processor/**`、`utils/**`、`config/**`、`web/**` 改动须由对应所有权方提交，附离线测试与报告，并同步更新相关 rework/报告；
+6. **文件改动约定**：
+   - 评估集、脚本、报告：`eval/**`、`docs/evaluation/**`；
+   - `processor/query_processor/**`、`utils/**`、`config/**`、`web/**` 改动须附离线测试与报告，并同步更新相关文档；
    - `contracts/**` 任何变更需评审并更新 `contracts/CHANGELOG.md`（版本 +0.1）；
    - 数据重导仅通过正式接口/流程，先列 `documents` 确认范围，绝不动 2 份留测文档与用户手工上传内容。
 
@@ -181,8 +181,8 @@ uv run pytest -m "not integration" -q
 
 | 项 | 说明 | 建议触发条件与归属 |
 |---|---|---|
-| **O6 双进程 BGE-M3** | import_server 与 query_server 各加载一份 BGE-M3（显存占用翻倍）；可考虑共享推理服务/单进程托管或按需加载 | 当显存不足或需同时常驻加重导入时立项；归属 A/B + Supervisor 评审，涉及共享层/部署需先 CR |
-| **Neo4j GraphRAG** | 图谱增强「产品-条款-指标」关系检索 | S6 全量评估达标、RAGAS 稳定后再立项；先做契约 v1.7 设计（实体/关系/导入建图/检索融合/验收），归属 S 契约、A 建图、B 检索 |
+| **O6 双进程 BGE-M3** | import_server 与 query_server 各加载一份 BGE-M3（显存占用翻倍）；可考虑共享推理服务/单进程托管或按需加载 | 当显存不足或需同时常驻加重导入时立项；涉及共享层/部署需先做设计变更 |
+| **Neo4j GraphRAG** | 图谱增强「产品-条款-指标」关系检索 | 全量评估达标、RAGAS 稳定后再立项；先做契约 v1.7 设计（实体/关系/导入建图/检索融合/验收） |
 | **2 份留测资料概要** | `易方达消费行业股票A-…资料概要…pdf`、`易方达沪深300ETF联接A-…资料概要…pdf` 不入库 | 保留供导入页手工上传演示；演示后如需入库走正式导入接口并更新 manifest/评估集 |
 | **服务启动时限** | main 对话 shell 后台启动的 uvicorn 约 2 小时达 harness 时限被终止 | 长期演示/评测用独立 PowerShell `scripts\start_all.ps1`（先导出 `QWEN_API_KEY`），`check_health.py` 验证 |
 | 评估数据扩充 | 冻结 25+25 之外的新题（含 ground_truth/reference_contexts）与 holdout 集 | 本阶段并行推进；新文件存放并在报告登记哈希 |

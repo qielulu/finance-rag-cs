@@ -464,7 +464,7 @@ def test_weather_tool_trace_span_and_metadata(env, monkeypatch):
     ]
     env.weather_result = payload
 
-    events = list(stream_answer("宝安区明天天气怎么样？", user_id="worker-b"))
+    events = list(stream_answer("宝安区明天天气怎么样？", user_id="test-user"))
     result = events[-1]["result"]
     assert result.trace_id == "trace-abc123"
     root = client.roots[0]
@@ -598,7 +598,7 @@ def test_product_filter_soft_merge_trace_metadata(env, monkeypatch):
     unfiltered = [[hit("d2:0000", 0.02, product_name=matched_full)]]
     env.milvus = FakeMilvus(hit_sequence=[filtered, filtered, unfiltered])
 
-    events = list(stream_answer("易方达纯债债券A的管理费是多少？", user_id="worker-b"))
+    events = list(stream_answer("易方达纯债债券A的管理费是多少？", user_id="test-user"))
     result = events[-1]["result"]
     assert result.refused is False
     root = client.roots[0]

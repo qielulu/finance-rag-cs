@@ -1,6 +1,6 @@
 """Public entry points for the retrieval workflow.
 
-Contract (``contracts/api.md`` §2.2 / Worker B PRD §4)::
+Contract (``contracts/api.md`` §2.2 / ``contracts/data-model.md``)::
 
     from processor.query_processor.service import (
         answer_question, stream_answer, AnswerResult, Citation, RetrievalPipelineError,

@@ -23,7 +23,7 @@
 - **多轮多角色**：匿名访客、普通用户、管理员三种身份；登录用户可带持仓上下文追问，槽位与澄清由服务端持久化。
 - **检索链路**：BGE-M3 dense + sparse → Milvus 混合检索 → RRF → Qwen rerank → 无依据判定 → 流式生成 → 引用校验 / 合规后处理。
 - **合规优先**：投资建议、收益承诺类问题在意图节点即拒答；生成过程有增量守卫，命中即停，终稿由 `done` 覆盖。
-- **可观测 + 可评估**：每条回答落 Langfuse trace；离线单测 847 通过、8+8 功能冒烟 16/16、RAGAS 基线已采集（评估进行中）。
+- **可观测 + 可评估**：每条回答落 Langfuse trace；离线单测 865 通过、8+8 功能冒烟 16/16、RAGAS 基线已采集（评估进行中）。
 
 ## 演示截图
 
@@ -154,16 +154,16 @@ uv run python scripts/check_health.py
 
 ## 评估结果
 
-截至 2026-12-22（契约 v2.3），所有数字均可在 `eval/` 与 `docs/reports/` 中复核：
+截至 2026-12-22，所有数字均可在 `eval/` 中复核：
 
 | 项目 | 结果 |
 |---|---|
-| 离线单测 `uv run pytest -m "not integration"` | **847 passed**, 78 deselected |
-| Phase 2 评估脚本自测 | 21 passed |
+| 离线单测 `uv run pytest -m "not integration"` | **865 passed**, 78 deselected |
+| Phase 2 评估脚本自测 | 26 passed |
 | 功能冒烟（8 核心 + 8 工具 / 注入，真实服务 `WORKFLOW_MODE=real`） | **16/16 PASS**，`citation_traceability = 1.0` |
 | Phase 2 实机功能验收 | 28/28 PASS |
 | 知识库规模 | 20 份已入库文档 · 1575 chunks（Milvus live 同） |
-| RAGAS 基线 | `baseline-v22-20261222`：eligible 14 / scored 13（Q013 缺引用）；`pure-rag20-v1`：eligible 20 / scored 19。两轮均存在裁判结构化输出缺项 / 外部 API 阻塞，属 **incomplete baseline**，仅作诊断线索，不据此冻结门槛 |
+| RAGAS 基线 | `baseline-v22-20261222`：eligible 14 / scored 13（Q013 缺引用）；`pure-rag20-v1`：eligible 20 / scored 19；`pure-rag20-v3` 已重建完整 chunk 上下文但无评分报告。均存在裁判结构化输出缺项 / 外部 API 阻塞，属 **incomplete baseline**，仅作诊断线索，不据此冻结门槛 |
 
 ```powershell
 uv run pytest -m "not integration"                                   # 离线单测
@@ -172,7 +172,7 @@ uv run python eval/run_eval.py --tool-cases eval/smoke/tools.jsonl   # 8 工具 
 uv run python eval/run_eval.py --suite full                          # 25 核心全量（冒烟全绿后再跑）
 ```
 
-评测口径、产物隔离与 RAGAS 说明见 [docs/operations.md](docs/operations.md) 第 6 节与 [docs/evaluation/roadmap.md](docs/evaluation/roadmap.md)。
+评测口径、产物隔离与 RAGAS 说明见 [docs/operations.md](docs/operations.md) 第 5 节与 [docs/evaluation/roadmap.md](docs/evaluation/roadmap.md)。
 
 ### 已知限制
 
@@ -187,11 +187,11 @@ uv run python eval/run_eval.py --suite full                          # 25 核心
 
 | 优先级 | 工作 | 出口 / 说明 |
 |---|---|---|
-| **P0** | 评估器完整性与纯 RAG 20 题评分卷 | 20 条真实预测与参考文献可复核；RAGAS 20/20 可评分，或明确记录无法消除的外部阻塞；缺项不补 0 |
-| **P1** | Q013 多产品对比 / 澄清边界修复 | 比较题正确回答两款产品、引用完整，不误转单选澄清（CR-L-Q013-COMPARE-01 待裁决） |
+| **P0** | 评估器完整性与纯 RAG 20 题评分卷 | 20 条真实预测与参考文献可复核；RAGAS 20/20 可评分，或明确记录无法消除的外部阻塞；缺项不补 0（已完成，RAGAS 完整评分待重跑收口） |
+| **P1** | Q013 多产品对比 / 澄清边界修复 | 比较题正确回答两款产品、引用完整，不误转单选澄清（已修复并真实复验通过） |
 | **P2** | 检索 / 分块 / 生成质量优化 | 在完整 20 题基线上按题归因、单变量修改、复测，质量不回归 |
 | **P3** | 延迟优化 | 质量与功能门禁稳定后，再优化 rewrite / 检索 / 生成耗时（当前首 token P95 约 25–47s） |
-| Backlog | O6 双进程 BGE-M3 · Neo4j GraphRAG | 独立后续阶段，不与 P0–P3 混做；详见 [docs/evaluation/roadmap.md](docs/evaluation/roadmap.md) |
+| Backlog | 双进程 BGE-M3 · Neo4j GraphRAG | 独立后续阶段，不与 P0–P3 混做；详见 [docs/evaluation/roadmap.md](docs/evaluation/roadmap.md) |
 
 ## 目录结构
 
@@ -205,8 +205,8 @@ finance-rag-cs/
 ├── scripts/         # preflight / seed_users / reset_kb / check_health / start_all.ps1 / stop_all.ps1
 ├── eval/            # 冻结 25+25、8+8 冒烟、run_eval.py、phase2/ 评估资产与基线产物
 ├── data/seed/       # 语料与 manifest.json
-├── contracts/       # api.md · data-model.md · ui-spec.md · CHANGELOG.md（v2.3）
-├── docs/            # 运维手册、评估路线图、截图与报告（导航见下）
+├── contracts/       # api.md · data-model.md · ui-spec.md · CHANGELOG.md（v2.4）
+├── docs/            # PRD、运维手册、评估路线图、截图与资源（导航见下）
 └── pyproject.toml / uv.lock / .env.example / README.md
 ```
 
@@ -214,12 +214,11 @@ finance-rag-cs/
 
 | 文档 | 内容 |
 |---|---|
-| [docs/operations.md](docs/operations.md) | 环境变量全表、前置条件详表、8 步演示脚本、FAQ、多工作树协作说明、评测口径细节 |
-| [contracts/CHANGELOG.md](contracts/CHANGELOG.md) | 契约版本与变更（当前 v2.3） |
+| [docs/PRD.md](docs/PRD.md) | 产品需求文档（目标、角色、功能、架构、验收、路线图） |
+| [docs/operations.md](docs/operations.md) | 环境变量全表、前置条件详表、8 步演示脚本、FAQ、评测口径细节 |
+| [contracts/CHANGELOG.md](contracts/CHANGELOG.md) | 契约版本与变更（当前 v2.4） |
 | [docs/evaluation/roadmap.md](docs/evaluation/roadmap.md) | 评估与优化阶段路线图（P0–P3 / Backlog） |
 | [docs/evaluation/phase2-plan.md](docs/evaluation/phase2-plan.md) | Phase 2 收口后的执行计划与首轮基线口径 |
-| [docs/prds/](docs/prds/) | 产品需求文档（总 PRD 与各模块 PRD） |
-| [docs/reports/](docs/reports/) · [docs/development-progress.md](docs/development-progress.md) | 阶段报告、评估基线与进度台账 |
 | [eval/archive/README.md](eval/archive/README.md) | 冻结题库、哈希与冒烟口径 |
 | [data/seed/manifest.json](data/seed/manifest.json) | 种子语料清单（8 只产品 + 产品目录） |
 

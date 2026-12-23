@@ -68,7 +68,7 @@ def corpus():
         pytest.skip(
             "种子语料尚未导入：Mongo documents(completed)="
             f"{completed}，chunks={chunk_count}，Milvus 实体数={milvus_count}。"
-            "需先由导入链路（Worker A）导入 data/seed 后再运行。"
+            "需先由导入链路导入 data/seed 后再运行。"
         )
     if milvus_count <= 0:
         pytest.skip(
@@ -454,7 +454,7 @@ _TOOL_CASES = _load_tool_cases()
 
 
 def _tool_case_params():
-    # CR-B-1 (TW05 ambiguous district) was fixed in contract v1.5.1 shared weather_utils.
+    # TW05 ambiguous district was fixed in v1.5.1 shared weather_utils.
     return [pytest.param(case, id=case.get("id", "case")) for case in _TOOL_CASES]
 
 
@@ -463,7 +463,7 @@ def test_tool_cases_real(corpus, case):
     if not TOOL_CASES_PATH.exists():
         pytest.skip("eval/tool_cases.jsonl 不存在")
     ws = bool(case.get("web_search", False))
-    events = list(stream_answer(case["question"], web_search=ws, user_id="worker-b", conversation_id="tool-cases"))
+    events = list(stream_answer(case["question"], web_search=ws, user_id="test-user", conversation_id="tool-cases"))
     result = events[-1]["result"]
     rec = {
         "intent": result.intent,

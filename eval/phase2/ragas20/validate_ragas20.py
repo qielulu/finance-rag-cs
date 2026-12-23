@@ -84,7 +84,7 @@ def load_allowlist() -> tuple[set[str], list[str]]:
             errors.append(f"manifest document missing from seed dir: {d.get('file')}")
             continue
         # Hash tracked text in canonical LF form so the check is stable across
-        # Git worktrees/checkouts with different CRLF checkout bytes; binary
+        # Git checkouts with different CRLF checkout bytes; binary
         # PDFs are hashed as raw bytes.
         data = path.read_bytes()
         if path.suffix.lower() in {".md", ".txt", ".json", ".jsonl", ".csv"}:

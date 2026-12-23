@@ -114,15 +114,15 @@ def test_mock_mode_full_flow_against_real_infra(monkeypatch):
 
 
 @pytest.mark.integration
-def test_real_mode_full_flow_with_worker_a(monkeypatch):
+def test_real_mode_full_flow_with_import_processor(monkeypatch):
     try:
-        has_worker_a = (
+        has_import_processor = (
             importlib.util.find_spec("processor.import_processor.service") is not None
         )
     except (ImportError, ModuleNotFoundError, ValueError):
-        has_worker_a = False
-    if not has_worker_a:
-        pytest.skip("Worker A processor.import_processor.service 尚未合并，real 集成测试跳过")
+        has_import_processor = False
+    if not has_import_processor:
+        pytest.skip("processor.import_processor.service 不可用，real 集成测试跳过")
     try:
         if not mongo_utils.ping_mongo():
             pytest.skip("MongoDB 不可用")

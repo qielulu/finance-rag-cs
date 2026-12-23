@@ -1,6 +1,6 @@
 """Node f_index (stage ``indexing``) + collection bootstrap / document deletion.
 
-Overwrite semantics (see PRD 02 §5.6):
+Overwrite semantics (see contracts/api.md §2.1):
   1. ensure Milvus collection + Mongo ``chunks`` index (idempotent)
   2. delete old data: Milvus by doc_id -> Mongo chunks -> MinIO old images prefix
   3. upload new images to ``markdown/{doc_id}/images/...``
